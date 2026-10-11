@@ -12,13 +12,14 @@ import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.EntityEffectOp;
 import com.astune.gyromancy.compile.operator.EntityPayload;
 import com.astune.gyromancy.compile.operator.EntityPayloadContributor;
+import com.astune.gyromancy.compile.operator.EmitOp;
 import com.astune.gyromancy.compile.operator.MomentumOp;
 import com.astune.gyromancy.compile.operator.LoopOp;
 import com.astune.gyromancy.compile.operator.OnEntityTickOp;
 import com.astune.gyromancy.compile.operator.PersistentOp;
 import com.astune.gyromancy.compile.operator.ProjectionOp;
 import com.astune.gyromancy.compile.operator.RotationOp;
-import com.astune.gyromancy.compile.operator.SplitEmitOp;
+import com.astune.gyromancy.compile.operator.PlacementEmitOp;
 import com.astune.gyromancy.compile.operator.WaterProjectileOp;
 import com.astune.gyromancy.compile.operator.WirelessOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -114,7 +115,7 @@ class ArrayNodeCompilerTest {
         @SuppressWarnings("unchecked")
         var failure = (CompileResult.Failure<CompiledArray>) assertInstanceOf(CompileResult.Failure.class,
                 ArrayNodeCompiler.compile(ast,
-                        List.of(WirelessOp.DEFINITION, SplitEmitOp.DEFINITION)));
+                        List.of(WirelessOp.DEFINITION, PlacementEmitOp.DEFINITION)));
 
         assertEquals("definition_rejected", failure.diagnostics().getFirst().code());
     }
@@ -594,7 +595,7 @@ class ArrayNodeCompilerTest {
     }
 
     @Test
-    void splitEmitCompilesButIsNotPersistentRoot() {
+    void placementEmitCompilesButIsNotPersistentRoot() {
         PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3);
@@ -604,12 +605,12 @@ class ArrayNodeCompilerTest {
         var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
                 ArrayNodeCompiler.compile(ast));
 
-        assertInstanceOf(SplitEmitOp.class, success.value().root());
+        assertInstanceOf(PlacementEmitOp.class, success.value().root());
         assertEquals(false, success.value().root() instanceof PersistentOp);
     }
 
     @Test
-    void splitEmitPlansOneEmissionPerDirectArrow() {
+    void placementEmitFansOutAtDirectAnchorsAndPreservesEffectValues() {
         PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph arrowA = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3);
@@ -619,79 +620,23 @@ class ArrayNodeCompilerTest {
         @SuppressWarnings("unchecked")
         var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
                 ArrayNodeCompiler.compile(ast));
-        SplitEmitOp splitOp = assertInstanceOf(SplitEmitOp.class, success.value().root());
+        PlacementEmitOp placement = assertInstanceOf(PlacementEmitOp.class, success.value().root());
+        EmitOp.Emission original = new EmitOp.Emission(
+                new Vec3(10.0, 20.0, 30.0), new Vec3(2.0, 0.0, 0.0), 2.0, 1.0F, true);
+        List<EmitOp.Emission> placed = placement.transformEmissions(
+                List.of(original), OpRuntimeContext.empty().withEmissionOrigin(original.position()));
 
-        assertEquals(2, splitOp.emissions().size());
-        assertEquals(0.5F, splitOp.emissions().getFirst().sizeScale());
-        assertEquals(new Vec3(2.0, 0.0, 0.0), splitOp.emissions().getFirst().velocity());
+        assertEquals(2, placed.size());
+        assertEquals(original.position().add(arrowA.center().subtract(circle.center())),
+                placed.get(0).position());
+        assertEquals(original.position().add(arrowB.center().subtract(circle.center())),
+                placed.get(1).position());
+        assertEquals(original.velocity(), placed.get(0).velocity());
+        assertEquals(original.sizeScale(), placed.get(0).sizeScale());
     }
 
     @Test
-    void splitEmitTreatsArrowUpAsNormalLockedArrow() {
-        PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
-        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 2);
-        PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph arrowUp = glyph("arrow_up", SymbolRole.PARAMETER_RUNE, 4);
-        GroupNode ast = group(circle, new SymbolNode(split), new SymbolNode(arrow), new SymbolNode(arrowUp));
-
-        @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
-                ArrayNodeCompiler.compile(ast));
-        SplitEmitOp splitOp = assertInstanceOf(SplitEmitOp.class, success.value().root());
-
-        assertEquals(2, splitOp.emissions().size());
-        assertEquals(new Vec3(2.0, 0.0, 0.0), splitOp.emissions().get(0).velocity());
-        assertEquals(new Vec3(0.0, 0.0, -2.0), splitOp.emissions().get(1).velocity());
-        assertEquals(0.5F, splitOp.emissions().get(1).sizeScale());
-    }
-
-    @Test
-    void splitEmitTreatsDirectMomentumAsOneEmissionSource() {
-        PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
-        PositionedGlyph momentumBoundary = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 2);
-        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph motion = glyph("motion", SymbolRole.PARAMETER_RUNE, 4);
-        PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 5);
-        GroupNode ast = group(circle, new SymbolNode(split),
-                group(momentumBoundary, new SymbolNode(motion), new SymbolNode(arrow)));
-
-        @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
-                ArrayNodeCompiler.compile(ast));
-        SplitEmitOp splitOp = assertInstanceOf(SplitEmitOp.class, materializedRoot(success.value()));
-
-        assertEquals(1, splitOp.emissions().size());
-        assertEquals(new Vec3(2.0, 0.0, 0.0), splitOp.emissions().getFirst().velocity());
-        assertEquals(2.0, splitOp.emissions().getFirst().motionSum());
-        assertEquals(1.0F, splitOp.emissions().getFirst().sizeScale());
-        assertEquals(true, splitOp.emissions().getFirst().hasMotion());
-    }
-
-    @Test
-    void splitEmitCreatesSeparateEmissionsForArrowAndMomentum() {
-        PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
-        PositionedGlyph momentumBoundary = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 2);
-        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph directArrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 4);
-        PositionedGlyph momentumMotion = glyph("motion", SymbolRole.PARAMETER_RUNE, 5);
-        PositionedGlyph momentumArrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 6);
-        GroupNode ast = group(circle, new SymbolNode(split), new SymbolNode(directArrow),
-                group(momentumBoundary, new SymbolNode(momentumMotion), new SymbolNode(momentumArrow)));
-
-        @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
-                ArrayNodeCompiler.compile(ast));
-        SplitEmitOp splitOp = assertInstanceOf(SplitEmitOp.class, materializedRoot(success.value()));
-
-        assertEquals(2, splitOp.emissions().size());
-        assertEquals(new Vec3(2.0, 0.0, 0.0), splitOp.emissions().get(0).velocity());
-        assertEquals(new Vec3(2.0, 0.0, 0.0), splitOp.emissions().get(1).velocity());
-        assertEquals(0.5F, splitOp.emissions().get(0).sizeScale());
-        assertEquals(0.5F, splitOp.emissions().get(1).sizeScale());
-    }
-
-    @Test
-    void projectileCanOwnNestedSplitEmitOpWithoutChangingRootType() {
+    void projectileCanOwnNestedPlacementEmitOpWithoutChangingRootType() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph inner = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 2);
         PositionedGlyph fire = glyph("fire", SymbolRole.CENTER_SYMBOL, 3);
@@ -705,7 +650,7 @@ class ArrayNodeCompilerTest {
         FireProjectileOp root = assertInstanceOf(FireProjectileOp.class, success.value().root());
         CompiledOp child = assertInstanceOf(OpInput.Op.class, root.inputs().get(1)).operator();
 
-        assertInstanceOf(SplitEmitOp.class, child);
+        assertInstanceOf(PlacementEmitOp.class, child);
     }
 
     @Test

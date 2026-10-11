@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Objects;
 
 public abstract class EmitOp implements CompiledOp {
     private final ResourceLocation id;
@@ -40,12 +41,24 @@ public abstract class EmitOp implements CompiledOp {
         return matchedInputs;
     }
 
-    public abstract List<Emission> emissions();
+    /** Transforms the effect instances prepared by the owning persistent operator. */
+    public abstract List<Emission> transformEmissions(
+            List<Emission> emissions, OpRuntimeContext context);
 
-    /** Allows an emitted effect to resolve refreshed array geometry at activation time. */
-    public List<Emission> emissions(OpRuntimeContext context) {
-        return emissions();
+    /** A complete spawn plan; position is the final world-space effect position. */
+    public record Emission(Vec3 position, Vec3 velocity, double motionSum,
+                           float sizeScale, boolean hasMotion) {
+        public Emission {
+            position = Objects.requireNonNull(position, "position");
+            velocity = Objects.requireNonNull(velocity, "velocity");
+        }
+
+        public Emission withPosition(Vec3 position) {
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion);
+        }
+
+        public Emission withVelocity(Vec3 velocity, double motionSum, boolean hasMotion) {
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion);
+        }
     }
-
-    public record Emission(Vec3 velocity, double motionSum, float sizeScale, boolean hasMotion) {}
 }

@@ -2,6 +2,7 @@ package com.astune.gyromancy.entity.ball;
 
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.element.ElementType;
+import com.astune.gyromancy.network.MagicBallStateEventPacket;
 import com.astune.gyromancy.compile.operator.EntityPayload;
 import com.astune.gyromancy.compile.operator.EntityTickContext;
 import com.astune.gyromancy.compile.operator.ElementVolumeOp;
@@ -23,7 +24,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -38,6 +41,10 @@ public abstract class MagicBallEntity extends MagicEntity {
     private static final int GROWTH_RATE = 2;
     public static final int DEFAULT_READY_TO_DISCARD_MAX_LIFETIME = 200;
     public static final double MIN_LAUNCH_SIZE = 0.5f;
+    public static final double DEFAULT_MAX_SPEED = 0.5;
+    public static final double DEFAULT_MAX_DISTANCE = 128.0;
+    private static final double DENSITY_SEARCH_HALF_SIZE = 2.5;
+    private static final double MAX_NEARBY_PROJECTILE_VOLUME = 3.0;
 
     private UUID boundArrayId;
     private ArrayRelativePosition arrayRelativePosition;
@@ -53,8 +60,14 @@ public abstract class MagicBallEntity extends MagicEntity {
 
     private boolean launched = false;
     private int lifetime;
+    private boolean discardVisualEventSent;
 
     private int maxLifetime = DEFAULT_READY_TO_DISCARD_MAX_LIFETIME;
+    private double maxSpeed = DEFAULT_MAX_SPEED;
+    private double maxDistance = DEFAULT_MAX_DISTANCE;
+    private boolean creationConstraintsChecked;
+    private boolean densityExceededAtCreation;
+    private boolean densityDiscardRequested;
 
     public MagicBallEntity(EntityType<? extends MagicBallEntity> type, Level level, ElementType targetElement) {
         super(type, level);
@@ -79,8 +92,20 @@ public abstract class MagicBallEntity extends MagicEntity {
         impactThisTick = false;
         blockImpactThisTick = false;
         updateArrayRelativePosition();
+
+        if (!level().isClientSide && !creationConstraintsChecked) {
+            creationConstraintsChecked = true;
+            densityExceededAtCreation = exceedsNearbyProjectileVolumeLimit();
+            if (touchesSameTypeProjectile(getBoundingBox())) {
+                readyToDiscard();
+                return false;
+            }
+        }
+
+        if (densityDiscardRequested) return false;
         growIntoTargetSize();
 
+        boolean wasLaunched = launched;
         if (!launched && getTargetBallSize() < MIN_LAUNCH_SIZE){
             launchIfReady();
         }
@@ -90,13 +115,33 @@ public abstract class MagicBallEntity extends MagicEntity {
             return false;
         }
         launchIfReady();
+        if (densityDiscardRequested) return false;
+
+        boolean launchedThisTick = !wasLaunched && launched;
+        Vec3 stepVelocity = launchedThisTick ? getDeltaMovement() : velocityThisTick;
+        if (!level().isClientSide && launched) {
+            if (stepVelocity.lengthSqr() > maxSpeed * maxSpeed
+                    || exceedsArrayDistance(position())) {
+                requestLimitDiscard();
+                return false;
+            }
+        }
 
         Vec3 start = position();
-        Vec3 end = start.add(velocityThisTick);
+        Vec3 end = start.add(stepVelocity);
         HitResult blockHit = level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, this));
         if (blockHit.getType() != HitResult.Type.MISS) {
             end = blockHit.getLocation();
+        }
+
+        if (!level().isClientSide && launched) {
+            AABB movementBounds = getBoundingBox().expandTowards(end.subtract(start));
+            if (touchesSameTypeProjectile(movementBounds)
+                    || exceedsArrayDistance(end)) {
+                requestLimitDiscard();
+                return false;
+            }
         }
 
         setPos(end);
@@ -141,8 +186,34 @@ public abstract class MagicBallEntity extends MagicEntity {
         return true;
     }
 
+    /** Direct removals use the explosion input; natural lifetime expiry keeps the discard input. */
+    public boolean onDiscardRequested() {
+        sendVisualStateEvent("explosion");
+        return false;
+    }
+
     /** Called only when a started ready-to-discard timer reaches its configured limit. */
-    protected void onDiscardLifetimeExpired() {}
+    protected void onDiscardLifetimeExpired() {
+        sendVisualStateEvent("discard");
+    }
+
+    /** Override for ball types whose existing Photon effect has a discard state. */
+    @Nullable
+    protected ResourceLocation discardEffectId() {
+        return null;
+    }
+
+    /** Color used when the client receives the terminal event after this entity has vanished. */
+    protected int discardEffectColor() {
+        return 0xFFFFFFFF;
+    }
+
+    private void sendVisualStateEvent(String eventName) {
+        ResourceLocation effectId = discardEffectId();
+        if (discardVisualEventSent || level().isClientSide || isRemoved() || effectId == null) return;
+        discardVisualEventSent = true;
+        MagicBallStateEventPacket.broadcast(this, eventName, effectId, discardEffectColor());
+    }
 
     @Override
     protected EntityTickContext payloadContext(Map<String, Object> runtimeData) {
@@ -236,6 +307,69 @@ public abstract class MagicBallEntity extends MagicEntity {
 
         acceleration = pendingAcceleration;
         setDeltaMovement(pendingVelocity);
+        if (!level().isClientSide
+                && (densityExceededAtCreation || exceedsNearbyProjectileVolumeLimit())) {
+            densityDiscardRequested = true;
+            readyToDiscard();
+        }
+    }
+
+    /** Maximum permitted projectile speed in blocks per tick. */
+    public final double getMaxSpeed() {
+        return maxSpeed;
+    }
+
+    public final void setMaxSpeed(double maxSpeed) {
+        if (!Double.isFinite(maxSpeed) || maxSpeed < 0.0) {
+            throw new IllegalArgumentException("Maximum projectile speed must be finite and non-negative");
+        }
+        this.maxSpeed = maxSpeed;
+    }
+
+    /** Maximum distance from the bound array's root circle, in blocks. */
+    public final double getMaxDistance() {
+        return maxDistance;
+    }
+
+    public final void setMaxDistance(double maxDistance) {
+        if (!Double.isFinite(maxDistance) || maxDistance < 0.0) {
+            throw new IllegalArgumentException("Maximum projectile distance must be finite and non-negative");
+        }
+        this.maxDistance = maxDistance;
+    }
+
+    private void requestLimitDiscard() {
+        if (lifetime <= 0) readyToDiscard();
+    }
+
+    private boolean exceedsArrayDistance(Vec3 location) {
+        if (!(level() instanceof ServerLevel serverLevel) || boundArrayId == null) return false;
+        ArrayObject array = serverLevel.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(boundArrayId);
+        return array != null
+                && location.distanceToSqr(array.rootCircleGlyph().center()) > maxDistance * maxDistance;
+    }
+
+    private boolean touchesSameTypeProjectile(AABB sweptBounds) {
+        return !level().getEntitiesOfClass(MagicBallEntity.class, sweptBounds,
+                other -> other != this && other.getType() == getType()).isEmpty();
+    }
+
+    private boolean exceedsNearbyProjectileVolumeLimit() {
+        AABB nearbyBounds = new AABB(
+                getX() - DENSITY_SEARCH_HALF_SIZE,
+                getY() - DENSITY_SEARCH_HALF_SIZE,
+                getZ() - DENSITY_SEARCH_HALF_SIZE,
+                getX() + DENSITY_SEARCH_HALF_SIZE,
+                getY() + DENSITY_SEARCH_HALF_SIZE,
+                getZ() + DENSITY_SEARCH_HALF_SIZE);
+        double totalVolume = MagicBallGeometry.volume(getTargetBallSize());
+        for (MagicBallEntity other : level().getEntitiesOfClass(MagicBallEntity.class, nearbyBounds,
+                candidate -> candidate != this && candidate.getType() == getType()
+                        && nearbyBounds.contains(candidate.position()))) {
+            totalVolume += MagicBallGeometry.volume(other.getTargetBallSize());
+            if (totalVolume > MAX_NEARBY_PROJECTILE_VOLUME) return true;
+        }
+        return totalVolume > MAX_NEARBY_PROJECTILE_VOLUME;
     }
 
     public void bindToArray(UUID arrayId) {
@@ -448,6 +582,11 @@ public abstract class MagicBallEntity extends MagicEntity {
         if (tag.contains("MaxDiscardLifetime")) {
             maxLifetime = Math.max(0, tag.getInt("MaxDiscardLifetime"));
         }
+        if (tag.contains("MaxSpeed")) setMaxSpeed(tag.getDouble("MaxSpeed"));
+        if (tag.contains("MaxDistance")) setMaxDistance(tag.getDouble("MaxDistance"));
+        creationConstraintsChecked = tag.getBoolean("CreationConstraintsChecked");
+        densityExceededAtCreation = tag.getBoolean("DensityExceededAtCreation");
+        densityDiscardRequested = tag.getBoolean("DensityDiscardRequested");
         if (boundArrayId != null) {
             setArrayParentIfAbsent(boundArrayId);
             bindPayloadToArray(boundArrayId);
@@ -486,6 +625,11 @@ public abstract class MagicBallEntity extends MagicEntity {
         tag.putBoolean("Launched", launched);
         tag.putInt("DiscardLifetime", lifetime);
         tag.putInt("MaxDiscardLifetime", maxLifetime);
+        tag.putDouble("MaxSpeed", maxSpeed);
+        tag.putDouble("MaxDistance", maxDistance);
+        tag.putBoolean("CreationConstraintsChecked", creationConstraintsChecked);
+        tag.putBoolean("DensityExceededAtCreation", densityExceededAtCreation);
+        tag.putBoolean("DensityDiscardRequested", densityDiscardRequested);
 
     }
 

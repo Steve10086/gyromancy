@@ -25,6 +25,7 @@ public record OpResolveContext(
     public enum UseSite {
         GROUP_INPUT,
         VECTOR,
+        POSITION,
         ENTITY_EMISSION,
         ENTITY_PAYLOAD,
         PERSISTENT_CHILD,
@@ -39,6 +40,11 @@ public record OpResolveContext(
 
     public static OpResolveContext forVector(PositionedGlyph targetBoundary) {
         return new OpResolveContext(Phase.STATIC, UseSite.VECTOR, null,
+                null, null, targetBoundary, null);
+    }
+
+    public static OpResolveContext forPosition(PositionedGlyph targetBoundary) {
+        return new OpResolveContext(Phase.STATIC, UseSite.POSITION, null,
                 null, null, targetBoundary, null);
     }
 

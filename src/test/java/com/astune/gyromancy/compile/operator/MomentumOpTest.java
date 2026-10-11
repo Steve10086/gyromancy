@@ -83,10 +83,10 @@ class MomentumOpTest {
         assertEquals(1, tick.elapsedTicks());
         assertVectorEquals(Vec3.ZERO,
                 tick.modifyEntityEmission(new EmitOp.Emission(
-                        Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty()).velocity());
+                        Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty()).velocity());
         assertVectorEquals(new Vec3(2.0, 0.0, 0.0),
                 spawn.modifyEntityEmission(new EmitOp.Emission(
-                        Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty()).velocity());
+                        Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty()).velocity());
     }
 
     @Test
@@ -95,7 +95,7 @@ class MomentumOpTest {
                 staticInput(new Vec3(1.0, 0.0, 0.0), 2.0, false),
                 staticInput(Vec3.ZERO, 3.0, true)), MomentumOp.ApplicationPhase.SPAWN);
         EmitOp.Emission original = new EmitOp.Emission(
-                new Vec3(0.0, 0.0, 4.0), 4.0, 0.5F, true);
+                new Vec3(7.0, 8.0, 9.0), new Vec3(0.0, 0.0, 4.0), 4.0, 0.5F, true);
 
         EmitOp.Emission modified = op.modifyEntityEmission(original, OpRuntimeContext.empty());
 
@@ -103,6 +103,7 @@ class MomentumOpTest {
         assertEquals(9.0, modified.motionSum(), EPSILON);
         assertEquals(0.5F, modified.sizeScale());
         assertEquals(true, modified.hasMotion());
+        assertEquals(original.position(), modified.position());
         assertEquals(0, op.elapsedTicks());
     }
 
@@ -122,7 +123,8 @@ class MomentumOpTest {
         FireProjectileOp projectile = assertInstanceOf(FireProjectileOp.class,
                 materializedRoot(success.value()));
 
-        EmitOp.Emission emission = projectile.emissions().getFirst();
+        EmitOp.Emission emission = projectile.emissions(
+                OpRuntimeContext.empty(), Vec3.ZERO).getFirst();
 
         assertVectorEquals(new Vec3(2.0, 0.0, 0.0), emission.velocity());
         assertEquals(2.0, emission.motionSum(), EPSILON);
@@ -199,9 +201,9 @@ class MomentumOpTest {
         OpRuntimeContext context = new OpRuntimeContext(null, op).withArray(liveArray, outer);
 
         EmitOp.Emission snapshotEmission = op.modifyEntityEmission(
-                new EmitOp.Emission(Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
+                new EmitOp.Emission(Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
         EmitOp.Emission liveFrameEmission = liveOp.modifyEntityEmission(
-                new EmitOp.Emission(Vec3.ZERO, 0.0, 1.0F, false), context);
+                new EmitOp.Emission(Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), context);
 
         assertVectorEquals(new Vec3(2.0, 0.0, 0.0), snapshotEmission.velocity());
         assertVectorEquals(new Vec3(0.0, 0.0, 2.0), liveFrameEmission.velocity());
@@ -222,7 +224,7 @@ class MomentumOpTest {
                 MomentumOp.ApplicationPhase.SPAWN);
 
         EmitOp.Emission emission = op.modifyEntityEmission(
-                new EmitOp.Emission(Vec3.ZERO, 0.0, 1.0F, false),
+                new EmitOp.Emission(Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false),
                 new OpRuntimeContext(null, op).withArray(liveArray, outer));
 
         assertVectorEquals(new Vec3(2.0, 0.0, 0.0), emission.velocity());
@@ -235,9 +237,9 @@ class MomentumOpTest {
                 vector, MomentumOp.MotionMode.DIRECT)), MomentumOp.ApplicationPhase.SPAWN);
 
         EmitOp.Emission first = op.modifyEntityEmission(
-                new EmitOp.Emission(Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
+                new EmitOp.Emission(Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
         EmitOp.Emission second = op.modifyEntityEmission(
-                new EmitOp.Emission(Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
+                new EmitOp.Emission(Vec3.ZERO, Vec3.ZERO, 0.0, 1.0F, false), OpRuntimeContext.empty());
 
         assertEquals(1, vector.calls);
         assertVectorEquals(new Vec3(1.0, 0.0, 0.0), first.velocity());

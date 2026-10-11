@@ -18,8 +18,18 @@ public record OpRuntimeContext(
         PositionedGlyph arrayRootGlyph,
         SurfaceFrame activationFrame,
         Object parent,
-        boolean assignParent
+        boolean assignParent,
+        Vec3 emissionOrigin
 ) {
+    /** Retains the pre-emission context constructor for existing runtime callers. */
+    public OpRuntimeContext(ServerLevel level, CompiledOp op, Vec3 origin, Vec3 normal,
+                            ArrayObject array, PositionedGlyph arrayRootGlyph,
+                            SurfaceFrame activationFrame, Object parent,
+                            boolean assignParent) {
+        this(level, op, origin, normal, array, arrayRootGlyph, activationFrame,
+                parent, assignParent, null);
+    }
+
     public static OpRuntimeContext empty() {
         return new OpRuntimeContext(null, null);
     }
@@ -34,12 +44,12 @@ public record OpRuntimeContext(
 
     public OpRuntimeContext at(Vec3 origin, Vec3 normal) {
         return new OpRuntimeContext(level, op, origin, normal, array, arrayRootGlyph,
-                activationFrame, parent, assignParent);
+                activationFrame, parent, assignParent, null);
     }
 
     public OpRuntimeContext forOp(CompiledOp nestedOp) {
         return new OpRuntimeContext(level, nestedOp, origin, normal, array, arrayRootGlyph,
-                activationFrame, parent, assignParent);
+                activationFrame, parent, assignParent, emissionOrigin);
     }
 
     /** Adds the live array plus the root frame captured when the runtime was compiled. */
@@ -49,19 +59,25 @@ public record OpRuntimeContext(
                 : array == null ? null : array.rootCircleGlyph().surface();
         Object resolvedParent = assignParent && parent == null ? array : parent;
         return new OpRuntimeContext(level, op, origin, normal, array, arrayRootGlyph,
-                captured, resolvedParent, assignParent);
+                captured, resolvedParent, assignParent, emissionOrigin);
     }
 
     /** Overrides the object whose activation owns this runtime. */
     public OpRuntimeContext withParent(Object parent) {
         return new OpRuntimeContext(level, op, origin, normal, array, arrayRootGlyph,
-                activationFrame, parent, true);
+                activationFrame, parent, true, emissionOrigin);
     }
 
     /** Prevents newly spawned entities from receiving an activation parent. */
     public OpRuntimeContext withoutParent() {
         return new OpRuntimeContext(level, op, origin, normal, array, arrayRootGlyph,
-                activationFrame, null, false);
+                activationFrame, null, false, emissionOrigin);
+    }
+
+    /** Supplies the current effect position while child EmitOps calculate placements. */
+    public OpRuntimeContext withEmissionOrigin(Vec3 emissionOrigin) {
+        return new OpRuntimeContext(level, op, origin, normal, array, arrayRootGlyph,
+                activationFrame, parent, assignParent, emissionOrigin);
     }
 
     public SurfaceFrame compileFrame() {
@@ -90,8 +106,16 @@ public record OpRuntimeContext(
      */
     public Vec3 positionFor(PositionedGlyph glyph) {
         if (origin != null) return origin;
-        if (array == null || arrayRootGlyph == null) return glyph.center();
+        return geometryPositionFor(glyph);
+    }
 
+    /** Resolves a glyph displacement in the current array frame, ignoring explicit origin overrides. */
+    public Vec3 offsetBetween(PositionedGlyph from, PositionedGlyph to) {
+        return geometryPositionFor(to).subtract(geometryPositionFor(from));
+    }
+
+    private Vec3 geometryPositionFor(PositionedGlyph glyph) {
+        if (array == null || arrayRootGlyph == null) return glyph.center();
         ArrayRelativePosition relative = ArrayRelativePosition.capture(
                 glyph.center(), arrayRootGlyph.center(), arrayRootGlyph.surface());
         PositionedGlyph liveRoot = array.rootCircleGlyph();

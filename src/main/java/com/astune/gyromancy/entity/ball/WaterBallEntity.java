@@ -1,5 +1,6 @@
 package com.astune.gyromancy.entity.ball;
 
+import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.registry.ModEntities;
 import net.minecraft.core.Holder;
@@ -24,6 +25,7 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -31,6 +33,9 @@ import java.util.Comparator;
 import java.util.List;
 
 public class WaterBallEntity extends MagicBallEntity {
+    private static final int DEFAULT_COLOR = 0xFF4F9DFF;
+    private static final ResourceLocation DISCARD_EFFECT =
+            ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "water_ball");
     private static final EntityDataAccessor<ItemStack> DATA_POTION_STATE =
             SynchedEntityData.defineId(WaterBallEntity.class, EntityDataSerializers.ITEM_STACK);
     private static final String STORED_MANA_KEY = "storedMana";
@@ -48,6 +53,17 @@ public class WaterBallEntity extends MagicBallEntity {
 
     public ItemStack getPotionState() {
         return entityData.get(DATA_POTION_STATE).copy();
+    }
+
+    @Override
+    protected ResourceLocation discardEffectId() {
+        return DISCARD_EFFECT;
+    }
+
+    @Override
+    protected int discardEffectColor() {
+        PotionContents contents = getPotionState().get(DataComponents.POTION_CONTENTS);
+        return contents == null || !contents.hasEffects() ? DEFAULT_COLOR : 0xFF000000 | contents.getColor();
     }
 
     @Override

@@ -331,10 +331,9 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
         Vec3 contribution = solveVector(reference, reference, vectorContext,
                 runtimeVelocityInputs, sampled);
         double momentumSum = vectorMagnitudeSum(sampled);
-        return new EmitOp.Emission(
+        return emission.withVelocity(
                 emission.velocity().add(contribution),
                 emission.motionSum() + momentumSum,
-                emission.sizeScale(),
                 emission.hasMotion() || !runtimeVelocityInputs.isEmpty());
     }
 

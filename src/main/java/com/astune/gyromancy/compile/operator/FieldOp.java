@@ -30,8 +30,8 @@ import java.util.Optional;
 /**
  * Common runtime for persistent, stationary magic fields.
  *
- * <p>Unlike {@link ProjectileEntityOp}, a field has no emission loop, launch
- * velocity, acceleration, or projectile-only deferred cleanup. A concrete
+ * <p>A field consumes placed emissions for its final center position. It has
+ * no launch velocity, acceleration, or projectile-only cleanup. A concrete
  * field op supplies the configured field entity and its payloads.</p>
  */
 public abstract class FieldOp extends EntityEffectOp {
@@ -60,20 +60,33 @@ public abstract class FieldOp extends EntityEffectOp {
             return new RuntimeHandle(Map.of());
         }
 
-        MagicFieldEntity field = shapeSelection.shape()
-                .map(shape -> create(level, fieldPosition(context), shape, context))
-                .orElseGet(() -> create(level, fieldPosition(context), context));
-        if (field == null) return new RuntimeHandle(Map.of());
-        field.setPos(field.position().add(normalBoundaryOffset(
-                field.shape(), field.shapeOrientation(), context.normalFor(boundary()))));
-
-        field.setParentBindingAllowed(context.assignParent());
-        if (context.assignParent()) field.setParent(context.parent());
-        field.setPayload(payloadFor(context));
-
+        Vec3 sourcePosition = fieldPosition(context);
+        MagicFieldEntity prototype = createField(level, sourcePosition, shapeSelection, context);
+        if (prototype == null) return new RuntimeHandle(Map.of());
+        Vec3 basePosition = sourcePosition.add(normalBoundaryOffset(
+                prototype.shape(), prototype.shapeOrientation(), context.normalFor(boundary())));
+        List<EmitOp.Emission> emissions = emissions(context, basePosition);
         EmitResult result = new EmitResult();
-        EntityEmitter.INSTANCE.emit(level, id(), field, result);
+        for (int index = 0; index < emissions.size(); index++) {
+            EmitOp.Emission emission = emissions.get(index);
+            MagicFieldEntity field = index == 0 ? prototype
+                    : createField(level, sourcePosition, shapeSelection, context);
+            if (field == null) continue;
+            field.setPos(emission.position());
+            field.setParentBindingAllowed(context.assignParent());
+            if (context.assignParent()) field.setParent(context.parent());
+            field.setPayload(payloadFor(context));
+            EntityEmitter.INSTANCE.emit(level, id(), field, result);
+        }
         return result.toRuntimeHandle();
+    }
+
+    private MagicFieldEntity createField(ServerLevel level, Vec3 position,
+                                         ShapeSelection shapeSelection,
+                                         OpRuntimeContext context) {
+        return shapeSelection.shape()
+                .map(shape -> create(level, position, shape, context))
+                .orElseGet(() -> create(level, position, context));
     }
 
     @Override

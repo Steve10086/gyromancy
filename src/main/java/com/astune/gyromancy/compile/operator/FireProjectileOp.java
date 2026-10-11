@@ -98,7 +98,8 @@ public final class FireProjectileOp extends ProjectileEntityOp {
         }
         if (payload.isEmpty()) {
             payload.add(new ExplosionOp());
-            //payload.add(new RemoveOnHitOp());
+        }else{
+            payload.add(new RemoveOnHitOp());
         }
         return payload.stream().toList();
     }

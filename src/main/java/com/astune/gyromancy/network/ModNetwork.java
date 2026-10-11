@@ -110,5 +110,11 @@ public final class ModNetwork {
                 FireballStateEventPacket.STREAM_CODEC,
                 FireballStateEventPacket::handleClient
         );
+
+        registrar.playToClient(
+                MagicBallStateEventPacket.TYPE,
+                MagicBallStateEventPacket.STREAM_CODEC,
+                MagicBallStateEventPacket::handleClient
+        );
     }
 }

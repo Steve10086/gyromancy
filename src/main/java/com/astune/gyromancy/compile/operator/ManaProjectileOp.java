@@ -86,11 +86,12 @@ public final class ManaProjectileOp extends EntityEffectOp {
         Vec3 centerPos = ctx.positionFor(center);
         Vec3 normal = ctx.normalFor(center);
         double liftDirection = normal.y < -0.999 ? -1.0 : 1.0;
-        for (EmitOp.Emission emission : emissions(ctx)) {
+        float baseSize = Math.max(0.1F, scale(ctx));
+        Vec3 basePosition = centerPos.add(normal.scale(baseSize * 2.0));
+        for (EmitOp.Emission emission : emissions(ctx, basePosition)) {
             float size = Math.max(0.1F, scale(ctx) * emission.sizeScale());
-            Vec3 pos = centerPos.add(normal.scale(size * 2.0));
             Vec3 acceleration = Vec3.ZERO;
-            ManaballEntity manaball = new ManaballEntity(level, pos, emission.velocity(),
+            ManaballEntity manaball = new ManaballEntity(level, emission.position(), emission.velocity(),
                     emission.motionSum(), liftDirection, acceleration, size);
             manaball.setParentBindingAllowed(ctx.assignParent());
             if (ctx.assignParent()) manaball.setParent(ctx.parent());

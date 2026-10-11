@@ -49,27 +49,27 @@ public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
         return ((PersistentOp) this).activate(context.at(origin, new Vec3(0, 1, 0))); // worldY
     }
 
-    protected List<EmitOp.Emission> emissions() {
-        return emissions(OpRuntimeContext.empty());
-    }
-
-    protected List<EmitOp.Emission> emissions(OpRuntimeContext context) {
-        List<EmitOp.Emission> emissions = new ArrayList<>();
-        boolean hasEmitOp = false;
+    protected List<EmitOp.Emission> emissions(OpRuntimeContext context, Vec3 basePosition) {
+        OpRuntimeContext emissionContext = context == null
+                ? OpRuntimeContext.empty().withEmissionOrigin(basePosition)
+                : context.withEmissionOrigin(basePosition);
+        List<EmitOp.Emission> resolved = List.of(defaultEmission(emissionContext, basePosition));
         for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Op op)) continue;
-            if (op.operator() instanceof EmitOp emitOp) {
-                hasEmitOp = true;
-                emissions.addAll(emitOp.emissions(context));
+            if (!(input instanceof OpInput.Op op)
+                    || !(op.operator() instanceof EmitOp emitOp)) continue;
+            List<EmitOp.Emission> transformed = new ArrayList<>();
+            for (EmitOp.Emission emission : resolved) {
+                transformed.addAll(emitOp.transformEmissions(
+                        List.of(emission), emissionContext.withEmissionOrigin(emission.position())));
             }
+            resolved = List.copyOf(transformed);
         }
-        List<EmitOp.Emission> resolved = hasEmitOp
-                ? List.copyOf(emissions) : List.of(defaultEmission(context));
         for (OpInput input : inputs) {
             if (!(input instanceof OpInput.Op op)
                     || !(op.operator() instanceof EntityEmissionModifier modifier)) continue;
             resolved = resolved.stream()
-                    .map(emission -> modifier.modifyEntityEmission(emission, context))
+                    .map(emission -> modifier.modifyEntityEmission(emission,
+                            emissionContext.withEmissionOrigin(emission.position())))
                     .toList();
         }
         return resolved;
@@ -91,7 +91,7 @@ public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
         return List.copyOf(payload);
     }
 
-    private EmitOp.Emission defaultEmission(OpRuntimeContext context) {
+    private EmitOp.Emission defaultEmission(OpRuntimeContext context, Vec3 basePosition) {
         Vec3 velocity = Vec3.ZERO;
         double motionSum = 0.0;
         boolean hasMotion = false;
@@ -110,7 +110,7 @@ public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
         Vec3 normal = context == null ? boundary.surface().normal() : context.normalFor(boundary);
         velocity = velocity.add(normal.scale(((motionSum - speed) + 0.2 * speed)));
 
-        return new EmitOp.Emission(velocity, motionSum, 1.0F, hasMotion);
+        return new EmitOp.Emission(basePosition, velocity, motionSum, 1.0F, hasMotion);
     }
 
     public float scale() {

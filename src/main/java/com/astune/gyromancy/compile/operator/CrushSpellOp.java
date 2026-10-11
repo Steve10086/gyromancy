@@ -118,8 +118,12 @@ public final class CrushSpellOp extends EntityEffectOp {
                 boundary.glyphUuid(), liveBoundary.length(), liveBoundary.width(), radius,
                 origin, normal, arrowResidual, offset, center);
 
-        List<EntityPayload> payloads = payload(List.of(new CrushOp(radius, center)), context);
-        new InstantEffect(context.level(), center, radius, normal, payloads).executeOnce();
+        for (EmitOp.Emission emission : emissions(context, center)) {
+            List<EntityPayload> payloads = payload(
+                    List.of(new CrushOp(radius, emission.position())), context);
+            new InstantEffect(context.level(), emission.position(), radius, normal, payloads)
+                    .executeOnce();
+        }
         return new RuntimeHandle(Map.of(firedKey, true));
     }
 

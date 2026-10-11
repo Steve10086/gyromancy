@@ -7,7 +7,7 @@
 - 编译后的节点统一是 `CompiledOp`。
 - 阶段1的 `CompiledOp` 只描述已匹配的结构；只有阶段3 Dispatcher 才会调用 `PersistentOp` 的生命周期方法。
 - `DynamicStructure` 在父 Definition 匹配前替换最终结构；阶段2 对整棵 Op 树递归执行 `localCompile`（`CompiledOp` 的 default 实现会递归子节点并用 `copyWithInputs` 重建），其结果才是最终结构。向量簇等特殊编译由对应 Op 覆盖 `localCompile` 完成。
-- `EmitOp` 是 child 发射协议；实体 payload 贡献通过 `CompiledOp` 的 direct child 方法完成。它们作为 root 被编译出来时，不会产生有意义的 runtime effect。
+- `EmitOp` 是 child emission 转换协议；owner PersistentOp 提供基础 effect emissions，EmitOp 可保留、变换或扩展这些结果。实体 payload 贡献仍通过 `CompiledOp` 的 direct child 方法完成。它们作为 root 被编译出来时，不会产生有意义的 runtime effect。
 - 新 Op 通过类内部的 `@RegisteredOp + DEFINITION` 进入匹配系统；需要多个互斥入口时，可由注解显式列出多个 definition 字段。
 
 ## 总体结构
@@ -46,7 +46,7 @@ flowchart TD
 | --- | --- | --- |
 | `CompiledOp` | `compile/operator/CompiledOp.java` | 编译后 Op 的最小契约：id、boundary、inputs、color、child 遍历。 |
 | `PersistentOp` | `compile/operator/PersistentOp.java` | runtime 生命周期契约。只有实现它的 root 会被 activate/deactivate。 |
-| `EmitOp` | `compile/operator/EmitOp.java` | child-only 的发射计划提供者。只输出 `Emission` 数据，不生成实体。 |
+| `EmitOp` | `compile/operator/EmitOp.java` | child-only 的 effect emission 转换器。`Emission` 保存最终世界位置及生成属性，不生成实体。 |
 | `OpDefinition` | `array/compile/OpDefinition.java` | 一个 Op 的必需输入 `match()`、剩余输入白名单 `accepted()` 和编译 factory。 |
 | `RegisteredOp` | `array/compile/RegisteredOp.java` | 标记一个 Op class 需要被自动发现并注册。 |
 | `OpDefinitionRegistry` | `array/compile/OpDefinitionRegistry.java` | 发现 `@RegisteredOp`，读取注解声明的 definition 字段（默认 `DEFINITION`），并保留手动注册扩展入口。 |
@@ -171,22 +171,17 @@ Root Op 创建或管理 runtime effect。当前例子：
 - 没有 child `EmitOp` 时回退到旧 direct-arrow 行为；
 - 通过 `payload(...)` 只向 direct child 请求实体 payload 贡献。
 
-新增 child `EmitOp` 不应该要求修改所有 root Op。如果新 root 需要普通 projectile 发射语义，应复用 `EntityEffectOp.emissions()`。
+新增 child `EmitOp` 通常不需要修改所有 root Op。若改变 `Emission` 数据契约，应同步更新所有消费该数据的 root；新 root 需要普通 projectile 发射语义时，应复用 `EntityEffectOp.emissions(...)`。
 
 ### Emit Child Op
 
-Emit Op 只规划发射，不生成实体。当前例子：
+Emit Op 只变换 owner PersistentOp 提供的 effect emissions，不生成实体。当前例子：
 
-- `SplitEmitOp`
+- `PlacementEmitOp`
 
-`SplitEmitOp` 绑定 `split`，读取 direct `arrow` 和 `arrow_up`：
+`PlacementEmitOp` 绑定基础 `split` rune。每个 direct `arrow` 或 `arrow_up` 都会为每个基础 emission 生成一个副本，位置沿对应方向偏移位移法阵半径，初速度为该方向乘以箭头自身的 `length`。`arrow_up` 沿法阵面法线位移和发射。副本保留基础 emission 的大小等其他属性；`EntityEffectOp` 在 EmitOps 变换完成后再应用 spawn modifiers，使它们能作用于每个分支。
 
-- `arrow`：方向使用 arrow glyph 的 `front`，速度使用 glyph `length`；
-- `arrow_up`：方向锁定为当前法阵面的 normal，速度使用 glyph `length`；
-- 每个被解码的箭头产生一个 emission；
-- 每个 emission 的 `sizeScale = 1 / emissionCount`。
-
-root projectile Op 消费这些 emissions，并决定生成什么实体。
+Projectile root 和 `CrushSpellOp` 消费变换后的 emissions，分别生成实体或一次性 `InstantEffect`。Emission 中的位置是最终世界坐标，消费者直接使用该位置。
 
 ### Payload-Contributing Child Op
 
@@ -268,7 +263,7 @@ Entity runtime payload Op 是挂在实体上的序列化行为。当前例子：
 - 必要时修改 symbol matcher 测试；
 - 只修改明确解码该符号的那个已有 Op。
 
-例子：`arrow_up` 新增 `ArrowUpSymbol`，只让 `SplitEmitOp` 解码它。不修改 `OpInputs.projectileAttributes`，因为普通 projectile root 不应该自动把 `arrow_up` 当 direct arrow，除非明确设计成全局 projectile modifier。
+例子：新增位置类 rune 时，只让明确消费它的 Emit Op 解码。不修改 `OpInputs.projectileAttributes`，因为普通 projectile root 不应该自动把它当 direct arrow，除非明确设计成全局 projectile modifier。
 
 不允许：
 
@@ -289,7 +284,7 @@ Entity runtime payload Op 是挂在实体上的序列化行为。当前例子：
 
 不允许：
 
-- 扫描具体 child class，例如直接判断 `SplitEmitOp`；
+- 扫描具体 child class，例如直接判断 `PlacementEmitOp`；
 - 让 child `EmitOp` 自己生成实体；
 - 除非引入新执行点，否则不要修改生命周期代码。
 
@@ -302,13 +297,13 @@ Entity runtime payload Op 是挂在实体上的序列化行为。当前例子：
 - 添加 root no-effect、direct child usage 和必要的递归 child 传递测试；
 - 在该 Emit Op 内部写局部 decode helper。
 
-新的 Emit Op 可以检查自己的 direct runes 和 direct child Ops，但只能返回 `EmitOp.Emission` 数据。它是否继续请求附属 child，由该 Emit Op 自己决定。
+新的 Emit Op 接收 owner 提供的 emission 列表和 `OpRuntimeContext`，可以检查自己的 direct runes 和 direct child Ops，并返回转换后的 `Emission` 数据。Emission 必须携带最终世界位置；位置计算使用 context 提供的当前生成原点与阵列几何。
 
 不允许：
 
-- 修改每个 projectile root；
+- 让 Emit Op 自己生成实体；
 - 给 Emit Op 添加 root effect 行为；
-- 修改 `EmitOp.Emission`，除非多个 Emit Op 都需要同一个新字段，并且所有 consumer 被同步更新。
+- 在每个 consumer 中重复解析 placement glyph 几何。
 
 ### 新增 Payload-Contributing Child Op
 
@@ -375,9 +370,9 @@ Entity runtime payload Op 是挂在实体上的序列化行为。当前例子：
 
 1. 创建 `MyEmitOp extends EmitOp`。
 2. 添加匹配触发 rune 的 `DEFINITION`。
-3. 根据本地 direct inputs 返回 `List<Emission>`。
+3. 实现 `transformEmissions(...)`，从 owner 的基础 emission 生成转换结果。
 4. 在 `MyEmitOp` 上标注 `@RegisteredOp`。
-5. 添加 root no-effect、direct child usage 和递归 child 传递测试。
+5. 添加 root no-effect、位置变换、direct child usage 和递归 child 传递测试。
 
 不要修改 `FireProjectileOp`、`WaterProjectileOp`、`ManaProjectileOp`，除非 emission 数据契约本身变化。
 
