@@ -47,6 +47,6 @@ public final class ElementBiomeProvider {
     /** Scales a [0,1] fraction to a sane default magnitude in the int32 range. */
     private static long scale(float fraction) {
         float clamped = Math.clamp(fraction, 0f, 1f);
-        return (long) (clamped * 1000f);
+        return (long) (clamped * 500f);
     }
 }

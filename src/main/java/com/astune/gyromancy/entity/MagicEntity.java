@@ -25,8 +25,11 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public abstract class MagicEntity extends Entity implements MagicEffect {
@@ -100,6 +103,78 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         entityData.set(DATA_PAYLOAD, payloadTag(this.payload));
     }
 
+    /**
+     * Applies payload and runtime state supplied by a non-entity effect host.
+     * Entity-backed sources use {@link #transferFusionStateTo(MagicEffect)}
+     * to additionally copy their ownership and motion state.
+     */
+    public final boolean acceptFusionPayloadState(List<? extends EntityPayload> sourcePayload,
+                                                  Map<String, Object> sourceRuntimeData,
+                                                  Vec3 sourcePosition) {
+        Optional<List<EntityPayload>> copiedPayload = EntityPayload.copyPayloadList(sourcePayload, level());
+        if (copiedPayload.isEmpty()) return false;
+
+        setPayload(copiedPayload.get());
+        copyRuntimeData(sourceRuntimeData, runtimeData);
+        setPos(sourcePosition);
+        return true;
+    }
+
+    @Override
+    public boolean transferFusionStateTo(MagicEffect destination) {
+        if (!(destination instanceof MagicEntity target)
+                || target == this
+                || target.level() != level()
+                || !canTransferAdditionalFusionStateTo(target)) {
+            return false;
+        }
+
+        initializeDefaultPayload();
+        if (!target.acceptFusionPayloadState(payload, runtimeData, position())) return false;
+
+        target.parent = parent;
+        target.parentAssigned = parentAssigned;
+        target.parentBindingAllowed = parentBindingAllowed;
+        target.savedParentType = savedParentType;
+        target.savedParentArrayId = savedParentArrayId;
+        target.savedParentEntityId = savedParentEntityId;
+        target.setGravity(gravity);
+        target.setDeltaMovement(getDeltaMovement());
+        target.setYRot(getYRot());
+        target.setXRot(getXRot());
+        target.velocityThisTick = velocityThisTick;
+        copyAdditionalFusionStateTo(target);
+
+        UUID arrayId = payloadArrayIdForFusion();
+        if (arrayId != null) target.bindPayloadToArray(arrayId);
+        return true;
+    }
+
+    /** Allows subclasses with non-transferable state to reject incompatible targets. */
+    protected boolean canTransferAdditionalFusionStateTo(MagicEntity target) {
+        return true;
+    }
+
+    /** Copies subclass-owned activation state after common MagicEntity state has been copied. */
+    protected void copyAdditionalFusionStateTo(MagicEntity target) {
+    }
+
+    /** Sets a fusion result's event position and refreshes derived position state. */
+    public final void setFusionPosition(Vec3 position) {
+        setPos(position);
+        onFusionPositionAssigned();
+    }
+
+    /** Clears or rebuilds subclass caches that are relative to the entity position. */
+    protected void onFusionPositionAssigned() {
+    }
+
+    /** Returns the array used to rebuild payload bindings after the payload list is cloned. */
+    protected UUID payloadArrayIdForFusion() {
+        if ("ARRAY".equals(savedParentType) && savedParentArrayId != null) return savedParentArrayId;
+        return parent instanceof ArrayObject array ? array.arrayId() : null;
+    }
+
     protected List<? extends EntityPayload> defaultPayload() {
         return List.of();
     }
@@ -114,6 +189,35 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
 
     protected Map<String, Object> runtimeData() {
         return runtimeData;
+    }
+
+    private static void copyRuntimeData(Map<String, Object> source, Map<String, Object> destination) {
+        source.forEach((key, value) -> destination.put(key, copyRuntimeValue(value)));
+    }
+
+    private static Object copyRuntimeValue(Object value) {
+        if (value instanceof CompoundTag tag) return tag.copy();
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> copy = new HashMap<>();
+            map.forEach((key, nested) -> copy.put(key, copyRuntimeValue(nested)));
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>(list.size());
+            list.forEach(nested -> copy.add(copyRuntimeValue(nested)));
+            return copy;
+        }
+        if (value instanceof Set<?> set) {
+            Set<Object> copy = new LinkedHashSet<>();
+            set.forEach(nested -> copy.add(copyRuntimeValue(nested)));
+            return copy;
+        }
+        if (value instanceof byte[] array) return array.clone();
+        if (value instanceof int[] array) return array.clone();
+        if (value instanceof long[] array) return array.clone();
+        if (value instanceof float[] array) return array.clone();
+        if (value instanceof double[] array) return array.clone();
+        return value;
     }
 
     /** Returns the array or entity that owns this effect's current activation. */

@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 public abstract class ProjectileEntityOp  extends EntityEffectOp {
+    protected static final double EQUILIBRIUM = 2000.0;
     private static final String SHAPE_UNSUPPORTED = "projectile_rejects_shape";
     private static final double PROJECTILE_GRAVITY = 0.04 * 0.5;
 

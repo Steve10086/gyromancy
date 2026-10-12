@@ -3,6 +3,7 @@ package com.astune.gyromancy.api.effect;
 import com.astune.gyromancy.compile.operator.EntityPayload;
 import com.astune.gyromancy.compile.operator.EntityTickContext;
 import com.astune.gyromancy.compile.operator.PayloadRunner;
+import com.astune.gyromancy.entity.MagicEntity;
 import com.astune.gyromancy.util.MagicBallGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -66,6 +67,16 @@ public final class InstantEffect implements MagicEffect {
 
     public List<? extends EntityPayload> payload() {
         return payload;
+    }
+
+    @Override
+    public boolean transferFusionStateTo(MagicEffect destination) {
+        if (!(destination instanceof MagicEntity entity)
+                || entity.level() != level
+                || destination == this) {
+            return false;
+        }
+        return entity.acceptFusionPayloadState(payload, runtimeData, position);
     }
 
     @Override

@@ -105,6 +105,30 @@ public abstract class EntityPayload {
         return list;
     }
 
+    /**
+     * Creates an independent, codec-backed copy of a payload list, including
+     * per-payload client state. A missing codec or an incompatible client
+     * state rejects the whole copy so callers can leave the destination
+     * untouched.
+     */
+    public static Optional<List<EntityPayload>> copyPayloadList(
+            Collection<? extends EntityPayload> payload, Level level) {
+        List<? extends EntityPayload> source = List.copyOf(payload);
+        CompoundTag container = new CompoundTag();
+        container.put("Payload", savePayloadList(source));
+        List<EntityPayload> copies = loadPayloadList(container, "Payload", List.of());
+        if (copies.size() != source.size()) return Optional.empty();
+
+        for (int index = 0; index < source.size(); index++) {
+            EntityPayload original = source.get(index);
+            EntityPayload copy = copies.get(index);
+            if (!original.hasClientState()) continue;
+            if (!copy.hasClientState()) return Optional.empty();
+            copy.loadClientState(level, original.saveClientState().copy());
+        }
+        return Optional.of(List.copyOf(copies));
+    }
+
     public static List<EntityPayload> loadPayloadList(CompoundTag tag, String key, List<? extends EntityPayload> fallback) {
         if (!tag.contains(key, Tag.TAG_LIST)) return List.copyOf(fallback);
         List<EntityPayload> payload = new ArrayList<>();

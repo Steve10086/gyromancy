@@ -10,6 +10,7 @@ import com.astune.gyromancy.compile.operator.EntityPayload;
 import com.astune.gyromancy.compile.operator.EntityTickContext;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.entity.MagicEntity;
+import com.astune.gyromancy.entity.ball.MagicBallEntity;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModEntityDataSerializers;
 import net.minecraft.core.BlockPos;
@@ -211,7 +212,11 @@ public abstract class MagicFieldEntity extends MagicEntity {
         }
         velocityThisTick = Vec3.ZERO;
         setDeltaMovement(Vec3.ZERO);
-        if (!level().isClientSide) refreshAverageConcentration();
+        if (!level().isClientSide) {
+            if (!resolveOverlappingFields()) return false;
+            discardMatchingProjectiles();
+            refreshAverageConcentration();
+        }
         return true;
     }
 
@@ -230,6 +235,35 @@ public abstract class MagicFieldEntity extends MagicEntity {
     @Override
     protected List<? extends EntityPayload> defaultPayload() {
         return List.of();
+    }
+
+    @Override
+    protected boolean canTransferAdditionalFusionStateTo(MagicEntity target) {
+        return target instanceof MagicFieldEntity field && field.getType() == getType();
+    }
+
+    @Override
+    protected void copyAdditionalFusionStateTo(MagicEntity target) {
+        MagicFieldEntity field = (MagicFieldEntity) target;
+        field.shape = shape;
+        field.energy = energy;
+        field.averageEnergy = averageEnergy;
+        field.averageConcentration = averageConcentration;
+        field.anchoredPosition = null;
+        field.boundArrayId = boundArrayId;
+        field.entityData.set(DATA_DIRECTION, direction());
+        field.refreshShapeOrientation();
+        field.syncShapeData();
+    }
+
+    @Override
+    protected void onFusionPositionAssigned() {
+        anchoredPosition = null;
+    }
+
+    @Override
+    protected UUID payloadArrayIdForFusion() {
+        return boundArrayId != null ? boundArrayId : super.payloadArrayIdForFusion();
     }
 
     @Override
@@ -326,6 +360,59 @@ public abstract class MagicFieldEntity extends MagicEntity {
                 ? 0.0
                 : (double) ElementStorageManager.INSTANCE.sum(level(), positions, targetElement)
                         / positions.size();
+    }
+
+    /** Removes the weaker overlapping field of this exact entity type. */
+    private boolean resolveOverlappingFields() {
+        for (MagicFieldEntity other : level().getEntitiesOfClass(MagicFieldEntity.class,
+                fieldBounds(), candidate -> candidate != this && candidate.isAlive()
+                        && candidate.getType() == getType())) {
+            if (!overlapsShape(other)) continue;
+            if (averageEnergy < other.averageEnergy) {
+                readyToDiscard();
+                return false;
+            }
+            if (averageEnergy > other.averageEnergy) other.readyToDiscard();
+        }
+        return isAlive();
+    }
+
+    /** Uses the exact field shapes after the entity bounds provide broad-phase candidates. */
+    private boolean overlapsShape(MagicFieldEntity other) {
+        AABB ownBounds = fieldBounds();
+        AABB otherBounds = other.fieldBounds();
+        AABB intersection = new AABB(
+                Math.max(ownBounds.minX, otherBounds.minX),
+                Math.max(ownBounds.minY, otherBounds.minY),
+                Math.max(ownBounds.minZ, otherBounds.minZ),
+                Math.min(ownBounds.maxX, otherBounds.maxX),
+                Math.min(ownBounds.maxY, otherBounds.maxY),
+                Math.min(ownBounds.maxZ, otherBounds.maxZ));
+        Vec3 intersectionCenter = new Vec3(
+                (intersection.minX + intersection.maxX) * 0.5,
+                (intersection.minY + intersection.maxY) * 0.5,
+                (intersection.minZ + intersection.maxZ) * 0.5);
+        if (isInside(other.position()) || other.isInside(position())
+                || (isInside(intersectionCenter) && other.isInside(intersectionCenter))) {
+            return true;
+        }
+        for (BlockPos pos : listInside()) {
+            if (other.isInside(pos.getCenter())) return true;
+        }
+        for (BlockPos pos : other.listInside()) {
+            if (isInside(pos.getCenter())) return true;
+        }
+        return false;
+    }
+
+    /** Requests deferred cleanup for projectiles of the element this field targets. */
+    private void discardMatchingProjectiles() {
+        for (MagicBallEntity projectile : level().getEntitiesOfClass(MagicBallEntity.class,
+                fieldBounds(), candidate -> candidate.isAlive()
+                        && candidate.elementType() == targetElement)) {
+            Vec3 projectileCenter = projectile.position().add(0.0, projectile.getBallSize() * 0.5, 0.0);
+            if (isInside(projectileCenter)) projectile.readyToDiscard();
+        }
     }
 
     private static AABB validateBounds(AABB bounds) {

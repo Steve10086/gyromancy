@@ -15,6 +15,8 @@ import java.util.Locale;
  * Controls a magic ball's target volume from its surrounding element concentration and available mana.
  */
 public final class ElementVolumeOp extends OnEntityTickOp {
+    /** Radius in blocks; projectile geometry stores size as a diameter. */
+    public static final double DEFAULT_MAXIMUM_SIZE = 2.5;
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_volume");
     private static final Codec<ElementType> ELEMENT_CODEC = Codec.STRING.xmap(
@@ -27,12 +29,12 @@ public final class ElementVolumeOp extends OnEntityTickOp {
             Codec.DOUBLE.fieldOf("volume_loss").forGetter(op -> op.volumeLoss),
             Codec.DOUBLE.fieldOf("equilibrium").forGetter(op -> op.equilibrium),
             Codec.DOUBLE.fieldOf("max_volume_element_level").forGetter(op -> op.maxVolumeElementLevel),
-            Codec.DOUBLE.fieldOf("mana_to_volume").forGetter(op -> op.manaToVolume)
+            Codec.DOUBLE.fieldOf("mana_to_volume").forGetter(op -> op.manaToVolume),
+            Codec.DOUBLE.optionalFieldOf("maximum_size", DEFAULT_MAXIMUM_SIZE).forGetter(op -> op.maximumSize)
     ).apply(instance, ElementVolumeOp::new));
 
     private static final double DEFAULT_VOLUME_LOSS_PER_TICK = 0.01;
     private static final double DEFAULT_EQUILIBRIUM = 100.0;
-
     private final ElementType element;
     private final String storedManaKey;
     private final int interval;
@@ -40,10 +42,18 @@ public final class ElementVolumeOp extends OnEntityTickOp {
     private final double equilibrium;
     private final double maxVolumeElementLevel;
     private final double manaToVolume;
+    private final double maximumSize;
 
     public ElementVolumeOp(ElementType element, String storedManaKey, int interval,
                            double volumeLoss, double equilibrium, double maxVolumeElementLevel,
                            double manaToVolume) {
+        this(element, storedManaKey, interval, volumeLoss, equilibrium, maxVolumeElementLevel,
+                manaToVolume, DEFAULT_MAXIMUM_SIZE);
+    }
+
+    public ElementVolumeOp(ElementType element, String storedManaKey, int interval,
+                           double volumeLoss, double equilibrium, double maxVolumeElementLevel,
+                           double manaToVolume, double maximumSize) {
         this.element = element;
         this.storedManaKey = storedManaKey;
         this.interval = interval;
@@ -51,6 +61,10 @@ public final class ElementVolumeOp extends OnEntityTickOp {
         this.equilibrium = equilibrium;
         this.maxVolumeElementLevel = maxVolumeElementLevel;
         this.manaToVolume = manaToVolume;
+        if (!Double.isFinite(maximumSize) || maximumSize <= 0.0) {
+            throw new IllegalArgumentException("Maximum projectile size radius must be finite and positive");
+        }
+        this.maximumSize = maximumSize;
     }
 
     public static ElementVolumeOp stability(ElementType element) {
@@ -89,9 +103,16 @@ public final class ElementVolumeOp extends OnEntityTickOp {
         double average = (double) ctx.elementStorage().sum(
                 ctx.level(), positions, element) / positions.size();
 
+        double maximumVolume = maximumVolume();
+        boolean wasAtMaximumSize = volume >= maximumVolume;
         double lostVolume = lostVolume(volume, average);
         volume -= lostVolume;
         ctx.setAverageElementLevel(average);
+
+        if (wasAtMaximumSize) {
+            if (lostVolume > 0.0) ctx.setTargetVolume(volume);
+            return;
+        }
 
         if (manaToVolume <= 0.0 || storedManaKey.isEmpty()) {
             if (lostVolume > 0.0) ctx.setTargetVolume(volume);
@@ -106,29 +127,41 @@ public final class ElementVolumeOp extends OnEntityTickOp {
         long manaToGrow = Math.min(storedMana, manaBudget);
         if (!storedManaKey.isEmpty()) ctx.put(storedManaKey, storedMana - manaToGrow);
         if (lostVolume > 0.0 || manaToGrow > 0L) {
-            ctx.setTargetVolume(grownVolume(volume, manaToGrow));
+            ctx.setTargetVolume(Math.min(maximumVolume, grownVolume(volume, manaToGrow)));
         }
     }
 
     double lostVolume(double volume, double averageElementLevel) {
-        if (averageElementLevel >= equilibrium * volume) return 0.0;
-        return Math.max(0.0, Math.min(
+        double equilibriumAverage = Math.max(0.0, equilibrium * volume);
+        if (averageElementLevel >= equilibriumAverage) return 0.0;
+        double logarithmicAverage = equilibriumAverage <= 0.0
+                ? 0.0
+                : Math.log1p(Math.max(0.0, averageElementLevel)) / Math.log1p(equilibriumAverage);
+        double lossPenalty = Math.clamp(1.0 - logarithmicAverage, 0.0, 1.0);
+        double baseLoss = Math.max(0.0, Math.min(
                 volume * 0.005 + volumeLoss * interval,
                 volume - MagicBallGeometry.volume(0.1F)));
+        return baseLoss * lossPenalty;
     }
 
     long manaBudget(double volume, double averageElementLevel) {
         long budget = (long)Math.ceil((volume * 0.05 + volumeLoss * interval) / manaToVolume);
+        double allowedVolumeGain = Math.max(0.0, maximumVolume() - volume);
         if (maxVolumeElementLevel > 0.0) {
             double maxVolumeByElement = averageElementLevel / maxVolumeElementLevel;
-            double allowedVolumeGain = Math.max(0.0, maxVolumeByElement - volume);
-            budget = Math.min(budget, (long)Math.floor(allowedVolumeGain / manaToVolume));
+            allowedVolumeGain = Math.min(allowedVolumeGain,
+                    Math.max(0.0, maxVolumeByElement - volume));
         }
+        budget = Math.min(budget, (long)Math.floor(allowedVolumeGain / manaToVolume));
         return Math.max(0L, budget);
     }
 
     double grownVolume(double volume, long manaToGrow) {
         return volume + manaToGrow * manaToVolume;
+    }
+
+    private double maximumVolume() {
+        return MagicBallGeometry.volume((float) (maximumSize * 2.0));
     }
 
     private static long drainMana(EntityTickContext ctx, List<BlockPos> positions, long needed) {

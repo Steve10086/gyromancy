@@ -72,4 +72,13 @@ public interface MagicEffect {
     default boolean parentPending() {
         return false;
     }
+
+    /**
+     * Copies this effect's active spell state into another effect of a
+     * compatible type. Implementations that cannot transfer their state
+     * should return {@code false} without changing the destination.
+     */
+    default boolean transferFusionStateTo(MagicEffect destination) {
+        return false;
+    }
 }

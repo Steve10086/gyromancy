@@ -67,7 +67,6 @@ public abstract class MagicBallEntity extends MagicEntity {
     private double maxDistance = DEFAULT_MAX_DISTANCE;
     private boolean creationConstraintsChecked;
     private boolean densityExceededAtCreation;
-    private boolean densityDiscardRequested;
 
     public MagicBallEntity(EntityType<? extends MagicBallEntity> type, Level level, ElementType targetElement) {
         super(type, level);
@@ -96,16 +95,11 @@ public abstract class MagicBallEntity extends MagicEntity {
         if (!level().isClientSide && !creationConstraintsChecked) {
             creationConstraintsChecked = true;
             densityExceededAtCreation = exceedsNearbyProjectileVolumeLimit();
-            if (touchesSameTypeProjectile(getBoundingBox())) {
-                readyToDiscard();
-                return false;
-            }
+            if (touchesSameTypeProjectile(getBoundingBox())) readyToDiscard();
         }
 
-        if (densityDiscardRequested) return false;
         growIntoTargetSize();
 
-        boolean wasLaunched = launched;
         if (!launched && getTargetBallSize() < MIN_LAUNCH_SIZE){
             launchIfReady();
         }
@@ -115,20 +109,15 @@ public abstract class MagicBallEntity extends MagicEntity {
             return false;
         }
         launchIfReady();
-        if (densityDiscardRequested) return false;
 
-        boolean launchedThisTick = !wasLaunched && launched;
-        Vec3 stepVelocity = launchedThisTick ? getDeltaMovement() : velocityThisTick;
-        if (!level().isClientSide && launched) {
-            if (stepVelocity.lengthSqr() > maxSpeed * maxSpeed
-                    || exceedsArrayDistance(position())) {
-                requestLimitDiscard();
-                return false;
-            }
+        if (!level().isClientSide && launched
+                && (getDeltaMovement().lengthSqr() > maxSpeed * maxSpeed
+                || exceedsArrayDistance(position()))) {
+            requestLimitDiscard();
         }
 
         Vec3 start = position();
-        Vec3 end = start.add(stepVelocity);
+        Vec3 end = start.add(velocityThisTick);
         HitResult blockHit = level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, this));
         if (blockHit.getType() != HitResult.Type.MISS) {
@@ -136,15 +125,13 @@ public abstract class MagicBallEntity extends MagicEntity {
         }
 
         if (!level().isClientSide && launched) {
-            AABB movementBounds = getBoundingBox().expandTowards(end.subtract(start));
-            if (touchesSameTypeProjectile(movementBounds)
-                    || exceedsArrayDistance(end)) {
-                requestLimitDiscard();
-                return false;
-            }
+            if (touchesSameTypeProjectileDuringMovement(start, end)) readyToDiscard();
         }
 
         setPos(end);
+        if (!level().isClientSide && launched && exceedsArrayDistance(end)) {
+            requestLimitDiscard();
+        }
         blockImpactThisTick = blockHit.getType() != HitResult.Type.MISS;
         impactThisTick = blockImpactThisTick || hitLivingEntity(velocityThisTick);
 
@@ -156,6 +143,7 @@ public abstract class MagicBallEntity extends MagicEntity {
 
     /** Starts this projectile's deferred cleanup timer. */
     public void readyToDiscard() {
+        if (lifetime > 0) return;
         if (!launched) {
             lifetime = maxLifetime;
         }else{
@@ -223,6 +211,47 @@ public abstract class MagicBallEntity extends MagicEntity {
     @Override
     protected List<? extends EntityPayload> defaultPayload() {
         return List.of(ElementVolumeOp.stability(targetElement));
+    }
+
+    @Override
+    protected boolean canTransferAdditionalFusionStateTo(MagicEntity target) {
+        return target instanceof MagicBallEntity;
+    }
+
+    @Override
+    protected void copyAdditionalFusionStateTo(MagicEntity target) {
+        MagicBallEntity ball = (MagicBallEntity) target;
+        ball.boundArrayId = boundArrayId;
+        ball.arrayRelativePosition = arrayRelativePosition;
+        ball.parentRelativePosition = parentRelativePosition;
+        ball.creationArraySurface = creationArraySurface;
+        ball.averageElementLevel = averageElementLevel;
+        ball.acceleration = acceleration;
+        ball.pendingVelocity = pendingVelocity;
+        ball.pendingAcceleration = pendingAcceleration;
+        ball.launched = launched;
+        ball.lifetime = lifetime;
+        ball.maxLifetime = maxLifetime;
+        ball.maxSpeed = maxSpeed;
+        ball.maxDistance = maxDistance;
+        ball.creationConstraintsChecked = creationConstraintsChecked;
+        ball.densityExceededAtCreation = densityExceededAtCreation;
+        ball.impactThisTick = false;
+        ball.blockImpactThisTick = false;
+        ball.entityData.set(DATA_TARGET_SIZE, getTargetBallSize());
+        ball.entityData.set(DATA_CURRENT_SIZE, getBallSize());
+        ball.refreshDimensions();
+    }
+
+    @Override
+    protected void onFusionPositionAssigned() {
+        arrayRelativePosition = null;
+        parentRelativePosition = null;
+    }
+
+    @Override
+    protected UUID payloadArrayIdForFusion() {
+        return boundArrayId != null ? boundArrayId : super.payloadArrayIdForFusion();
     }
 
     protected Vec3 payloadAcceleration() {
@@ -309,7 +338,6 @@ public abstract class MagicBallEntity extends MagicEntity {
         setDeltaMovement(pendingVelocity);
         if (!level().isClientSide
                 && (densityExceededAtCreation || exceedsNearbyProjectileVolumeLimit())) {
-            densityDiscardRequested = true;
             readyToDiscard();
         }
     }
@@ -339,7 +367,7 @@ public abstract class MagicBallEntity extends MagicEntity {
     }
 
     private void requestLimitDiscard() {
-        if (lifetime <= 0) readyToDiscard();
+        readyToDiscard();
     }
 
     private boolean exceedsArrayDistance(Vec3 location) {
@@ -354,6 +382,53 @@ public abstract class MagicBallEntity extends MagicEntity {
                 other -> other != this && other.getType() == getType()).isEmpty();
     }
 
+    private boolean touchesSameTypeProjectileDuringMovement(Vec3 start, Vec3 end) {
+        AABB ownBounds = getBoundingBox();
+        Vec3 movement = end.subtract(start);
+        Vec3 startCenter = new Vec3(
+                (ownBounds.minX + ownBounds.maxX) * 0.5,
+                (ownBounds.minY + ownBounds.maxY) * 0.5,
+                (ownBounds.minZ + ownBounds.maxZ) * 0.5);
+        Vec3 endCenter = startCenter.add(movement);
+        double halfWidth = ownBounds.getXsize() * 0.5;
+        double halfHeight = ownBounds.getYsize() * 0.5;
+        AABB sweptBounds = ownBounds.expandTowards(movement);
+        for (MagicBallEntity other : level().getEntitiesOfClass(MagicBallEntity.class, sweptBounds,
+                candidate -> candidate != this && candidate.getType() == getType())) {
+            if (segmentIntersectsAabb(startCenter, endCenter,
+                    other.getBoundingBox().inflate(halfWidth, halfHeight, halfWidth))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean segmentIntersectsAabb(Vec3 start, Vec3 end, AABB bounds) {
+        double[] origin = {start.x, start.y, start.z};
+        double[] direction = {end.x - start.x, end.y - start.y, end.z - start.z};
+        double[] minimum = {bounds.minX, bounds.minY, bounds.minZ};
+        double[] maximum = {bounds.maxX, bounds.maxY, bounds.maxZ};
+        double entry = 0.0;
+        double exit = 1.0;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(direction[axis]) < 1.0E-9) {
+                if (origin[axis] < minimum[axis] || origin[axis] > maximum[axis]) return false;
+                continue;
+            }
+            double first = (minimum[axis] - origin[axis]) / direction[axis];
+            double second = (maximum[axis] - origin[axis]) / direction[axis];
+            if (first > second) {
+                double swap = first;
+                first = second;
+                second = swap;
+            }
+            entry = Math.max(entry, first);
+            exit = Math.min(exit, second);
+            if (entry > exit) return false;
+        }
+        return true;
+    }
+
     private boolean exceedsNearbyProjectileVolumeLimit() {
         AABB nearbyBounds = new AABB(
                 getX() - DENSITY_SEARCH_HALF_SIZE,
@@ -364,8 +439,7 @@ public abstract class MagicBallEntity extends MagicEntity {
                 getZ() + DENSITY_SEARCH_HALF_SIZE);
         double totalVolume = MagicBallGeometry.volume(getTargetBallSize());
         for (MagicBallEntity other : level().getEntitiesOfClass(MagicBallEntity.class, nearbyBounds,
-                candidate -> candidate != this && candidate.getType() == getType()
-                        && nearbyBounds.contains(candidate.position()))) {
+                candidate -> candidate != this && candidate.getType() == getType())) {
             totalVolume += MagicBallGeometry.volume(other.getTargetBallSize());
             if (totalVolume > MAX_NEARBY_PROJECTILE_VOLUME) return true;
         }
@@ -586,7 +660,6 @@ public abstract class MagicBallEntity extends MagicEntity {
         if (tag.contains("MaxDistance")) setMaxDistance(tag.getDouble("MaxDistance"));
         creationConstraintsChecked = tag.getBoolean("CreationConstraintsChecked");
         densityExceededAtCreation = tag.getBoolean("DensityExceededAtCreation");
-        densityDiscardRequested = tag.getBoolean("DensityDiscardRequested");
         if (boundArrayId != null) {
             setArrayParentIfAbsent(boundArrayId);
             bindPayloadToArray(boundArrayId);
@@ -629,7 +702,6 @@ public abstract class MagicBallEntity extends MagicEntity {
         tag.putDouble("MaxDistance", maxDistance);
         tag.putBoolean("CreationConstraintsChecked", creationConstraintsChecked);
         tag.putBoolean("DensityExceededAtCreation", densityExceededAtCreation);
-        tag.putBoolean("DensityDiscardRequested", densityDiscardRequested);
 
     }
 
