@@ -8,7 +8,8 @@ import com.astune.gyromancy.api.symbol.SymbolTemplate;
 import com.astune.gyromancy.element.ElementChunkEventHandler;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.element.IElementChunkAccessor;
-import com.astune.gyromancy.entity.ball.OldFireballEntity;
+import com.astune.gyromancy.entity.ball.FireballEntity;
+import com.astune.gyromancy.compile.operator.ExplosionOp;
 import com.astune.gyromancy.network.SyncDebugElementPacket;
 import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.symbol.SkeletonMatcher;
@@ -128,10 +129,10 @@ public final class DebugCommands {
     private static int executeDebugFireball(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack source = ctx.getSource();
         Vec3 pos = Vec3Argument.getVec3(ctx, "position");
-        OldFireballEntity fireball = new OldFireballEntity(source.getLevel(), pos, Vec3.ZERO, Vec3.ZERO, 2.0F);
-        fireball.setDebug(true);
+        FireballEntity fireball = new FireballEntity(source.getLevel(), pos, Vec3.ZERO, Vec3.ZERO, 2.0F);
+        fireball.setPayload(List.of(new ExplosionOp()));
         source.getLevel().addFreshEntity(fireball);
-        source.sendSuccess(() -> Component.literal("[Gyromancy] Spawned old fireball at " + pos), true);
+        source.sendSuccess(() -> Component.literal("[Gyromancy] Spawned fireball at " + pos), true);
         return 1;
     }
 

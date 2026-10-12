@@ -3,8 +3,10 @@ package com.astune.gyromancy.item;
 import com.astune.gyromancy.ink.InkRegistry;
 import com.astune.gyromancy.registry.ModDataComponents;
 import com.astune.gyromancy.wand.WandContents;
+import com.astune.gyromancy.wand.WandElementShard;
 import com.astune.gyromancy.wand.WandLayout;
 import com.astune.gyromancy.wand.WandMenu;
+import com.astune.gyromancy.wand.WandShardContents;
 import com.astune.gyromancy.entity.projection.WandProjectionService;
 import com.astune.gyromancy.wand.WandSlotSnapshots;
 import net.minecraft.network.chat.Component;
@@ -17,6 +19,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.ChatFormatting;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
@@ -32,6 +35,7 @@ public class WandItem extends Item {
     protected WandItem(WandLayout layout) {
         super(new Properties().stacksTo(1)
                 .component(ModDataComponents.WAND_CONTENTS.get(), WandContents.EMPTY)
+                .component(ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY)
                 .component(ModDataComponents.WAND_SLOT_SNAPSHOTS.get(), WandSlotSnapshots.EMPTY));
         this.layout = layout;
     }
@@ -40,12 +44,16 @@ public class WandItem extends Item {
         return layout;
     }
 
-    /**
-     * The mana id every array projected by this wand carries. A single fixed id
-     * for now; future wands may override this from item data.
-     */
+    /** Returns the mana-only id used by wands without an elemental crystal. */
     public int getManaId() {
         return InkRegistry.MANA_INK_ID;
+    }
+
+    /** Returns the mana id selected by this wand's stored elemental crystal. */
+    public int getManaId(ItemStack stack) {
+        WandShardContents contents = stack.getOrDefault(
+                ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY);
+        return WandElementShard.manaIdFor(contents.stack());
     }
 
     @Override
@@ -89,6 +97,14 @@ public class WandItem extends Item {
         tooltip.add(Component.translatable("item.gyromancy.wand.slots", layout.slotCount(),
                 layout.totalCapacity()));
         tooltip.add(Component.translatable("item.gyromancy.wand.help"));
+        ItemStack shard = stack.getOrDefault(
+                ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY).stack();
+        var element = WandElementShard.elementOf(shard);
+        tooltip.add((element == null
+                ? Component.translatable("item.gyromancy.wand.shard_help")
+                : Component.translatable("item.gyromancy.wand.shard_bonus",
+                        Component.translatable(element.getTranslationKey())))
+                .withStyle(ChatFormatting.GRAY));
     }
 
     private static final class WandMenuProvider implements MenuProvider {

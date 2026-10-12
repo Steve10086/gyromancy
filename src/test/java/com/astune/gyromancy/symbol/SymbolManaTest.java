@@ -24,6 +24,30 @@ class SymbolManaTest {
     }
 
     @Test
+    void compositeManaIdsProvideEqualManaAndElementScaledByPixelArea() {
+        int[][] compositeIds = {
+                {InkRegistry.WIND_MANA_INK_ID, ElementType.WIND.ordinal()},
+                {InkRegistry.FIRE_MANA_INK_ID, ElementType.FIRE.ordinal()},
+                {InkRegistry.WATER_MANA_INK_ID, ElementType.WATER.ordinal()},
+                {InkRegistry.EARTH_MANA_INK_ID, ElementType.EARTH.ordinal()},
+                {InkRegistry.LIGHT_MANA_INK_ID, ElementType.LIGHT.ordinal()},
+                {InkRegistry.DARK_MANA_INK_ID, ElementType.DARK.ordinal()}
+        };
+
+        for (int[] composite : compositeIds) {
+            ManaElements solved = SymbolMana.solve(Map.of(composite[0], 3), 2.5);
+
+            assertEquals(7.5, solved.at(ElementType.MANA));
+            for (ElementType element : ElementType.values()) {
+                double expected = element.ordinal() == composite[1] ? 7.5 : 0.0;
+                if (element == ElementType.MANA) continue;
+                assertEquals(expected, solved.at(element),
+                        "unexpected element contribution for " + element);
+            }
+        }
+    }
+
+    @Test
     void unknownIdsFallBackAndStillContributeTheirRow() {
         int[] fallback = ManaIdTable.rowFor(ManaIdTable.FALLBACK_ID);
 

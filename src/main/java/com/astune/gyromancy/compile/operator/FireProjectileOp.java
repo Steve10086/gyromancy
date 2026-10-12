@@ -53,8 +53,6 @@ public final class FireProjectileOp extends ProjectileEntityOp {
         }
     };
 
-    public static final String OLD_SPAWNED_KEY = "oldSpawned";
-
     private FireProjectileOp(PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs) {
         super(ID, ElementType.FIRE, boundary, matchedInputs, inputs);
     }

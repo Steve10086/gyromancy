@@ -2,9 +2,9 @@ package com.astune.gyromancy.registry;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.entity.ball.FireballEntity;
+import com.astune.gyromancy.entity.ball.HugeFireballEntity;
 import com.astune.gyromancy.entity.ball.IlluminationEntity;
 import com.astune.gyromancy.entity.ball.ManaballEntity;
-import com.astune.gyromancy.entity.ball.OldFireballEntity;
 import com.astune.gyromancy.entity.ball.WaterBallEntity;
 import com.astune.gyromancy.entity.ball.IceBallEntity;
 import com.astune.gyromancy.entity.ball.DryBallEntity;
@@ -47,13 +47,13 @@ public final class ModEntities {
                     .clientTrackingRange(64)
                     .build(Gyromancy.MODID + ":illumination"));
 
-    public static final Supplier<EntityType<OldFireballEntity>> OLD_FIREBALL =
-            ENTITIES.register("old_fireball", () -> EntityType.Builder
-                    .<OldFireballEntity>of(OldFireballEntity::new, MobCategory.MISC)
+    public static final Supplier<EntityType<HugeFireballEntity>> HUGE_FIREBALL =
+            ENTITIES.register("huge_fireball", () -> EntityType.Builder
+                    .<HugeFireballEntity>of(HugeFireballEntity::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F)
                     .updateInterval(1)
                     .clientTrackingRange(64)
-                    .build(Gyromancy.MODID + ":old_fireball"));
+                    .build(Gyromancy.MODID + ":huge_fireball"));
 
     public static final Supplier<EntityType<ManaballEntity>> MANABALL =
             ENTITIES.register("manaball", () -> EntityType.Builder

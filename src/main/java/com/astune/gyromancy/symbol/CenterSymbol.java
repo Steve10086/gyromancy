@@ -17,7 +17,6 @@ import java.util.UUID;
  *  to provide activation and teardown behavior. */
 public abstract class CenterSymbol extends Symbol {
     public static final String FIREBALL_KEY = "fireball";
-    public static final String OLD_FIREBALL_KEY = "old_fireball";
     public static final String MANABALL_KEY = "manaball";
     public static final String WATERBALL_KEY = "waterball";
     public static final String ICEBALL_KEY = "iceball";

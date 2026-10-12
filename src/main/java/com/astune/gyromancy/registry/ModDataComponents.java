@@ -6,6 +6,7 @@ import com.astune.gyromancy.api.ink.PenProperties;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.item.CompassContents;
 import com.astune.gyromancy.wand.WandContents;
+import com.astune.gyromancy.wand.WandShardContents;
 import com.astune.gyromancy.wand.WandSlotSnapshots;
 import com.astune.painter.api.CanvasFace;
 import com.mojang.serialization.Codec;
@@ -129,6 +130,15 @@ public final class ModDataComponents {
                     DataComponentType.<WandContents>builder()
                             .persistent(WandContents.CODEC)
                             .networkSynchronized(WandContents.STREAM_CODEC)
+                            .build()
+            );
+
+    /** The one elemental crystal held by a wand. */
+    public static final Supplier<DataComponentType<WandShardContents>> WAND_SHARD =
+            DATA_COMPONENTS.register("wand_shard", () ->
+                    DataComponentType.<WandShardContents>builder()
+                            .persistent(WandShardContents.CODEC)
+                            .networkSynchronized(WandShardContents.STREAM_CODEC)
                             .build()
             );
 

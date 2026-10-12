@@ -7,13 +7,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Bridges the final Entity.discard() entry point to magic-ball terminal visual classification. */
+/** Routes direct projectile removals through the projectile's discard state. */
 @Mixin(Entity.class)
-public abstract class FireballDiscardMixin {
+public abstract class ProjectileDiscardMixin {
     @Inject(method = "discard", at = @At("HEAD"), cancellable = true)
     private void gyromancy$onDiscard(CallbackInfo callback) {
-        if ((Object) this instanceof MagicBallEntity ball
-                && ball.onDiscardRequested()) {
+        if ((Object) this instanceof MagicBallEntity projectile
+                && projectile.onDiscardRequested()) {
             callback.cancel();
         }
     }

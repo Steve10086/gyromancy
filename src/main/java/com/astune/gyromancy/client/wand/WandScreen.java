@@ -63,8 +63,8 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight,
                 BACKGROUND_SOURCE_WIDTH, BACKGROUND_SOURCE_HEIGHT);
-        renderWandSlotBackgrounds(graphics);
         drawWandModel(graphics, leftPos + WAND_CENTER_X, topPos + WAND_CENTER_Y);
+        renderWandSlotBackgrounds(graphics);
     }
 
     private void renderWandSlotBackgrounds(GuiGraphics graphics) {
@@ -78,6 +78,10 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
                 graphics.blitSprite(sprite, x, y, WandMenu.SLOT_SIZE + 1, WandMenu.SLOT_SIZE + 1);
             }
         }
+        graphics.blitSprite(SLOT_LEFT,
+                leftPos + WandMenu.SHARD_SLOT_X - 1,
+                topPos + WandMenu.SHARD_SLOT_Y - 1,
+                WandMenu.SLOT_SIZE + 1, WandMenu.SLOT_SIZE + 1);
     }
 
     private void drawWandModel(GuiGraphics graphics, float centerX, int centerY) {
@@ -121,7 +125,10 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.drawString(font, title, 80, 6, TEXT, false);
-
+        Component shard = Component.translatable("screen.gyromancy.wand.shard_slot");
+        graphics.drawString(font, shard,
+                WandMenu.SHARD_SLOT_X + 9 - font.width(shard) / 2,
+                WandMenu.SHARD_SLOT_Y - 10, TEXT, false);
 
         for (int slot = 0; slot < menu.layout().slotCount(); slot++) {
             int slotX = WandMenu.canvasSlotX(menu.layout(), slot, 0);

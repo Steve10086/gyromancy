@@ -22,6 +22,8 @@ public final class WandMenu extends AbstractContainerMenu {
     public static final int SCREEN_HEIGHT = 227;
     public static final int INVENTORY_LEFT = 8;
     public static final int INVENTORY_TOP = 140;
+    public static final int SHARD_SLOT_X = 80;
+    public static final int SHARD_SLOT_Y = 112;
 
     // The first four positions are reserved for the left/right wand slot
     // sprites. They form two inward-facing pairs around the central display.
@@ -46,8 +48,7 @@ public final class WandMenu extends AbstractContainerMenu {
         this.layout = wandStack.getItem() instanceof WandItem item
                 ? item.layout() : WandLayout.DEFAULT;
         this.wandContainer = new WandContainer(wandStack, layout);
-        this.canvasSlotCount = wandContainer.getContainerSize();
-        this.playerInventoryStart = canvasSlotCount;
+        this.canvasSlotCount = layout.totalCapacity();
 
         int slotIndex = canvasSlotStart();
         for (int slot = 0; slot < layout.slotCount(); slot++) {
@@ -56,6 +57,9 @@ public final class WandMenu extends AbstractContainerMenu {
                         canvasSlotY(layout, slot, entry)));
             }
         }
+        addSlot(new ElementShardSlot(wandContainer, canvasSlotCount,
+                SHARD_SLOT_X, SHARD_SLOT_Y));
+        this.playerInventoryStart = canvasSlotCount + 1;
 
         int inventoryX = inventoryLeft(layout);
         int inventoryY = inventoryTop(layout);
@@ -136,7 +140,16 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     public boolean isCanvasSlot(int menuSlot) {
-        return menuSlot >= canvasSlotStart() && menuSlot < playerInventoryStart;
+        return menuSlot >= canvasSlotStart()
+                && menuSlot < canvasSlotStart() + canvasSlotCount;
+    }
+
+    public boolean isShardSlot(int menuSlot) {
+        return menuSlot == canvasSlotCount;
+    }
+
+    public int shardSlotIndex() {
+        return canvasSlotCount;
     }
 
     public static int screenWidth(WandLayout layout) {
@@ -202,14 +215,21 @@ public final class WandMenu extends AbstractContainerMenu {
             // hotbar is preferred for a newly moved stack.
             moved = moveItemStackTo(source, playerInventoryStart,
                     playerInventoryEnd, true);
+        } else if (isShardSlot(slotIndex)) {
+            moved = moveItemStackTo(source, playerInventoryStart,
+                    playerInventoryEnd, true);
         } else if (isPlayerMainInventorySlot(slotIndex)
                 || isHotbarSlot(slotIndex)) {
-            // Canvas items get the container's preferred destination first.
-            // If that area is full, fall back to the same main-inventory /
-            // hotbar routing used by InventoryMenu.
-            moved = source.getItem() instanceof CanvasItem
-                    && moveItemStackTo(source, canvasSlotStart(),
-                    canvasSlotCount, false);
+            // Canvas and crystal items get their matching wand socket first.
+            // If it is full, fall back to the normal player-inventory routing.
+            moved = WandElementShard.elementOf(source) != null
+                    && wandContainer.getItem(shardSlotIndex()).isEmpty()
+                    && moveItemStackTo(source, shardSlotIndex(),
+                    shardSlotIndex() + 1, false);
+            if (!moved && source.getItem() instanceof CanvasItem) {
+                moved = moveItemStackTo(source, canvasSlotStart(),
+                        canvasSlotCount, false);
+            }
             if (!moved) {
                 moved = isPlayerMainInventorySlot(slotIndex)
                         ? moveItemStackTo(source, hotbarStart(),
@@ -258,6 +278,27 @@ public final class WandMenu extends AbstractContainerMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             return stack.isEmpty() || stack.getItem() instanceof CanvasItem;
+        }
+    }
+
+    private static final class ElementShardSlot extends Slot {
+        private ElementShardSlot(Container container, int slot, int x, int y) {
+            super(container, slot, x, y);
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return stack.isEmpty() || WandElementShard.elementOf(stack) != null;
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return 1;
+        }
+
+        @Override
+        public int getMaxStackSize(ItemStack stack) {
+            return 1;
         }
     }
 }

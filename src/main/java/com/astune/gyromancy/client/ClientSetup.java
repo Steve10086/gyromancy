@@ -2,8 +2,8 @@ package com.astune.gyromancy.client;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.client.entity.FireballRenderer;
+import com.astune.gyromancy.client.entity.HugeFireballRenderer;
 import com.astune.gyromancy.client.entity.ManaballRenderer;
-import com.astune.gyromancy.client.entity.OldFireballRenderer;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.WaterBallRenderer;
 import com.astune.gyromancy.client.entity.WindFieldRenderer;
@@ -107,9 +107,9 @@ public final class ClientSetup {
     @SubscribeEvent
     static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.FIREBALL.get(), FireballRenderer::new);
+        event.registerEntityRenderer(ModEntities.HUGE_FIREBALL.get(), HugeFireballRenderer::new);
         event.registerEntityRenderer(ModEntities.ILLUMINATION.get(),
                 context -> new ElementBallRenderer<>(context, "luminate", 0xFFFFFFFF));
-        event.registerEntityRenderer(ModEntities.OLD_FIREBALL.get(), OldFireballRenderer::new);
         event.registerEntityRenderer(ModEntities.MANABALL.get(), ManaballRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_BALL.get(), WaterBallRenderer::new);
         event.registerEntityRenderer(ModEntities.ICE_BALL.get(), context -> new ElementBallRenderer<>(context, "frozen_core", 0xFFD8F4FF));

@@ -1,15 +1,12 @@
 package com.astune.gyromancy.client.entity;
 
 import com.astune.gyromancy.entity.ball.MagicBallEntity;
+import com.astune.gyromancy.entity.ball.FireballColorLevels;
 import net.minecraft.util.Mth;
 
 import java.util.Map;
 
 final class FireballRenderColors {
-    static final int[] COLORS = {
-            0xFFfc4339, 0xFFff7700, 0xFFffd900,
-            0xFFD8D0C0, 0xFF80A5F3, 0xFFd000ff
-    };
     private static final float DEBUG_COLOR_TICKS = 10.0F;
     private static final float ELEMENT_COLOR_TICKS = 10.0F;
 
@@ -17,9 +14,10 @@ final class FireballRenderColors {
 
     static int debugColor(MagicBallEntity entity, float partialTick) {
         float cycle = (entity.tickCount + partialTick) / DEBUG_COLOR_TICKS;
-        int from = Mth.floor(cycle) % COLORS.length;
-        int to = (from + 1) % COLORS.length;
-        return lerpColor(COLORS[from], COLORS[to], cycle - Mth.floor(cycle));
+        int from = Mth.floor(cycle) % FireballColorLevels.colorCount();
+        int to = (from + 1) % FireballColorLevels.colorCount();
+        return lerpColor(FireballColorLevels.colorForLevel(from + 1),
+                FireballColorLevels.colorForLevel(to + 1), cycle - Mth.floor(cycle));
     }
 
     static <T extends MagicBallEntity> int elementColor(T entity, float partialTick,
@@ -47,12 +45,7 @@ final class FireballRenderColors {
     }
 
     private static int elementTargetColor(double averageElementLevel) {
-        float tier = (float) Math.sqrt(Math.max(0.0, averageElementLevel) / 1000.0);
-        if (tier <= 1.0F) return COLORS[0];
-        if (tier >= COLORS.length) return COLORS[COLORS.length - 1];
-
-        int from = Mth.floor(tier) - 1;
-        return lerpColor(COLORS[from], COLORS[from + 1], tier - Mth.floor(tier));
+        return FireballColorLevels.colorForAverage(averageElementLevel);
     }
 
     private static int lerpColor(int from, int to, float t) {

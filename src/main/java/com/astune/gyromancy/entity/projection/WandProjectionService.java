@@ -56,13 +56,14 @@ public final class WandProjectionService {
         int populatedSlots = 0;
         int spawnedSlots = 0;
         int projectedGlyphs = 0;
+        int manaId = wandManaId(wand);
         for (int slot = 0; slot < layout.slotCount(); slot++) {
             java.util.Optional<CanvasDocument> cachedDocument = snapshots.get(slot).document();
             if (cachedDocument.isEmpty()) continue;
             populatedSlots++;
             if (slot == 1 && snapshots.get(0).document().isPresent()) {
                 PENDING_SECOND_PLANES.put(player.getUUID(), new PendingProjection(
-                        serverLevel, player.getUUID(), snapshots, layout, hand,
+                        serverLevel, player.getUUID(), snapshots, layout, hand, manaId,
                         serverLevel.getGameTime() + SECOND_PLANE_DELAY_TICKS));
                 projectedGlyphs += cachedDocument.get().glyphs().size();
                 continue;
@@ -70,7 +71,7 @@ public final class WandProjectionService {
             CanvasDocument document = cachedDocument.get();
             projectedGlyphs += document.glyphs().size();
             if (spawnProjection(serverLevel, player, layout, hand, slot,
-                    view, facing, document, wandManaId(wand))) {
+                    view, facing, document, manaId)) {
                 spawnedSlots++;
             }
         }
@@ -109,7 +110,7 @@ public final class WandProjectionService {
             Vec3 view = player.getViewVector(1.0F).normalize();
             Direction facing = Direction.getNearest(view);
             if (spawnProjection(pending.level(), player, pending.layout(), pending.hand(),
-                    1, view, facing, document.get(), wandManaId(player.getUseItem()))) {
+                    1, view, facing, document.get(), pending.manaId())) {
                 Gyromancy.LOGGER.debug("[Wand] Delayed second projection spawned for {}",
                         player.getScoreboardName());
             }
@@ -164,10 +165,10 @@ public final class WandProjectionService {
 
     private record PendingProjection(ServerLevel level, UUID owner,
                                      WandSlotSnapshots snapshots, WandLayout layout,
-                                     InteractionHand hand, long dueGameTime) {}
+                                     InteractionHand hand, int manaId, long dueGameTime) {}
 
     /** Prevents cached glyph UUIDs from colliding when one canvas is projected repeatedly. */
-    private static CanvasDocument copyForProjection(CanvasDocument source, int manaId) {
+    static CanvasDocument copyForProjection(CanvasDocument source, int manaId) {
         int[] effects = source.strokeEffects();
         List<CanvasGlyph> glyphs = new ArrayList<>();
         for (CanvasGlyph glyph : source.glyphs()) {
@@ -188,7 +189,7 @@ public final class WandProjectionService {
 
     private static int wandManaId(ItemStack wand) {
         return wand.getItem() instanceof WandItem wandItem
-                ? wandItem.getManaId()
+                ? wandItem.getManaId(wand)
                 : ManaIdTable.FALLBACK_ID;
     }
 

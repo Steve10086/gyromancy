@@ -1,6 +1,7 @@
 package com.astune.gyromancy.compile.operator;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.entity.ball.MagicBallEntity;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -18,7 +19,6 @@ public final class ExplosionOp extends TriggerOp {
     private static final double MIN_EXPLOSION_SIZE = 1;
     private static final double DAMAGE_FACTOR = 2;
     public static final String EXPLOSION_POWER_KEY = "explosionPower";
-    public static final String MAX_SIZE_KEY = "maxSize";
 
     @Override
     public ResourceLocation typeId() {
@@ -33,11 +33,12 @@ public final class ExplosionOp extends TriggerOp {
     @Override
     protected boolean shouldTrigger(EntityTickContext ctx) {
         burnEntitiesInPath(ctx);
-        return ctx.hasImpact() || ctx.size() > ctx.doubleValue(MAX_SIZE_KEY, Double.POSITIVE_INFINITY);
+        return ctx.hasImpact();
     }
 
     @Override
     public void trigger(EntityTickContext ctx) {
+        if (!ctx.owner().isAlive()) return;
         if (!ctx.isClientSide()) {
             float power = (float) (ctx.floatValue(EXPLOSION_POWER_KEY, 1.5f) * DAMAGE_FACTOR);
             boolean canDestroyBlocks = ctx.size() > MIN_EXPLOSION_SIZE;
@@ -47,7 +48,11 @@ public final class ExplosionOp extends TriggerOp {
                             : Level.ExplosionInteraction.NONE);
             if (canDestroyBlocks) igniteNearbyBlocks(ctx, power);
         }
-        ctx.owner().discard();
+        if (ctx.owner().entity() instanceof MagicBallEntity projectile) {
+            projectile.explosion();
+        } else {
+            ctx.owner().discard();
+        }
     }
 
     private static void burnEntitiesInPath(EntityTickContext ctx) {

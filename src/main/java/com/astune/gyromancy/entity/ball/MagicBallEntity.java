@@ -61,6 +61,8 @@ public abstract class MagicBallEntity extends MagicEntity {
     private boolean launched = false;
     private int lifetime;
     private boolean discardVisualEventSent;
+    private boolean terminalRemoval;
+    private boolean ignoreSameTypeProjectileContacts;
 
     private int maxLifetime = DEFAULT_READY_TO_DISCARD_MAX_LIFETIME;
     private double maxSpeed = DEFAULT_MAX_SPEED;
@@ -96,6 +98,7 @@ public abstract class MagicBallEntity extends MagicEntity {
             creationConstraintsChecked = true;
             densityExceededAtCreation = exceedsNearbyProjectileVolumeLimit();
             if (touchesSameTypeProjectile(getBoundingBox())) readyToDiscard();
+            if (!isAlive()) return false;
         }
 
         growIntoTargetSize();
@@ -126,6 +129,7 @@ public abstract class MagicBallEntity extends MagicEntity {
 
         if (!level().isClientSide && launched) {
             if (touchesSameTypeProjectileDuringMovement(start, end)) readyToDiscard();
+            if (!isAlive()) return false;
         }
 
         setPos(end);
@@ -169,20 +173,45 @@ public abstract class MagicBallEntity extends MagicEntity {
     private boolean advanceDiscardTimer() {
         if (level().isClientSide || lifetime <= 0) return false;
         if (++lifetime <= maxLifetime) return false;
-        onDiscardLifetimeExpired();
-        discard();
+        dissolve();
         return true;
     }
 
-    /** Direct removals use the explosion input; natural lifetime expiry keeps the discard input. */
-    public boolean onDiscardRequested() {
-        sendVisualStateEvent("explosion");
-        return false;
+    /** Ends this projectile through its explosion terminal state. */
+    public final void explosion() {
+        terminate("explosion");
     }
 
-    /** Called only when a started ready-to-discard timer reaches its configured limit. */
-    protected void onDiscardLifetimeExpired() {
-        sendVisualStateEvent("discard");
+    /** Ends this projectile through its discard terminal state. */
+    public final void dissolve() {
+        terminate("discard");
+    }
+
+    /** Routes vanilla and payload direct-discard requests to the discard state. */
+    public boolean onDiscardRequested() {
+        if (terminalRemoval) return false;
+        dissolve();
+        return true;
+    }
+
+    private void terminate(String eventName) {
+        if (terminalRemoval || isRemoved()) return;
+        terminalRemoval = true;
+        try {
+            sendTerminalStateEvent(eventName);
+            onProjectileTerminating(eventName);
+        } finally {
+            discard();
+        }
+    }
+
+    /** Lets projectile variants use their own terminal-state packet and visuals. */
+    protected void sendTerminalStateEvent(String eventName) {
+        sendVisualStateEvent(eventName);
+    }
+
+    /** Called before this projectile is removed by {@link #explosion()} or {@link #dissolve()}. */
+    protected void onProjectileTerminating(String eventName) {
     }
 
     /** Override for ball types whose existing Photon effect has a discard state. */
@@ -201,6 +230,11 @@ public abstract class MagicBallEntity extends MagicEntity {
         if (discardVisualEventSent || level().isClientSide || isRemoved() || effectId == null) return;
         discardVisualEventSent = true;
         MagicBallStateEventPacket.broadcast(this, eventName, effectId, discardEffectColor());
+    }
+
+    /** Marks a one-shot effect that should not collide with sibling projectiles of its type. */
+    public final void setIgnoreSameTypeProjectileContacts(boolean ignore) {
+        ignoreSameTypeProjectileContacts = ignore;
     }
 
     @Override
@@ -236,6 +270,7 @@ public abstract class MagicBallEntity extends MagicEntity {
         ball.maxDistance = maxDistance;
         ball.creationConstraintsChecked = creationConstraintsChecked;
         ball.densityExceededAtCreation = densityExceededAtCreation;
+        ball.ignoreSameTypeProjectileContacts = ignoreSameTypeProjectileContacts;
         ball.impactThisTick = false;
         ball.blockImpactThisTick = false;
         ball.entityData.set(DATA_TARGET_SIZE, getTargetBallSize());
@@ -378,8 +413,12 @@ public abstract class MagicBallEntity extends MagicEntity {
     }
 
     private boolean touchesSameTypeProjectile(AABB sweptBounds) {
-        return !level().getEntitiesOfClass(MagicBallEntity.class, sweptBounds,
-                other -> other != this && other.getType() == getType()).isEmpty();
+        for (MagicBallEntity other : level().getEntitiesOfClass(MagicBallEntity.class, sweptBounds,
+                candidate -> candidate != this && candidate.isAlive() && candidate.getType() == getType())) {
+            if (!handleSameTypeProjectileContact(other)) return true;
+            if (!isAlive()) return false;
+        }
+        return false;
     }
 
     private boolean touchesSameTypeProjectileDuringMovement(Vec3 start, Vec3 end) {
@@ -394,13 +433,40 @@ public abstract class MagicBallEntity extends MagicEntity {
         double halfHeight = ownBounds.getYsize() * 0.5;
         AABB sweptBounds = ownBounds.expandTowards(movement);
         for (MagicBallEntity other : level().getEntitiesOfClass(MagicBallEntity.class, sweptBounds,
-                candidate -> candidate != this && candidate.getType() == getType())) {
+                candidate -> candidate != this && candidate.isAlive() && candidate.getType() == getType())) {
             if (segmentIntersectsAabb(startCenter, endCenter,
                     other.getBoundingBox().inflate(halfWidth, halfHeight, halfWidth))) {
-                return true;
+                return !handleSameTypeProjectileContact(other);
             }
         }
         return false;
+    }
+
+    /** Returns true when a projectile-specific collision rule handled the contact. */
+    protected boolean handleSameTypeProjectileContact(MagicBallEntity other) {
+        return ignoreSameTypeProjectileContacts || other.ignoreSameTypeProjectileContacts;
+    }
+
+    protected final boolean ignoresSameTypeProjectileContacts(MagicBallEntity other) {
+        return ignoreSameTypeProjectileContacts || other.ignoreSameTypeProjectileContacts;
+    }
+
+    /** Makes a fresh ball fully grown and moving on its first tick. */
+    public final void prepareImmediateLaunch(float size, Vec3 velocity, Vec3 launchAcceleration) {
+        float initialSize = Math.max(SPAWN_SIZE, size);
+        entityData.set(DATA_TARGET_SIZE, initialSize);
+        entityData.set(DATA_CURRENT_SIZE, initialSize);
+        refreshDimensions();
+        pendingVelocity = Vec3.ZERO;
+        pendingAcceleration = Vec3.ZERO;
+        acceleration = launchAcceleration == null ? Vec3.ZERO : launchAcceleration;
+        launched = true;
+        creationConstraintsChecked = true;
+        densityExceededAtCreation = false;
+        lifetime = 0;
+        maxLifetime = Math.max(1, (int) (initialSize * DEFAULT_READY_TO_DISCARD_MAX_LIFETIME));
+        setDeltaMovement(velocity == null ? Vec3.ZERO : velocity);
+        velocityThisTick = getDeltaMovement();
     }
 
     private static boolean segmentIntersectsAabb(Vec3 start, Vec3 end, AABB bounds) {
@@ -429,7 +495,7 @@ public abstract class MagicBallEntity extends MagicEntity {
         return true;
     }
 
-    private boolean exceedsNearbyProjectileVolumeLimit() {
+    protected boolean exceedsNearbyProjectileVolumeLimit() {
         AABB nearbyBounds = new AABB(
                 getX() - DENSITY_SEARCH_HALF_SIZE,
                 getY() - DENSITY_SEARCH_HALF_SIZE,
