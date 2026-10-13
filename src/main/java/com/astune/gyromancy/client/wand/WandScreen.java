@@ -1,6 +1,9 @@
 package com.astune.gyromancy.client.wand;
 
 import com.astune.gyromancy.wand.WandMenu;
+import com.astune.gyromancy.client.ui.ScreenUiLayout;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -16,19 +19,18 @@ import net.minecraft.world.item.ItemStack;
 
 /** Wood-and-bronze wand configuration screen with a vertical center rail. */
 public final class WandScreen extends AbstractContainerScreen<WandMenu> {
-    private static final ResourceLocation BACKGROUND = ResourceLocation.fromNamespaceAndPath(
-            "gyromancy", "textures/gui/sprites/wand_config_container.png");
+    private static final UiLayout UI_LAYOUT = UiLayout.load("wand");
+    private static final ResourceLocation BACKGROUND = ResourceLocation.parse(
+            UI_LAYOUT.element("background").sprite());
     private static final ResourceLocation SLOT_LEFT = ResourceLocation.fromNamespaceAndPath(
             "gyromancy", "wand_slot_left");
     private static final ResourceLocation SLOT_RIGHT = ResourceLocation.fromNamespaceAndPath(
             "gyromancy", "wand_slot_right");
     private static final int BACKGROUND_SOURCE_WIDTH = 256;
     private static final int BACKGROUND_SOURCE_HEIGHT = 256;
-    private static final float WAND_CENTER_X = 81.5f;
-    private static final int WAND_CENTER_Y = 72;
     private static final float WAND_STATIC_ROTATION = 90.0f;
-    private static final float WAND_MODEL_SCALE = 70.0f;
-    private static final float WAND_MODEL_SCALE_Y = -70.0f;
+    private static final float WAND_MODEL_BASE_SCALE = 70.0f;
+    private static final float PREVIEW_REFERENCE_SIZE = 72.0f;
 
     // The Blockbench model's geometry is centered at approximately
     // (-0.575..16, 8.25..11.975, 6.5..10) model pixels. These are the
@@ -43,11 +45,14 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
     private static final int MAGICAL = 0xFF6CC5B3;
 
     private float wandRotation = 0.0f;
+    private final UiLayout layout = UI_LAYOUT;
+    private final ScreenUiLayout ui;
 
     public WandScreen(WandMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = WandMenu.screenWidth(menu.layout());
         imageHeight = WandMenu.screenHeight(menu.layout());
+        ui = new ScreenUiLayout(this, "wand", imageWidth, imageHeight);
     }
 
     @Override
@@ -61,30 +66,38 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight,
+        UiRect background = ui.bounds("background");
+        graphics.blit(BACKGROUND, leftPos + background.x(), topPos + background.y(), 0, 0,
+                background.width(), background.height(),
                 BACKGROUND_SOURCE_WIDTH, BACKGROUND_SOURCE_HEIGHT);
-        drawWandModel(graphics, leftPos + WAND_CENTER_X, topPos + WAND_CENTER_Y);
+        UiRect preview = ui.bounds("wand.preview");
+        drawWandModel(graphics, leftPos + preview.x() + preview.width() / 2.0f,
+                topPos + preview.y() + preview.height() / 2.0f,
+                WAND_MODEL_BASE_SCALE * Math.min(preview.width(), preview.height())
+                        / PREVIEW_REFERENCE_SIZE);
         renderWandSlotBackgrounds(graphics);
     }
 
     private void renderWandSlotBackgrounds(GuiGraphics graphics) {
         for (int slot = 0; slot < menu.layout().slotCount(); slot++) {
             for (int entry = 0; entry < menu.layout().slotCapacity(slot); entry++) {
-                int slotX = WandMenu.canvasSlotX(menu.layout(), slot, entry);
-                boolean left = slotX < imageWidth / 2;
+                UiRect slotBounds = WandMenu.canvasSlotBounds(menu.layout(), slot, entry);
+                boolean left = slotBounds.x() + slotBounds.width() / 2 < imageWidth / 2;
                 ResourceLocation sprite = left ? SLOT_LEFT : SLOT_RIGHT;
-                int x = leftPos + slotX - 1;
-                int y = topPos + WandMenu.canvasSlotY(menu.layout(), slot, entry) - 1;
-                graphics.blitSprite(sprite, x, y, WandMenu.SLOT_SIZE + 1, WandMenu.SLOT_SIZE + 1);
+                graphics.blitSprite(sprite, leftPos + slotBounds.x() - 1,
+                        topPos + slotBounds.y() - 1,
+                        slotBounds.width() + 1, slotBounds.height() + 1);
             }
         }
+        UiRect shard = ui.bounds("wand.shard");
         graphics.blitSprite(SLOT_LEFT,
-                leftPos + WandMenu.SHARD_SLOT_X - 1,
-                topPos + WandMenu.SHARD_SLOT_Y - 1,
-                WandMenu.SLOT_SIZE + 1, WandMenu.SLOT_SIZE + 1);
+                leftPos + shard.x() - 1,
+                topPos + shard.y() - 1,
+                shard.width() + 1, shard.height() + 1);
     }
 
-    private void drawWandModel(GuiGraphics graphics, float centerX, int centerY) {
+    private void drawWandModel(GuiGraphics graphics, float centerX, float centerY,
+                               float modelScale) {
         ItemStack wand = menu.wandStack();
         if (wand.isEmpty()) return;
 
@@ -100,7 +113,7 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
         pose.translate(5.5f, 0f, 150.0f);
         pose.mulPose(Axis.YP.rotationDegrees(wandRotation));
         pose.mulPose(Axis.ZP.rotationDegrees(WAND_STATIC_ROTATION));
-        pose.scale(WAND_MODEL_SCALE, WAND_MODEL_SCALE_Y, WAND_MODEL_SCALE);
+        pose.scale(modelScale, -modelScale, modelScale);
         pose.translate(-WAND_MODEL_PIVOT_X, -WAND_MODEL_PIVOT_Y, -WAND_MODEL_PIVOT_Z);
         boolean flatItem = !model.usesBlockLight();
         if (flatItem) {
@@ -124,23 +137,43 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(font, title, 80, 6, TEXT, false);
-        Component shard = Component.translatable("screen.gyromancy.wand.shard_slot");
+        UiLayout.Element titleElement = layout.element("wand.title");
+        UiRect titleBounds = ui.bounds("wand.title");
+        graphics.drawString(font, title,
+                anchoredTextX(titleElement, titleBounds, font.width(title)), titleBounds.y(),
+                layout.color("wand.title", TEXT), false);
+        UiLayout.Element shardLabel = layout.element("wand.shard.label");
+        UiRect shardBounds = ui.bounds("wand.shard.label");
+        Component shard = Component.translatable(shardLabel.text());
         graphics.drawString(font, shard,
-                WandMenu.SHARD_SLOT_X + 9 - font.width(shard) / 2,
-                WandMenu.SHARD_SLOT_Y - 10, TEXT, false);
+                anchoredTextX(shardLabel, shardBounds, font.width(shard)),
+                shardBounds.y(), layout.color("wand.shard.label", TEXT), false);
 
         for (int slot = 0; slot < menu.layout().slotCount(); slot++) {
-            int slotX = WandMenu.canvasSlotX(menu.layout(), slot, 0);
-            boolean left = slotX < imageWidth / 2;
-            int slotY = WandMenu.canvasSlotY(menu.layout(), slot, 0);
-            Component plane = Component.translatable("screen.gyromancy.wand.plane", slot + 1);
-            int labelX = left ? 8 : imageWidth - font.width(plane) - 8;
-            graphics.drawString(font, plane, labelX, slotY - 10, TEXT, false);
+            String sideLabelId = "wand.plane." + slot + ".label";
+            String sideOffsetId = "wand.plane." + slot + ".offset";
+            UiLayout.Element planeLabelElement = layout.element(sideLabelId);
+            UiRect planeLabelBounds = ui.bounds(sideLabelId);
+            Component plane = Component.translatable(planeLabelElement.text(), slot + 1);
+            int labelX = anchoredTextX(planeLabelElement, planeLabelBounds, font.width(plane));
+            graphics.drawString(font, plane, labelX, planeLabelBounds.y(),
+                    layout.color(sideLabelId, TEXT), false);
             String offset = String.format(java.util.Locale.ROOT, "%.1f", menu.layout().slotOffset(slot));
-            int offsetX = left ? 8 : imageWidth - font.width(offset) - 8;
-            graphics.drawString(font, offset, offsetX, slotY, MAGICAL, false);
+            UiLayout.Element offsetElement = layout.element(sideOffsetId);
+            UiRect offsetBounds = ui.bounds(sideOffsetId);
+            int offsetX = anchoredTextX(offsetElement, offsetBounds, font.width(offset));
+            graphics.drawString(font, offset, offsetX, offsetBounds.y(),
+                    layout.color(sideOffsetId, MAGICAL), false);
         }
+    }
+
+    private static int anchoredTextX(UiLayout.Element element, UiRect bounds, int textWidth) {
+        String anchor = element.anchor() == null ? "top_left" : element.anchor().toLowerCase();
+        if ("center".equals(anchor) || anchor.endsWith("_center")) {
+            return bounds.x() + (bounds.width() - textWidth) / 2;
+        }
+        if (anchor.endsWith("_right")) return bounds.right() - textWidth;
+        return bounds.x();
     }
 
     @Override

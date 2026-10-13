@@ -1,0 +1,18 @@
+{
+  "id": "stamp_carving",
+  "designWidth": 320,
+  "designHeight": 240,
+  "metrics": { "margin": 12 },
+  "elements": [
+    { "id": "canvas.viewport", "type": "region", "x": -46, "y": 36, "width": 204, "height": 162, "anchor": "top_center" },
+    { "id": "toolbar", "type": "panel", "parent": "canvas.viewport", "x": 92, "y": 0, "width": 84, "height": 88, "anchor": "center_right" },
+    { "id": "undo", "type": "button", "parent": "toolbar", "x": 0, "y": 0, "width": 84, "height": 20, "text": "screen.gyromancy.canvas.undo" },
+    { "id": "redo", "type": "button", "parent": "toolbar", "x": 0, "y": 22, "width": 84, "height": 20, "text": "screen.gyromancy.canvas.redo" },
+    { "id": "clear", "type": "button", "parent": "toolbar", "x": 0, "y": 44, "width": 84, "height": 20, "text": "screen.gyromancy.canvas.clear" },
+    { "id": "done", "type": "button", "parent": "toolbar", "x": 0, "y": 68, "width": 84, "height": 20, "text": "gui.done" },
+    { "id": "stamp.title", "type": "label", "x": 0, "y": 8, "width": 160, "height": 10, "anchor": "top_center" },
+    { "id": "stamp.controls_title", "type": "label", "x": 0, "y": 20, "width": 200, "height": 10, "anchor": "top_center", "text": "screen.gyromancy.stamp_carving.controls" },
+    { "id": "canvas.resolution", "type": "label", "parent": "canvas.viewport", "x": 0, "y": 15, "width": 140, "height": 10, "anchor": "bottom_left" },
+    { "id": "canvas.zoom", "type": "label", "parent": "canvas.viewport", "x": 0, "y": 15, "width": 100, "height": 10, "anchor": "bottom_right" }
+  ]
+}

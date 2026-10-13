@@ -3,6 +3,8 @@ package com.astune.gyromancy.wand;
 import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.WandItem;
 import com.astune.gyromancy.registry.ModMenus;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,22 +16,19 @@ import net.minecraft.world.item.ItemStack;
 
 /** Server-synchronised screen container for a wand's canvas slots. */
 public final class WandMenu extends AbstractContainerMenu {
+    private static final UiLayout UI_LAYOUT = UiLayout.load("wand");
     private static final int PLAYER_MAIN_SLOT_COUNT = 27;
     private static final int HOTBAR_SLOT_COUNT = 9;
     private static final int PLAYER_SLOT_COUNT = PLAYER_MAIN_SLOT_COUNT + HOTBAR_SLOT_COUNT;
-    public static final int SLOT_SIZE = 18;
-    public static final int SCREEN_WIDTH = 176;
-    public static final int SCREEN_HEIGHT = 227;
-    public static final int INVENTORY_LEFT = 8;
-    public static final int INVENTORY_TOP = 140;
-    public static final int SHARD_SLOT_X = 80;
-    public static final int SHARD_SLOT_Y = 112;
-
-    // The first four positions are reserved for the left/right wand slot
-    // sprites. They form two inward-facing pairs around the central display.
-    private static final int[][] CONFIG_SLOT_POSITIONS = {
-            {32, 32}, {42, 52}, {128, 68}, {118, 88}
-    };
+    public static final int SLOT_SIZE = (int) Math.round(UI_LAYOUT.element("wand.shard").width());
+    public static final int SCREEN_WIDTH = UI_LAYOUT.designWidth();
+    public static final int SCREEN_HEIGHT = UI_LAYOUT.designHeight();
+    public static final int INVENTORY_LEFT = UI_LAYOUT.gridSlot("player.main", 0).x();
+    public static final int INVENTORY_TOP = UI_LAYOUT.gridSlot("player.main", 0).y();
+    public static final int SHARD_SLOT_X = UI_LAYOUT.bounds(
+            "wand.shard", SCREEN_WIDTH, SCREEN_HEIGHT).x();
+    public static final int SHARD_SLOT_Y = UI_LAYOUT.bounds(
+            "wand.shard", SCREEN_WIDTH, SCREEN_HEIGHT).y();
 
     private final Inventory playerInventory;
     private final InteractionHand hand;
@@ -61,16 +60,15 @@ public final class WandMenu extends AbstractContainerMenu {
                 SHARD_SLOT_X, SHARD_SLOT_Y));
         this.playerInventoryStart = canvasSlotCount + 1;
 
-        int inventoryX = inventoryLeft(layout);
-        int inventoryY = inventoryTop(layout);
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(inventory, 9 + row * 9 + column,
-                        inventoryX + column * 18, inventoryY + row * 18));
-            }
+        requireGridDimensions("player.main", 9, 3);
+        requireGridDimensions("player.hotbar", HOTBAR_SLOT_COUNT, 1);
+        for (int index = 0; index < PLAYER_MAIN_SLOT_COUNT; index++) {
+            UiRect position = UI_LAYOUT.gridSlot("player.main", index);
+            addSlot(new Slot(inventory, 9 + index, position.x(), position.y()));
         }
-        for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(inventory, column, inventoryX + column * 18, inventoryY + 58));
+        for (int index = 0; index < HOTBAR_SLOT_COUNT; index++) {
+            UiRect position = UI_LAYOUT.gridSlot("player.hotbar", index);
+            addSlot(new Slot(inventory, index, position.x(), position.y()));
         }
         this.playerInventoryEnd = slots.size();
         if (playerInventoryEnd - playerInventoryStart != PLAYER_SLOT_COUNT) {
@@ -153,35 +151,49 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     public static int screenWidth(WandLayout layout) {
-        return SCREEN_WIDTH;
+        return UI_LAYOUT.designWidth();
     }
 
     public static int upperHeight(WandLayout layout) {
-        return INVENTORY_TOP;
+        return UI_LAYOUT.gridSlot("player.main", 0).y();
     }
 
     public static int inventoryTop(WandLayout layout) {
-        return INVENTORY_TOP;
+        return UI_LAYOUT.gridSlot("player.main", 0).y();
     }
 
     public static int screenHeight(WandLayout layout) {
-        return SCREEN_HEIGHT;
+        return UI_LAYOUT.designHeight();
     }
 
     public static int inventoryLeft(WandLayout layout) {
-        return INVENTORY_LEFT;
+        return UI_LAYOUT.gridSlot("player.main", 0).x();
+    }
+
+    private static void requireGridDimensions(String id, int columns, int rows) {
+        UiLayout.Element grid = UI_LAYOUT.element(id);
+        if (grid.columns() != columns || grid.rows() != rows) {
+            throw new IllegalStateException("UI layout '" + UI_LAYOUT.id() + "' grid '"
+                    + id + "' must be " + columns + " columns by " + rows + " rows, found "
+                    + grid.columns() + " by " + grid.rows());
+        }
     }
 
     public static int canvasSlotX(WandLayout layout, int slot, int entry) {
-        int position = positionIndex(layout, slot, entry);
-        return position < CONFIG_SLOT_POSITIONS.length
-                ? CONFIG_SLOT_POSITIONS[position][0] : fallbackSlotX(slot);
+        return canvasSlotBounds(layout, slot, entry).x();
     }
 
     public static int canvasSlotY(WandLayout layout, int slot, int entry) {
+        return canvasSlotBounds(layout, slot, entry).y();
+    }
+
+    public static UiRect canvasSlotBounds(WandLayout layout, int slot, int entry) {
         int position = positionIndex(layout, slot, entry);
-        return position < CONFIG_SLOT_POSITIONS.length
-                ? CONFIG_SLOT_POSITIONS[position][1] : fallbackSlotY(entry);
+        if (position < 4) {
+            return UI_LAYOUT.bounds("wand.canvas." + position,
+                    SCREEN_WIDTH, SCREEN_HEIGHT);
+        }
+        return new UiRect(fallbackSlotX(slot), fallbackSlotY(entry), SLOT_SIZE, SLOT_SIZE);
     }
 
     private static int positionIndex(WandLayout layout, int slot, int entry) {
@@ -193,11 +205,13 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     private static int fallbackSlotX(int slot) {
-        return (slot & 1) == 0 ? 32 : 128;
+        return (slot & 1) == 0 ? UI_LAYOUT.intMetric("fallbackSlotLeftX")
+                : UI_LAYOUT.intMetric("fallbackSlotRightX");
     }
 
     private static int fallbackSlotY(int entry) {
-        return 32 + entry * 22;
+        return UI_LAYOUT.intMetric("fallbackSlotY")
+                + entry * UI_LAYOUT.intMetric("fallbackSlotSpacingY");
     }
 
     @Override

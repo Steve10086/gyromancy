@@ -4,6 +4,11 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.CanvasEditorTool;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasRasterTransform;
+import com.astune.gyromancy.client.ui.ScreenUiLayout;
+import com.astune.gyromancy.client.ui.UiKey;
+import com.astune.gyromancy.client.ui.CanvasLayoutGeometry;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 import com.astune.gyromancy.network.SubmitCanvasEditPacket;
 import com.astune.gyromancy.network.FinishCanvasEditPacket;
 import com.astune.gyromancy.network.SubmitCanvasInventoryPacket;
@@ -34,25 +39,36 @@ import java.util.concurrent.CompletableFuture;
 /** Simple pixel editor for an entity-backed canvas. */
 public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEditorMenu>
         implements CanvasEditorTool.EditorContext {
-    private static final int MARGIN = 12;
-    private static final int TOP_MARGIN = 24;
-    private static final int SIDE_GAP = 8;
-    private static final double CANVAS_AREA_WIDTH_FRACTION = 0.4D;
-    private static final int SIDE_TOOLBAR_WIDTH = 84;
-    private static final int TRANSFORM_ROW_Y = 116;
-    private static final int TRANSFORM_BUTTON_SIZE = 20;
-    private static final int TRANSFORM_BUTTON_SPACING = 21;
-    private static final int SIDE_TOOLBAR_HEIGHT = TRANSFORM_ROW_Y + TRANSFORM_BUTTON_SIZE;
+    private static final UiLayout UI_LAYOUT = UiLayout.load("canvas_editor");
+    private static final UiKey<Button> UNDO = UiKey.button("undo");
+    private static final UiKey<Button> REDO = UiKey.button("redo");
+    private static final UiKey<Button> CLEAR = UiKey.button("clear");
+    private static final UiKey<Button> ROTATE_CCW = UiKey.button("rotate_ccw");
+    private static final UiKey<Button> ROTATE_CW = UiKey.button("rotate_cw");
+    private static final UiKey<Button> MIRROR_HORIZONTAL = UiKey.button("mirror_horizontal");
+    private static final UiKey<Button> MIRROR_VERTICAL = UiKey.button("mirror_vertical");
+    private static final UiLayout.Element CANVAS_VIEWPORT = UI_LAYOUT.element("canvas.viewport");
+    private static final UiLayout.Element TOOLBAR_LAYOUT = UI_LAYOUT.element("toolbar");
+    private static final int MARGIN = UI_LAYOUT.intMetric("margin");
+    private static final int BOTTOM_LABEL_SPACE = UI_LAYOUT.intMetric("bottomLabelSpace");
+    private static final int SIDE_GAP = (int) Math.round(
+            TOOLBAR_LAYOUT.x() - TOOLBAR_LAYOUT.width());
+    private static final double CANVAS_AREA_WIDTH_FRACTION =
+            CANVAS_VIEWPORT.width() / UI_LAYOUT.designWidth();
+    private static final int SIDE_TOOLBAR_WIDTH = (int) Math.round(TOOLBAR_LAYOUT.width());
+    private static final int SIDE_TOOLBAR_HEIGHT = (int) Math.round(TOOLBAR_LAYOUT.height());
+    private static final int TRANSFORM_BUTTON_SIZE = (int) Math.round(UI_LAYOUT.element("rotate_ccw").width());
     private static final int ICON_SIZE = 12;
     private static final int ICON_COLOR = 0xFFE8E8E8;
     private static final int ICON_DISABLED_COLOR = 0xFF7F7F7F;
-    private static final int HOTBAR_SLOT_SPACING = 20;
-    private static final int HOTBAR_WIDTH = 182;
-    private static final int HOTBAR_HEIGHT = 22;
-    private static final int EXPANDED_INVENTORY_ROWS = 4;
+    private static final int HOTBAR_WIDTH = (int) Math.round(UI_LAYOUT.element("inventory.frame").width());
+    private static final int HOTBAR_HEIGHT = (int) Math.round(UI_LAYOUT.element("inventory.frame").height());
+    private static final int MAIN_INVENTORY_ROWS = UI_LAYOUT.element("inventory.main").rows();
+    private static final int MAIN_INVENTORY_STEP_Y = UI_LAYOUT.element("inventory.main").stepY();
     private static final int EXPANDED_INVENTORY_HEIGHT =
-            HOTBAR_HEIGHT * EXPANDED_INVENTORY_ROWS;
-    private static final int INVENTORY_TOGGLE_SIZE = 6;
+            MAIN_INVENTORY_ROWS * MAIN_INVENTORY_STEP_Y + HOTBAR_HEIGHT;
+    private static final int INVENTORY_TOGGLE_WIDTH = (int) Math.round(UI_LAYOUT.element("inventory.toggle").width());
+    private static final int INVENTORY_TOGGLE_HEIGHT = (int) Math.round(UI_LAYOUT.element("inventory.toggle").height());
     private static final long RUNE_PREVIEW_INTERVAL_NANOS = 75_000_000L;
     private static final ResourceLocation HOTBAR_SPRITE =
             ResourceLocation.withDefaultNamespace("hud/hotbar");
@@ -108,6 +124,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
     private IconButton rotateClockwiseButton;
     private IconButton mirrorHorizontalButton;
     private IconButton mirrorVerticalButton;
+    private ScreenUiLayout ui;
 
     public CanvasEditorScreen(int entityId, int baseRevision, CanvasDocument document) {
         this(createMenu(), entityId, baseRevision, document);
@@ -151,85 +168,70 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
     @Override
     protected void init() {
         super.init();
+        ui = new ScreenUiLayout(this, "canvas_editor");
         layoutPanel();
         menu.setExpanded(inventoryExpanded);
-        undoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.undo"),
-                        button -> undo())
-                .bounds(toolbarX, toolbarY, SIDE_TOOLBAR_WIDTH, 20).build());
-        redoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.redo"),
-                        button -> redo())
-                .bounds(toolbarX, toolbarY + 22, SIDE_TOOLBAR_WIDTH, 20).build());
-        clearButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.clear"),
-                        button -> clearCanvas())
-                .bounds(toolbarX, toolbarY + 44, SIDE_TOOLBAR_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("-"), button -> changeScale(-1))
-                .bounds(toolbarX, toolbarY + 68, 38, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("+"), button -> changeScale(1))
-                .bounds(toolbarX + 46, toolbarY + 68, 38, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-                .bounds(toolbarX, toolbarY + 92, SIDE_TOOLBAR_WIDTH, 20).build());
-        rotateCounterClockwiseButton = addRenderableWidget(new IconButton(
-                toolbarX, toolbarY + TRANSFORM_ROW_Y,
+        undoButton = addRenderableWidget(ui.addButton(UNDO, button -> undo()));
+        redoButton = addRenderableWidget(ui.addButton(REDO, button -> redo()));
+        clearButton = addRenderableWidget(ui.addButton(CLEAR, button -> clearCanvas()));
+        addRenderableWidget(ui.addButton(UiKey.button("scale_down"), button -> changeScale(-1)));
+        addRenderableWidget(ui.addButton(UiKey.button("scale_up"), button -> changeScale(1)));
+        addRenderableWidget(ui.addButton(UiKey.button("done"), button -> onClose()));
+        rotateCounterClockwiseButton = addIconButton(ROTATE_CCW,
                 Component.translatable("screen.gyromancy.canvas.rotate_ccw"),
                 (graphics, x, y, color) -> paintRotateIcon(graphics, x, y, false, color),
-                button -> rotateCanvas(false)));
-        rotateClockwiseButton = addRenderableWidget(new IconButton(
-                toolbarX + TRANSFORM_BUTTON_SPACING, toolbarY + TRANSFORM_ROW_Y,
+                button -> rotateCanvas(false));
+        rotateClockwiseButton = addIconButton(ROTATE_CW,
                 Component.translatable("screen.gyromancy.canvas.rotate_cw"),
                 (graphics, x, y, color) -> paintRotateIcon(graphics, x, y, true, color),
-                button -> rotateCanvas(true)));
-        mirrorHorizontalButton = addRenderableWidget(new IconButton(
-                toolbarX + TRANSFORM_BUTTON_SPACING * 2, toolbarY + TRANSFORM_ROW_Y,
+                button -> rotateCanvas(true));
+        mirrorHorizontalButton = addIconButton(MIRROR_HORIZONTAL,
                 Component.translatable("screen.gyromancy.canvas.mirror_horizontal"),
                 (graphics, x, y, color) -> paintMirrorIcon(graphics, x, y, true, color),
-                button -> mirrorCanvas(true)));
-        mirrorVerticalButton = addRenderableWidget(new IconButton(
-                toolbarX + TRANSFORM_BUTTON_SPACING * 3, toolbarY + TRANSFORM_ROW_Y,
+                button -> mirrorCanvas(true));
+        mirrorVerticalButton = addIconButton(MIRROR_VERTICAL,
                 Component.translatable("screen.gyromancy.canvas.mirror_vertical"),
                 (graphics, x, y, color) -> paintMirrorIcon(graphics, x, y, false, color),
-                button -> mirrorCanvas(false)));
+                button -> mirrorCanvas(false));
         updateActionButtons();
     }
 
-    private void layoutPanel() {
-        int inventoryWidth = inventoryBackgroundWidth();
-        int inventoryHeight = inventoryBackgroundHeight();
-        inventoryX = (width - inventoryWidth) / 2;
-        inventoryY = height - inventoryHeight - 8;
-        int hotbarRow = inventoryExpanded ? EXPANDED_INVENTORY_ROWS - 1 : 0;
-        leftPos = inventoryX;
-        topPos = inventoryY + hotbarRow * HOTBAR_HEIGHT;
-        inventoryToggleX = inventoryX + inventoryWidth;
-        inventoryToggleY = inventoryY + (inventoryHeight - INVENTORY_TOGGLE_SIZE) / 2;
+    private IconButton addIconButton(UiKey<Button> key, Component label,
+                                     IconPainter painter, Button.OnPress onPress) {
+        UiRect bounds = ui.bounds(key.id());
+        IconButton button = addRenderableWidget(new IconButton(bounds.x(), bounds.y(),
+                bounds.width(), bounds.height(), label, painter, onPress));
+        ui.register(key, button);
+        return button;
+    }
 
-        int canvasAreaWidth = Math.max(1,
-                (int) Math.round(width * CANVAS_AREA_WIDTH_FRACTION));
-        int maxCanvasWidth = Math.max(1,
-                width - MARGIN * 2 - SIDE_TOOLBAR_WIDTH - SIDE_GAP);
-        int availableWidth = Math.max(1,
-                Math.min(canvasAreaWidth, maxCanvasWidth));
-        int availableHeight = Math.max(1, inventoryY - TOP_MARGIN - 41);
-        int contentWidth = availableWidth + SIDE_GAP + SIDE_TOOLBAR_WIDTH;
-        int contentX = Math.max(MARGIN, (width - contentWidth) / 2);
-        viewportX = contentX;
-        viewportY = TOP_MARGIN;
-        viewportWidth = availableWidth;
-        viewportHeight = availableHeight;
-        double aspect = (double) physicalWidth / physicalHeight;
-        panelWidth = availableWidth;
-        panelHeight = Math.max(1, (int) Math.round(panelWidth / aspect));
-        if (panelHeight > availableHeight) {
-            panelHeight = availableHeight;
-            panelWidth = Math.max(1, (int) Math.round(panelHeight * aspect));
-        }
-        panelX = viewportX + (availableWidth - panelWidth) / 2;
-        panelY = TOP_MARGIN + (availableHeight - panelHeight) / 2;
-        toolbarX = viewportX + availableWidth + SIDE_GAP;
-        int latestToolbarY = inventoryY - SIDE_TOOLBAR_HEIGHT;
-        toolbarY = Math.max(TOP_MARGIN, Math.min(panelY, latestToolbarY));
+    private void layoutPanel() {
+        CanvasLayoutGeometry geometry = CanvasLayoutGeometry.resolve(UI_LAYOUT,
+                width, height, physicalWidth, physicalHeight, inventoryExpanded);
+        UiRect inventoryFrame = geometry.inventoryFrame();
+        UiRect inventorySlotOrigin = geometry.inventorySlotOrigin();
+        UiRect inventoryToggle = geometry.inventoryToggle();
+        inventoryX = inventoryFrame.x();
+        inventoryY = inventoryFrame.y();
+        leftPos = inventoryX;
+        topPos = inventorySlotOrigin.y();
+        ui.setFrame("inventory.frame", new UiRect(inventoryX, inventoryY,
+                inventoryFrame.width(), inventoryFrame.height()));
+        ui.setFrame("inventory.slot_origin", inventorySlotOrigin);
+        ui.setFrame("canvas.viewport", geometry.viewport());
+        ui.setFrame("toolbar", geometry.toolbar());
+        inventoryToggleX = inventoryToggle.x();
+        inventoryToggleY = inventoryToggle.y();
+        viewportX = geometry.viewport().x();
+        viewportY = geometry.viewport().y();
+        viewportWidth = geometry.viewport().width();
+        viewportHeight = geometry.viewport().height();
+        panelX = geometry.canvas().x();
+        panelY = geometry.canvas().y();
+        panelWidth = geometry.canvas().width();
+        panelHeight = geometry.canvas().height();
+        toolbarX = geometry.toolbar().x();
+        toolbarY = geometry.toolbar().y();
         viewportController.layout(fittedCanvasRect(), viewportRect());
     }
 
@@ -295,28 +297,29 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
         int rasterWidth = CanvasDocument.PIXELS_PER_BLOCK * scale;
         int rasterHeight = CanvasDocument.PIXELS_PER_BLOCK * scale;
 
-        graphics.drawCenteredString(
-                font,
-                title,
-                width / 2 - leftPos,
-                8 - topPos,
-                0xFFFFFFFF);
+        UiRect titleBounds = ui.bounds("canvas.title");
+        graphics.drawCenteredString(font, title,
+                titleBounds.x() + titleBounds.width() / 2 - leftPos,
+                titleBounds.y() - topPos, 0xFFFFFFFF);
+        UiRect resolutionBounds = ui.bounds("canvas.resolution");
         graphics.drawString(font,
                 Component.translatable("screen.gyromancy.canvas.resolution",
                         rasterWidth, rasterHeight, scale),
-                viewportX - leftPos,
-                viewportY + viewportHeight + 5 - topPos,
+                resolutionBounds.x() - leftPos,
+                resolutionBounds.y() - topPos,
                 0xFFE8E8E8);
         Component zoomLabel = Component.translatable(
                 "screen.gyromancy.canvas.view_zoom",
                 Math.round(viewportController.zoom() * 100.0));
+        UiRect zoomBounds = ui.bounds("canvas.zoom");
         graphics.drawString(font,
                 zoomLabel,
-                viewportX + viewportWidth - font.width(zoomLabel) - leftPos,
-                viewportY + viewportHeight + 5 - topPos,
+                zoomBounds.right() - font.width(zoomLabel) - leftPos,
+                zoomBounds.y() - topPos,
                 0xFFBFBFBF);
         CanvasRunePreview.RuneMatch hoveredRune = hoveredRune(mouseX, mouseY);
-        int secondaryInfoY = viewportY + viewportHeight + 16;
+        UiRect hoverBounds = ui.bounds("canvas.hover");
+        int secondaryInfoY = hoverBounds.y() - topPos;
         if (hoveredRune != null) {
             Component runeName = Component.translatable(
                     "symbol." + hoveredRune.symbolId().getNamespace()
@@ -325,8 +328,8 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
                     font,
                     Component.translatable(
                             "screen.gyromancy.canvas.rune_hover", runeName),
-                    viewportX - leftPos,
-                    secondaryInfoY - topPos,
+                    hoverBounds.x() - leftPos,
+                    secondaryInfoY,
                     0xFFE8E8E8);
             secondaryInfoY += 11;
         }
@@ -739,19 +742,22 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
 
     private void renderInventoryBackground(GuiGraphics graphics) {
         Inventory inventory = menu.inventory();
-        int backgroundRows = inventoryExpanded ? EXPANDED_INVENTORY_ROWS : 1;
-        for (int row = 0; row < backgroundRows; row++) {
+        int mainRows = inventoryExpanded ? MAIN_INVENTORY_ROWS : 0;
+        for (int row = 0; row < mainRows; row++) {
             graphics.blitSprite(
                     HOTBAR_SPRITE,
-                    inventoryX, inventoryY + row * HOTBAR_HEIGHT,
+                    inventoryX, inventoryY + row * MAIN_INVENTORY_STEP_Y,
                     HOTBAR_WIDTH, HOTBAR_HEIGHT);
         }
 
-        int hotbarRow = inventoryExpanded ? EXPANDED_INVENTORY_ROWS - 1 : 0;
-        int hotbarBackgroundY = inventoryY + hotbarRow * HOTBAR_HEIGHT;
+        int hotbarBackgroundY = inventoryY + mainRows * MAIN_INVENTORY_STEP_Y;
+        graphics.blitSprite(HOTBAR_SPRITE, inventoryX, hotbarBackgroundY,
+                HOTBAR_WIDTH, HOTBAR_HEIGHT);
+        UiRect selectedHotbarSlot = UI_LAYOUT.gridSlotOffset(
+                "inventory.hotbar", inventory.selected);
         graphics.blitSprite(
                 HOTBAR_SELECTION_SPRITE,
-                inventoryX - 1 + inventory.selected * HOTBAR_SLOT_SPACING,
+                inventoryX + selectedHotbarSlot.x() - 1,
                 hotbarBackgroundY - 1,
                 24, 23);
     }
@@ -760,7 +766,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
         graphics.blitSprite(
                 HOTBAR_SELECTION_SPRITE,
                 inventoryToggleX, inventoryToggleY,
-                INVENTORY_TOGGLE_SIZE, INVENTORY_TOGGLE_SIZE);
+                INVENTORY_TOGGLE_WIDTH, INVENTORY_TOGGLE_HEIGHT);
         int arrowColor = 0xFF404040;
         if (inventoryExpanded) {
             graphics.fill(
@@ -785,9 +791,9 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
 
     private boolean isOverInventoryToggle(double mouseX, double mouseY) {
         return mouseX >= inventoryToggleX
-                && mouseX < inventoryToggleX + INVENTORY_TOGGLE_SIZE
+                && mouseX < inventoryToggleX + INVENTORY_TOGGLE_WIDTH
                 && mouseY >= inventoryToggleY
-                && mouseY < inventoryToggleY + INVENTORY_TOGGLE_SIZE;
+                && mouseY < inventoryToggleY + INVENTORY_TOGGLE_HEIGHT;
     }
 
     private void toggleInventory() {
@@ -1139,8 +1145,9 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
     private static final class IconButton extends Button {
         private final IconPainter painter;
 
-        private IconButton(int x, int y, Component label, IconPainter painter, OnPress onPress) {
-            super(x, y, TRANSFORM_BUTTON_SIZE, TRANSFORM_BUTTON_SIZE, label, onPress,
+        private IconButton(int x, int y, int width, int height,
+                           Component label, IconPainter painter, OnPress onPress) {
+            super(x, y, width, height, label, onPress,
                     DEFAULT_NARRATION);
             this.painter = painter;
             setTooltip(Tooltip.create(label));

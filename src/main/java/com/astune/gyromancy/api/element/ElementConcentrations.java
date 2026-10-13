@@ -71,9 +71,7 @@ public record ElementConcentrations(long[] values, long[] derivatives) {
         long[] nv = new long[SIZE], nd = new long[SIZE];
         for (int i = 0; i < SIZE; i++) {
             long cur = values[i], tgt = defaults.values[i];
-            if (cur > tgt)       nv[i] = clamp(cur - bellDecay(cur - tgt));
-            else if (cur < tgt)  nv[i] = clamp(cur + (tgt - cur) / 4);
-            else                 nv[i] = cur;
+            nv[i] = decayValue(cur, tgt);
             nd[i] = nv[i] - values[i];
         }
         return new ElementConcentrations(nv, nd);
@@ -82,7 +80,7 @@ public record ElementConcentrations(long[] values, long[] derivatives) {
     /** Advances one scalar element value by the same decay/recovery rule. */
     public static long decayValue(long current, long target) {
         if (current > target) return clamp(current - bellDecay(current - target));
-        if (current < target) return clamp(current + (target - current) / 4);
+        if (current < target) return clamp(current + Math.max(1L, (target - current) / 4));
         return current;
     }
 

@@ -1,0 +1,198 @@
+{
+  "id": "wand",
+  "designWidth": 176,
+  "designHeight": 227,
+  "metrics": {
+    "fallbackSlotLeftX": 32,
+    "fallbackSlotRightX": 128,
+    "fallbackSlotY": 32,
+    "fallbackSlotSpacingY": 22
+  },
+  "elements": [
+    {
+      "id": "background",
+      "type": "sprite",
+      "x": 0,
+      "y": 0,
+      "width": 176,
+      "height": 227,
+      "sprite": "gyromancy:textures/gui/sprites/wand_config_container.png"
+    },
+    {
+      "id": "wand.preview",
+      "type": "region",
+      "x": 45,
+      "y": 36,
+      "width": 73,
+      "height": 72
+    },
+    {
+      "id": "wand.title",
+      "type": "label",
+      "x": 80,
+      "y": 6,
+      "width": 96,
+      "height": 10,
+      "color": "#000000"
+    },
+    {
+      "id": "wand.shard",
+      "type": "slot",
+      "x": 10.1,
+      "y": 107.6,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wand.shard.label",
+      "type": "label",
+      "x": -63,
+      "y": 95.1,
+      "width": 120,
+      "height": 10,
+      "anchor": "top_center",
+      "text": "screen.gyromancy.wand.shard_slot",
+      "color": "#FFF4D7A2"
+    },
+    {
+      "id": "wand.canvas.0",
+      "type": "slot",
+      "x": 32,
+      "y": 32,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wand.canvas.1",
+      "type": "slot",
+      "x": 42,
+      "y": 52,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wand.canvas.2",
+      "type": "slot",
+      "x": 128,
+      "y": 68,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wand.canvas.3",
+      "type": "slot",
+      "x": 118,
+      "y": 88,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wand.plane.0.label",
+      "type": "label",
+      "x": 8,
+      "y": 21.8,
+      "width": 60,
+      "height": 10,
+      "text": "screen.gyromancy.wand.plane",
+      "color": "#FFF4D7A2"
+    },
+    {
+      "id": "wand.plane.0.offset",
+      "type": "label",
+      "x": 8,
+      "y": 32,
+      "width": 50,
+      "height": 10,
+      "text": "1.0",
+      "color": "#FF6CC5B3"
+    },
+    {
+      "id": "wand.plane.1.label",
+      "type": "label",
+      "x": 136.9,
+      "y": 58.1,
+      "width": 41,
+      "height": 10,
+      "text": "screen.gyromancy.wand.plane",
+      "color": "#FFF4D7A2"
+    },
+    {
+      "id": "wand.plane.1.offset",
+      "type": "label",
+      "x": 147.2,
+      "y": 67.8,
+      "width": 50,
+      "height": 10,
+      "text": "1.5",
+      "color": "#FF6CC5B3"
+    },
+    {
+      "id": "wand.plane.2.label",
+      "type": "label",
+      "x": -138.3,
+      "y": 50.1,
+      "width": 60,
+      "height": 10,
+      "anchor": "top_right",
+      "text": "screen.gyromancy.wand.plane",
+      "color": "#FFF4D7A2"
+    },
+    {
+      "id": "wand.plane.2.offset",
+      "type": "label",
+      "x": -158.4,
+      "y": 58.7,
+      "width": 50,
+      "height": 10,
+      "anchor": "top_right",
+      "text": "1.0",
+      "color": "#FF6CC5B3"
+    },
+    {
+      "id": "wand.plane.3.label",
+      "type": "label",
+      "x": -8.9,
+      "y": 86.4,
+      "width": 60,
+      "height": 10,
+      "anchor": "top_right",
+      "text": "screen.gyromancy.wand.plane",
+      "color": "#FFF4D7A2"
+    },
+    {
+      "id": "wand.plane.3.offset",
+      "type": "label",
+      "x": -26.7,
+      "y": 96.4,
+      "width": 50,
+      "height": 10,
+      "anchor": "top_right",
+      "text": "1.5",
+      "color": "#FF6CC5B3"
+    },
+    {
+      "id": "player.main",
+      "type": "slot_grid",
+      "x": 8.5,
+      "y": 140,
+      "width": 18,
+      "height": 18,
+      "columns": 9,
+      "rows": 3,
+      "stepX": 18,
+      "stepY": 18
+    },
+    {
+      "id": "player.hotbar",
+      "type": "slot_grid",
+      "x": 7.3,
+      "y": 198.9,
+      "width": 18,
+      "height": 18,
+      "columns": 9,
+      "rows": 1,
+      "stepX": 18,
+      "stepY": 0
+    }
+  ]
+}

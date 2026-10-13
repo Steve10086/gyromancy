@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gyromancy UI Layout Editor</title>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.4 system-ui, sans-serif; background: #17191d; color: #e6e8ec; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+    header, footer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #22252a; }
+    header { flex-wrap: wrap; border-bottom: 1px solid #393d44; }
+    footer { border-top: 1px solid #393d44; color: #aeb4be; }
+    button, select, input, textarea { font: inherit; color: inherit; background: #2b2f36; border: 1px solid #4b515c; border-radius: 4px; padding: 6px 8px; }
+    button { cursor: pointer; } button:hover { background: #383e47; }
+    main { min-height: 0; display: grid; grid-template-columns: minmax(320px, 1fr) 310px; }
+    .stage { min-height: 0; display: grid; place-items: center; overflow: auto; padding: 18px; }
+    canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; background: #20232a; border: 1px solid #606875; box-shadow: 0 8px 32px #0008; image-rendering: pixelated; touch-action: none; }
+    aside { overflow: auto; padding: 12px; border-left: 1px solid #393d44; background: #1c1f24; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    .field { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; margin: 7px 0; }
+    .field input, .field select { width: 100%; min-width: 0; }
+    textarea { width: 100%; min-height: 156px; resize: vertical; font: 12px/1.4 ui-monospace, monospace; }
+    .hint { color: #aeb4be; font-size: 12px; margin: 9px 0; }
+    .row { display: flex; gap: 7px; align-items: center; }
+    #screenName { min-width: 155px; }
+    #status { margin-left: auto; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 1fr) auto; } aside { border-left: 0; border-top: 1px solid #393d44; } }
+  </style>
+</head>
+<body>
+  <header>
+    <select id="screenName" aria-label="Loaded layout"></select>
+    <label>GUI px <input id="previewWidth" type="number" min="1" value="320" style="width:72px"></label>
+    <span>×</span>
+    <input id="previewHeight" aria-label="Preview GUI height" type="number" min="1" value="240" style="width:72px">
+    <label>Content <input id="contentWidth" type="number" min="1" value="1" style="width:58px"></label>
+    <span>×</span>
+    <input id="contentHeight" aria-label="Preview content height" type="number" min="1" value="1" style="width:58px">
+    <label><input id="inventoryExpanded" type="checkbox"> Expanded inventory</label>
+    <button id="save" disabled>Save layout</button>
+    <button id="add">Add element</button>
+    <button id="remove" disabled>Delete selected</button>
+    <label>Language <select id="language" aria-label="Preview language"><option value="en_us">English</option><option value="zh_cn">简体中文</option></select></label>
+    <span id="status">Indexing project layouts…</span>
+  </header>
+  <main>
+    <section class="stage"><canvas id="preview" aria-label="Layout preview"></canvas></section>
+    <aside>
+      <h2>Selected element</h2>
+      <div class="field"><label for="elementName">ID</label><input id="elementName"></div>
+      <div class="field"><label for="elementType">Type</label><select id="elementType">
+        <option>button</option><option>label</option><option>sprite</option><option>panel</option><option>region</option><option>group</option><option>slot</option><option>slot_grid</option>
+      </select></div>
+      <div class="field"><label for="elementX">X</label><input id="elementX" type="number" step="0.5"></div>
+      <div class="field"><label for="elementY">Y</label><input id="elementY" type="number" step="0.5"></div>
+      <div class="field"><label for="elementWidth">Width</label><input id="elementWidth" type="number" min="1" step="1"></div>
+      <div class="field"><label for="elementHeight">Height</label><input id="elementHeight" type="number" min="1" step="1"></div>
+      <div class="field"><label for="elementAnchor">Anchor</label><select id="elementAnchor">
+        <option>top_left</option><option>top_center</option><option>top_right</option><option>center_left</option><option>center</option><option>center_right</option><option>bottom_left</option><option>bottom_center</option><option>bottom_right</option>
+      </select></div>
+      <div class="field"><label for="elementParent">Parent</label><input id="elementParent" placeholder="optional region/group"></div>
+      <div class="field"><label for="elementText">Text / key</label><input id="elementText"></div>
+      <div class="field"><label for="elementSprite">Sprite</label><input id="elementSprite"></div>
+      <div class="field"><label for="elementColor">Color</label><input id="elementColor" placeholder="#FFFFFFFF"></div>
+      <div class="field"><label for="gridColumns">Columns</label><input id="gridColumns" type="number" min="0"></div>
+      <div class="field"><label for="gridRows">Rows</label><input id="gridRows" type="number" min="0"></div>
+      <div class="field"><label for="gridStepX">Step X</label><input id="gridStepX" type="number" min="0"></div>
+      <div class="field"><label for="gridStepY">Step Y</label><input id="gridStepY" type="number" min="0"></div>
+      <p class="hint">Set GUI px to the current Minecraft GUI-scaled width and height. The preview runs the same responsive viewport and toolbar fit as the game. Content dimensions reproduce the canvas aspect ratio; expanded inventory previews its alternate slot origin.</p>
+      <p class="hint">Drag an element to move it. Drag the yellow lower-right handle to resize it; slot grids adjust spacing. Coordinates follow the layout JSON anchor and logical GUI pixel units.</p>
+      <p class="hint">Slot grids show their full bounds. When the inventory is collapsed, the backpack grid remains as a texture-free guide so its position can still be edited. Player inventory grids keep Minecraft's fixed 9×3 and 9-slot shapes; edit their position and spacing.</p>
+      <h2>Layout metrics</h2>
+      <textarea id="metrics" spellcheck="false" aria-label="Layout metrics JSON"></textarea>
+      <div class="row"><button id="applyMetrics">Apply metrics</button><span class="hint">Values used by the screen's fit calculations.</span></div>
+    </aside>
+  </main>
+  <footer>Translations and available UI textures load from the project and Minecraft assets. Runtime canvas strokes and 3D models use labeled placeholders.</footer>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('preview'), ctx = canvas.getContext('2d');
+  const fields = ['elementName','elementType','elementX','elementY','elementWidth','elementHeight','elementAnchor','elementParent','elementText','elementSprite','elementColor','gridColumns','gridRows','gridStepX','gridStepY'];
+  const loaded = new Map();
+  const savedSnapshots = new Map();
+  const histories = new Map();
+  const images = new Map();
+  let translations = {};
+  const saving = new Set();
+  const maxHistory = 100;
+  const fixedInventoryGrids={
+    wand:{'player.main':[9,3],'player.hotbar':[9,1]},
+    canvas_editor:{'inventory.main':[9,3],'inventory.hotbar':[9,1]},
+    rune_carving:{'inventory.main':[9,3],'inventory.hotbar':[9,1]}
+  };
+  let activeId = null, selectedId = null, scale = 1, drag = null, hoveredId = null, hoverPoint = null;
+  $('language').value=navigator.language.toLowerCase().startsWith('zh')?'zh_cn':'en_us';
+
+  function active() { return loaded.get(activeId); }
+  function serialized(layout=active()) { return JSON.stringify(layout); }
+  function historyFor(id=activeId) {
+    if (!histories.has(id)) histories.set(id,{undo:[],redo:[]});
+    return histories.get(id);
+  }
+  function recordChange(before) {
+    if (!active()) return;
+    const after=serialized();
+    if (before===after) return;
+    const history=historyFor();
+    history.undo.push(before);
+    if(history.undo.length>maxHistory)history.undo.shift();
+    history.redo.length=0;
+    updateStatus();
+  }
+  function applyHistorySnapshot(snapshot) {
+    const restored=JSON.parse(snapshot);
+    loaded.set(activeId,restored);
+    if(selectedId&&!restored.elements.some(el=>el.id===selectedId))selectedId=null;
+    syncFields();draw();updateStatus();
+  }
+  function undo() {
+    if(!active())return;
+    const history=historyFor(),previous=history.undo.pop();if(previous===undefined)return;
+    history.redo.push(serialized());applyHistorySnapshot(previous);
+  }
+  function redo() {
+    if(!active())return;
+    const history=historyFor(),next=history.redo.pop();if(next===undefined)return;
+    history.undo.push(serialized());applyHistorySnapshot(next);
+  }
+  function isDirty(id=activeId) { return !!loaded.get(id)&&savedSnapshots.get(id)!==serialized(loaded.get(id)); }
+  function updateStatus(message) {
+    $('save').disabled=!active()||!isDirty()||saving.has(activeId);
+    if(message){status(message);return;}
+    if(active())status(`${activeId}.json${isDirty()?' · Unsaved changes':' · Saved'} · Ctrl+Z undo · Ctrl+Shift+Z redo`);
+  }
+  function validateLayout(layout) {
+    if (!layout || !layout.id || !Number.isFinite(layout.designWidth) || layout.designWidth < 1
+        || !Number.isFinite(layout.designHeight) || layout.designHeight < 1
+        || !Array.isArray(layout.elements)) throw new Error('Expected an id, positive design size, and elements array.');
+    const ids=new Set(),byId=new Map(),anchors=new Set(['top_left','top_center','top_right','center_left','center','center_right','bottom_left','bottom_center','bottom_right']);
+    for(const el of layout.elements){
+      if(!el.id||ids.has(el.id))throw new Error(`Duplicate or empty element id: ${el.id}`);
+      if(!Number.isFinite(+el.x)||!Number.isFinite(+el.y)||!Number.isFinite(+el.width)||+el.width<=0||!Number.isFinite(+el.height)||+el.height<=0)throw new Error(`Invalid geometry for element: ${el.id}`);
+      if(el.anchor&&!anchors.has(el.anchor))throw new Error(`Invalid anchor for element: ${el.id}`);
+      ids.add(el.id);byId.set(el.id,el);
+    }
+    for(const [id,[columns,rows]] of Object.entries(fixedInventoryGrids[layout.id]||{})){
+      const grid=byId.get(id);
+      if(!grid||grid.type!=='slot_grid'||+grid.columns!==columns||+grid.rows!==rows)throw new Error(`${id} must remain a ${columns}×${rows} Minecraft inventory grid; its position and spacing can be edited.`);
+    }
+    for(const el of layout.elements){
+      if(el.parent&&!byId.has(el.parent))throw new Error(`Missing parent ${el.parent} for ${el.id}`);
+      const seen=new Set([el.id]);let parent=el.parent;
+      while(parent){if(seen.has(parent))throw new Error(`Parent cycle at element: ${el.id}`);seen.add(parent);parent=byId.get(parent)?.parent;}
+      if(el.type==='slot_grid'&&(!Number.isInteger(+el.columns)||+el.columns<1||!Number.isInteger(+el.rows)||+el.rows<1||!Number.isFinite(+el.stepX)||+el.stepX<0||!Number.isFinite(+el.stepY)||+el.stepY<0||(+el.columns>1&&+el.stepX<1)||(+el.rows>1&&+el.stepY<1)))throw new Error(`Invalid slot grid: ${el.id}`);
+    }
+    if(layout.metrics&&Object.values(layout.metrics).some(value=>typeof value!=='number'||!Number.isFinite(value)))throw new Error('Metrics must be finite numbers.');
+  }
+  function previewDimensions(layout=active()) {
+    if(layout.id==='wand')return{width:layout.designWidth,height:layout.designHeight};
+    const width=Number($('previewWidth').value),height=Number($('previewHeight').value);
+    return{width:Number.isFinite(width)&&width>0?Math.round(width):layout.designWidth,
+      height:Number.isFinite(height)&&height>0?Math.round(height):layout.designHeight};
+  }
+  function screenBounds() {
+    const layout = active();
+    const dimensions=previewDimensions(layout);
+    const maxW = Math.max(240, $('preview').parentElement.clientWidth - 36);
+    const maxH = Math.max(180, $('preview').parentElement.clientHeight - 36);
+    scale = Math.max(0.5, Math.min(2.5, maxW / dimensions.width, maxH / dimensions.height));
+    canvas.width = Math.round(dimensions.width * scale * devicePixelRatio);
+    canvas.height = Math.round(dimensions.height * scale * devicePixelRatio);
+    canvas.style.width = `${Math.round(dimensions.width * scale)}px`;
+    canvas.style.height = `${Math.round(dimensions.height * scale)}px`;
+    ctx.setTransform(scale * devicePixelRatio, 0, 0, scale * devicePixelRatio, 0, 0);
+    return {x:0,y:0,width:dimensions.width,height:dimensions.height};
+  }
+  function anchorParts(anchor='top_left') {
+    const [v,h] = anchor.split('_').length === 1 ? [anchor,'center'] : anchor.split('_');
+    if (anchor === 'center') return ['center','center'];
+    return [v,h];
+  }
+  function resolveRect(el,p,width=Math.round(+el.width),height=Math.round(+el.height)) {
+    const [vertical,horizontal] = anchorParts(el.anchor || 'top_left');
+    const ax = horizontal === 'left' ? p.x : horizontal === 'right' ? p.x+p.width : p.x+p.width/2;
+    const ay = vertical === 'top' ? p.y : vertical === 'bottom' ? p.y+p.height : p.y+p.height/2;
+    const ox = horizontal === 'left' ? 0 : horizontal === 'right' ? width : width/2;
+    const oy = vertical === 'top' ? 0 : vertical === 'bottom' ? height : height/2;
+    return {x:Math.floor(ax+(+el.x||0)-ox),y:Math.floor(ay+(+el.y||0)-oy),width,height};
+  }
+  function runtimeFrames(layout) {
+    const frames=new Map();
+    if(!['canvas_editor','rune_carving','stamp_carving'].includes(layout.id))return frames;
+    const dimensions=previewDimensions(layout),screen={x:0,y:0,...dimensions};
+    const byId=new Map(layout.elements.map(el=>[el.id,el]));
+    const element=id=>byId.get(id);
+    const metrics=layout.metrics||{};
+    const round=value=>Math.floor(value+0.5);
+    const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
+    const toolbarDef=element('toolbar'),viewportDef=element('canvas.viewport');
+    const margin=round(metrics.margin??12),toolbarWidth=round(toolbarDef.width);
+    const toolbarHeight=round(toolbarDef.height);
+    const sideGap=round(toolbarDef.x-toolbarDef.width);
+    let inventoryY=dimensions.height;
+    let inventoryFrame=null;
+    if(element('inventory.frame')){
+      const frameDef=element('inventory.frame'),mainGrid=element('inventory.main');
+      const inventoryWidth=round(frameDef.width),hotbarHeight=round(frameDef.height);
+      const expandedHeight=round(mainGrid.rows*mainGrid.stepY+hotbarHeight);
+      const expanded=$('inventoryExpanded').checked;
+      const frameHeight=expanded?expandedHeight:hotbarHeight;
+      inventoryFrame=resolveRect(frameDef,screen,inventoryWidth,frameHeight);
+      inventoryY=inventoryFrame.y;
+      frames.set('inventory.frame',inventoryFrame);
+      frames.set('inventory.slot_origin',{x:inventoryFrame.x,
+        y:inventoryY+(expanded?frameHeight-hotbarHeight:0),width:inventoryWidth,height:hotbarHeight});
+      frames.set('inventory.toggle',resolveRect(element('inventory.toggle'),inventoryFrame));
+    }
+    let viewportWidth,viewportHeight,viewportX,viewportY;
+    if(inventoryFrame){
+      const widthLimit=Math.max(1,dimensions.width-margin*2-toolbarWidth-sideGap);
+      const preferredWidth=round(dimensions.width*viewportDef.width/layout.designWidth);
+      viewportWidth=Math.max(1,Math.min(preferredWidth,widthLimit));
+      viewportY=resolveRect(viewportDef,screen,1,1).y;
+      const heightLimit=inventoryY-viewportY-round(metrics.bottomLabelSpace??41);
+      const preferredHeight=round(viewportDef.height+dimensions.height-layout.designHeight);
+      viewportHeight=Math.max(1,Math.min(preferredHeight,heightLimit));
+      const contentWidth=viewportWidth+sideGap+toolbarWidth;
+      const preferred=resolveRect(viewportDef,screen,viewportWidth,viewportHeight);
+      viewportX=clamp(preferred.x,margin,
+        Math.max(margin,dimensions.width-margin-contentWidth));
+    }else{
+      const drawingRight=Math.max(margin+1,dimensions.width-margin-toolbarWidth-sideGap);
+      const maxWidth=Math.max(1,drawingRight-margin);
+      const preferredWidth=round(viewportDef.width+dimensions.width-layout.designWidth);
+      viewportWidth=Math.max(1,Math.min(maxWidth,preferredWidth));
+      viewportY=resolveRect(viewportDef,screen,1,1).y;
+      const bottomReserved=layout.designHeight-round(viewportDef.y+viewportDef.height);
+      const maxHeight=dimensions.height-viewportY-bottomReserved;
+      const preferredHeight=round(viewportDef.height+dimensions.height-layout.designHeight);
+      viewportHeight=Math.max(1,Math.min(maxHeight,preferredHeight));
+      const contentWidth=viewportWidth+sideGap+toolbarWidth;
+      const preferred=resolveRect(viewportDef,screen,viewportWidth,viewportHeight);
+      viewportX=clamp(preferred.x,margin,
+        Math.max(margin,dimensions.width-margin-contentWidth));
+    }
+    const viewport={x:viewportX,y:viewportY,width:viewportWidth,height:viewportHeight};
+    frames.set('canvas.viewport',viewport);
+    const aspectWidth=Number($('contentWidth').value),aspectHeight=Number($('contentHeight').value);
+    const aspect=aspectWidth>0&&aspectHeight>0?aspectWidth/aspectHeight:1;
+    let canvasWidth=viewportWidth,canvasHeight=Math.max(1,round(canvasWidth/aspect));
+    if(canvasHeight>viewportHeight){canvasHeight=viewportHeight;canvasWidth=Math.max(1,round(canvasHeight*aspect));}
+    const canvas={x:viewportX+Math.floor((viewportWidth-canvasWidth)/2),
+      y:viewportY+Math.floor((viewportHeight-canvasHeight)/2),width:canvasWidth,height:canvasHeight};
+    const toolbar=resolveRect(toolbarDef,viewport);
+    const toolbarY=inventoryFrame
+      ?clamp(canvas.y,viewportY,inventoryY-toolbarHeight+round(metrics.toolbarBottomInset??0))
+      :clamp(canvas.y,viewportY,dimensions.height-margin-toolbarHeight);
+    frames.set('toolbar',{...toolbar,y:toolbarY});
+    return frames;
+  }
+  function rectFor(el,frames=runtimeFrames(active()),layout=active(),resolving=new Set()) {
+    const frame=frames.get(el.id);if(frame)return frame;
+    if(resolving.has(el.id))throw new Error(`Parent cycle at ${el.id}`);
+    resolving.add(el.id);
+    const dimensions=previewDimensions(layout);
+    const parent=el.parent?layout.elements.find(item=>item.id===el.parent):null;
+    const parentBounds=parent?rectFor(parent,frames,layout,resolving):{x:0,y:0,...dimensions};
+    const bounds=resolveRect(el,parentBounds);
+    resolving.delete(el.id);
+    return bounds;
+  }
+  function visualRect(el,frames=runtimeFrames(active())) {
+    const r=rectFor(el,frames);
+    if(el.type!=='slot_grid')return r;
+    const columns=Math.max(1,+el.columns||1),rows=Math.max(1,+el.rows||1);
+    return {...r,width:r.width+(columns-1)*(+el.stepX||0),height:r.height+(rows-1)*(+el.stepY||0)};
+  }
+  function inferredTextKey(layout,el) {
+    if(el.id==='wand.title')return 'screen.gyromancy.wand';
+    if(el.id==='stamp.title')return 'screen.gyromancy.stamp_carving';
+    if(el.id==='canvas.title')return layout.id==='rune_carving'
+      ?'container.gyromancy.rune_carving_table':'screen.gyromancy.canvas';
+    if(el.id==='canvas.resolution')return 'screen.gyromancy.canvas.resolution';
+    if(el.id==='canvas.zoom')return 'screen.gyromancy.canvas.view_zoom';
+    if(el.id==='carving.input_label')return 'screen.gyromancy.rune_carving.input';
+    if(el.id==='carving.empty_label')return 'screen.gyromancy.rune_carving.empty';
+    return null;
+  }
+  function formatText(key,args=[]) {
+    const template=translations[key];if(typeof template!=='string')return `⟦${key}⟧`;
+    let sequential=0;
+    return template.replace(/%(?:(\d+)\$)?s/g,(match,index)=>{
+      const slot=index?Number(index)-1:sequential++;
+      return args[slot]===undefined?match:String(args[slot]);
+    }).replace(/%%/g,'%');
+  }
+  function textFor(el) {
+    if(active().id==='canvas_editor'&&['rotate_ccw','rotate_cw','mirror_horizontal','mirror_vertical'].includes(el.id))return '';
+    if(el.id==='canvas.hover')return formatText('screen.gyromancy.canvas.rune_hover',[
+      translations['symbol.gyromancy.circle_outer']||'Outer Circle'
+    ]);
+    const source=el.text||inferredTextKey(active(),el);
+    if(!source)return '';
+    if(source.startsWith('literal:'))return source.slice(8);
+    if(!translations[source])return /^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$/.test(source)?`⟦${source}⟧`:source;
+    if(source==='screen.gyromancy.wand.plane'){
+      const index=Number(el.id.match(/^wand\.plane\.(\d+)\.label$/)?.[1]??0);
+      return formatText(source,[index+1]);
+    }
+    if(source==='screen.gyromancy.canvas.resolution')return formatText(source,[16,16,1]);
+    if(source==='screen.gyromancy.canvas.view_zoom')return formatText(source,[100]);
+    return formatText(source);
+  }
+  function tooltipFor(el) {
+    if(active().id!=='canvas_editor'||!['rotate_ccw','rotate_cw','mirror_horizontal','mirror_vertical'].includes(el.id)||!el.text)return '';
+    return translations[el.text]?formatText(el.text):`⟦${el.text}⟧`;
+  }
+  function colorCss(value,fallback='#FFFFFF') {
+    if(!value)return fallback;
+    const color=String(value).trim();
+    if(/^#[0-9a-f]{8}$/i.test(color))return `#${color.slice(3)}`;
+    if(/^#[0-9a-f]{6}$/i.test(color))return color;
+    return fallback;
+  }
+  function spriteFor(el) {
+    if(el.sprite)return el.sprite;
+    const layout=active();
+    if(layout.id==='wand'&&el.type==='slot'){
+      const left=el.id==='wand.shard'||rectFor(el).x+el.width/2<layout.designWidth/2;
+      return `gyromancy:wand_slot_${left?'left':'right'}`;
+    }
+    if(el.type==='button')return 'minecraft:widget/button';
+    if(el.type==='slot'||el.type==='slot_grid')return 'minecraft:container/slot';
+    if(el.id==='inventory.frame')return 'minecraft:hud/hotbar';
+    if(el.id==='inventory.toggle')return 'minecraft:hud/hotbar_selection';
+    return null;
+  }
+  function imageFor(location) {
+    if(!location)return null;
+    if(!images.has(location)){
+      const record={image:new Image(),state:'loading'};
+      record.image.onload=()=>{record.state='loaded';draw();};
+      record.image.onerror=()=>{record.state='error';draw();};
+      record.image.src=`/api/texture?${new URLSearchParams({location})}`;
+      images.set(location,record);
+    }
+    return images.get(location);
+  }
+  function previewTextWidth(value) {
+    ctx.save();ctx.font='8px sans-serif';
+    const width=ctx.measureText(value).width;
+    ctx.restore();return width;
+  }
+  function drawPreviewText(value,x,y,alignment,color) {
+    ctx.save();ctx.font='8px sans-serif';ctx.textBaseline='top';
+    ctx.textAlign=alignment;ctx.fillStyle=color;ctx.fillText(value,x,y);
+    const width=ctx.measureText(value).width;
+    ctx.restore();return width;
+  }
+  function drawEditorIcon(id,r) {
+    const size=12,x=Math.floor(r.x+(r.width-size)/2),y=Math.floor(r.y+(r.height-size)/2);
+    const color='#7F7F7F';
+    const fill=(px,py,width=1,height=1)=>ctx.fillRect(px,py,width,height);
+    if(id==='rotate_ccw'||id==='rotate_cw'){
+      const centerX=x+size/2,centerY=y+size/2,radius=4;
+      const start=id==='rotate_cw'?300:240,end=id==='rotate_cw'?630:-90;
+      const steps=Math.max(16,Math.round(Math.abs(end-start)/6));
+      for(let step=0;step<=steps;step++){
+        const angle=(start+(end-start)*step/steps)*Math.PI/180;
+        fill(Math.round(centerX+Math.cos(angle)*radius),Math.round(centerY+Math.sin(angle)*radius));
+      }
+      const clockwise=id==='rotate_cw',direction=clockwise?1:-1;
+      const tipX=x+6+(clockwise?1:-1),tipY=y+6-radius;
+      fill(tipX,tipY);
+      fill(tipX-direction,tipY-1);fill(tipX-direction,tipY+1);
+      fill(tipX-direction*2,tipY-2);fill(tipX-direction*2,tipY+2);
+      return;
+    }
+    if(id==='mirror_horizontal'){
+      for(let offset=0;offset<size;offset+=3)fill(x+6,y+offset,1,Math.min(size,offset+2)-offset);
+      paintHorizontalTriangle(x+1,y+3,4,6,false);
+      paintHorizontalTriangle(x+size-5,y+3,4,6,true);
+    }else if(id==='mirror_vertical'){
+      for(let offset=0;offset<size;offset+=3)fill(x+offset,y+6,Math.min(size,offset+2)-offset,1);
+      paintVerticalTriangle(x+3,y+1,6,4,false);
+      paintVerticalTriangle(x+3,y+size-5,6,4,true);
+    }
+    function paintHorizontalTriangle(left,top,width,height,pointsRight){
+      for(let row=0;row<height;row++){
+        const normalized=(row+.5)/height;
+        const extent=Math.max(1,Math.round((1-Math.abs(normalized*2-1))*width));
+        if(pointsRight)fill(left,top+row,extent,1);else fill(left+width-extent,top+row,extent,1);
+      }
+    }
+    function paintVerticalTriangle(left,top,width,height,pointsDown){
+      for(let column=0;column<width;column++){
+        const normalized=(column+.5)/width;
+        const extent=Math.max(1,Math.round((1-Math.abs(normalized*2-1))*height));
+        if(pointsDown)fill(left+column,top,1,extent);else fill(left+column,top+height-extent,1,extent);
+      }
+    }
+  }
+  function drawTexture(location,r,source=null) {
+    const record=imageFor(location);if(!record||record.state!=='loaded')return false;
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    if(source)ctx.drawImage(record.image,source.x,source.y,source.width,source.height,r.x,r.y,r.width,r.height);
+    else ctx.drawImage(record.image,r.x,r.y,r.width,r.height);
+    ctx.restore();return true;
+  }
+  function drawNineSlice(location,r,border=3) {
+    const record=imageFor(location);if(!record||record.state!=='loaded')return false;
+    const image=record.image,sw=image.width,sh=image.height;
+    const sx=[0,border,sw-border],sy=[0,border,sh-border];
+    const sourceWidths=[border,sw-border*2,border],sourceHeights=[border,sh-border*2,border];
+    const dx=[r.x,r.x+border,r.x+r.width-border],dy=[r.y,r.y+border,r.y+r.height-border];
+    const destWidths=[border,r.width-border*2,border],destHeights=[border,r.height-border*2,border];
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    for(let row=0;row<3;row++)for(let column=0;column<3;column++){
+      if(sourceWidths[column]<=0||sourceHeights[row]<=0||destWidths[column]<=0||destHeights[row]<=0)continue;
+      ctx.drawImage(image,sx[column],sy[row],sourceWidths[column],sourceHeights[row],dx[column],dy[row],destWidths[column],destHeights[row]);
+    }
+    ctx.restore();return true;
+  }
+  function drawSelection(r,bounds) {
+    ctx.strokeStyle='#ffd166';ctx.lineWidth=2;
+    ctx.strokeRect(bounds.x+.5,bounds.y+.5,Math.max(1,bounds.width-1),Math.max(1,bounds.height-1));
+    drawResizeHandle(bounds);
+  }
+  function drawSlotGuide(r) {
+    ctx.save();ctx.strokeStyle='#9eabbc';ctx.lineWidth=1;ctx.setLineDash([2,2]);
+    ctx.strokeRect(r.x+.5,r.y+.5,Math.max(1,r.width-1),Math.max(1,r.height-1));
+    ctx.restore();
+  }
+  function drawResizeHandle(bounds) {
+    const size=9,x=bounds.x+bounds.width-size,y=bounds.y+bounds.height-size;
+    ctx.fillStyle='#17191d';ctx.fillRect(x-1,y-1,size+2,size+2);
+    ctx.fillStyle='#ffd166';ctx.fillRect(x,y,size,size);
+    ctx.strokeStyle='#fff1c2';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,size-1,size-1);
+  }
+  function isResizeHandle(bounds,p) {
+    return p.x>=bounds.x+bounds.width-10&&p.x<=bounds.x+bounds.width
+      &&p.y>=bounds.y+bounds.height-10&&p.y<=bounds.y+bounds.height;
+  }
+  function drawPlaceholder(r,label,fill='#242832') {
+    ctx.fillStyle=fill;ctx.fillRect(r.x,r.y,r.width,r.height);
+    ctx.strokeStyle='#ffffff28';ctx.lineWidth=1;
+    for(let x=r.x;x<r.x+r.width;x+=8){ctx.beginPath();ctx.moveTo(x,r.y);ctx.lineTo(x,r.y+r.height);ctx.stroke();}
+    for(let y=r.y;y<r.y+r.height;y+=8){ctx.beginPath();ctx.moveTo(r.x,y);ctx.lineTo(r.x+r.width,y);ctx.stroke();}
+    if(label&&r.width>=24&&r.height>=10){ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();ctx.fillStyle='#d9e0e8';ctx.font='8px sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(label,r.x+r.width/2,r.y+r.height/2);ctx.restore();}
+    ctx.strokeStyle='#bac3d0';ctx.lineWidth=1;ctx.strokeRect(r.x+.5,r.y+.5,Math.max(1,r.width-1),Math.max(1,r.height-1));
+  }
+  function textColor(el) {
+    if(el.color)return colorCss(el.color);
+    if(el.id==='stamp.controls_title')return '#BFBFBF';
+    if(el.id==='canvas.zoom')return '#BFBFBF';
+    if(el.id==='canvas.resolution')return '#E8E8E8';
+    if(el.id.startsWith('wand.plane.')&&el.id.endsWith('.offset'))return '#6CC5B3';
+    if(el.id.startsWith('wand.'))return '#F4D7A2';
+    if(el.type==='button')return '#FFFFFF';
+    return '#FFFFFF';
+  }
+  function drawText(el,r,button=false) {
+    const value=textFor(el);if(!value)return;
+    const [,horizontal]=anchorParts(el.anchor||'top_left');
+    const alignment=button?'center':horizontal;
+    const x=button?r.x+r.width/2:horizontal==='center'?r.x+r.width/2:horizontal==='right'?r.x+r.width:r.x;
+    const y=button?r.y+Math.floor((r.height-8)/2):r.y;
+    ctx.save();
+    if(button){ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();}
+    drawPreviewText(value,x,y,alignment,textColor(el));
+    ctx.restore();
+  }
+  function draw() {
+    if (!active()) return;
+    const screen = screenBounds();
+    ctx.clearRect(0,0,screen.width,screen.height);
+    ctx.fillStyle='#20232a'; ctx.fillRect(0,0,screen.width,screen.height);
+    ctx.strokeStyle='#ffffff12'; ctx.lineWidth=1;
+    for(let x=0;x<screen.width;x+=8){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,screen.height);ctx.stroke();}
+    for(let y=0;y<screen.height;y+=8){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(screen.width,y);ctx.stroke();}
+    for (const el of active().elements) drawElement(el);
+    drawTooltip();
+  }
+  function drawElement(el) {
+    const r=rectFor(el),bounds=visualRect(el),selected=el.id===selectedId;
+    if(el.type==='slot_grid'){
+      const collapsedInventory=el.id==='inventory.main'&&!$('inventoryExpanded').checked;
+      const count=Math.max(0,(+el.columns||0)*(+el.rows||0));
+      for(let i=0;i<count;i++){
+        const cell={x:r.x+(i%(+el.columns||1))*(+el.stepX||0),y:r.y+Math.floor(i/(+el.columns||1))*(+el.stepY||0),width:r.width,height:r.height};
+        if(collapsedInventory)drawSlotGuide(cell);
+        else if(!drawTexture(spriteFor(el),cell))drawPlaceholder(cell,'');
+      }
+      if(selected)drawSelection(r,bounds);
+      return;
+    }
+    if(el.type==='group'){
+      if(selected){ctx.strokeStyle='#ffd166';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.strokeRect(r.x+.5,r.y+.5,Math.max(1,r.width-1),Math.max(1,r.height-1));ctx.setLineDash([]);drawResizeHandle(bounds);}
+      return;
+    }
+    if(el.type==='button'){
+      const iconButton=active().id==='canvas_editor'&&['rotate_ccw','rotate_cw','mirror_horizontal','mirror_vertical'].includes(el.id);
+      const buttonTexture=iconButton?'minecraft:widget/button_disabled'
+        :hoveredId===el.id?'minecraft:widget/button_highlighted':spriteFor(el);
+      if(!drawNineSlice(buttonTexture,r))drawPlaceholder(r,buttonTexture);
+      if(iconButton){
+        drawEditorIcon(el.id,r);
+      }else drawText(el,r,true);
+    }else if(el.type==='label'){
+      drawText(el,r,false);
+    }else if(el.type==='sprite'){
+      const source=active().id==='wand'&&el.id==='background'
+        ?{x:0,y:0,width:r.width,height:r.height}:null;
+      if(!drawTexture(spriteFor(el),r,source))drawPlaceholder(r,el.sprite||'Missing texture');
+    }else if(el.type==='slot'){
+      if(active().id==='rune_carving'&&el.id==='carving.input_slot'){
+        ctx.fillStyle='#555555';ctx.fillRect(r.x-1,r.y-1,r.width+2,r.height+2);
+        ctx.fillStyle='#8B8B8B';ctx.fillRect(r.x,r.y,r.width-1,r.height-1);
+      }else{
+        const slotRect=active().id==='wand'?{x:r.x-1,y:r.y-1,width:r.width+1,height:r.height+1}:r;
+        if(!drawTexture(spriteFor(el),slotRect))drawPlaceholder(slotRect,spriteFor(el));
+      }
+    }else if(el.type==='region'){
+      if(active().id==='wand'&&el.id==='wand.preview')drawPlaceholder(r,'3D item model','#15191f');
+      else if(el.id==='canvas.viewport')drawPlaceholder(r,'Runtime canvas','#29242A');
+      else if(el.id==='inventory.frame'){
+        const rows=$('inventoryExpanded').checked?3:0;
+        const grid=active().elements.find(item=>item.id==='inventory.main');
+        const hotbar=active().elements.find(item=>item.id==='inventory.hotbar');
+        const stepY=+(grid?.stepY||22),rowHeight=+(el.height||22);
+        for(let row=0;row<rows;row++)drawTexture('minecraft:hud/hotbar',{x:r.x,y:r.y+row*stepY,width:r.width,height:rowHeight});
+        drawTexture('minecraft:hud/hotbar',{x:r.x,y:r.y+rows*stepY,width:r.width,height:rowHeight});
+        const hotbarBounds=hotbar?rectFor(hotbar):{x:r.x+3};
+        drawTexture('minecraft:hud/hotbar_selection',{
+          x:hotbarBounds.x-1,y:r.y+(rows?rows*stepY:0)-1,
+          width:24,height:23
+        });
+      }else if(el.id==='inventory.toggle'){
+        drawTexture(spriteFor(el),r);
+        ctx.fillStyle='#404040';
+        const y=r.y+2;
+        if($('inventoryExpanded').checked){ctx.fillRect(r.x+1,y,r.width-2,1);ctx.fillRect(r.x+2,y+1,r.width-4,1);}
+        else{ctx.fillRect(r.x+2,y,r.width-4,1);ctx.fillRect(r.x+1,y+1,r.width-2,1);}
+      }
+    }else if(el.type==='panel'){
+      if(active().id==='rune_carving'&&el.id==='toolbar'){
+        ctx.fillStyle='#AA202027';ctx.fillRect(r.x-3,r.y-3,r.width+6,r.height);
+      }
+      if(selected)drawSelection(r,bounds);
+      return;
+    } else {
+      if(el.sprite){if(!drawTexture(spriteFor(el),r))drawPlaceholder(r,el.sprite);}
+      else drawPlaceholder(r,el.id);
+    }
+    if(selected)drawSelection(r,bounds);
+  }
+  function drawTooltip(){
+    if(!active()||!hoveredId||!hoverPoint)return;
+    const el=active().elements.find(item=>item.id===hoveredId),value=el&&tooltipFor(el);if(!value)return;
+    const width=previewTextWidth(value)+8,height=16,screen=previewDimensions();
+    const x=Math.max(0,Math.min(screen.width-width,hoverPoint.x+8));
+    const y=Math.max(0,Math.min(screen.height-height,hoverPoint.y+10));
+    ctx.save();
+    ctx.fillStyle='#100f12';ctx.fillRect(x,y,width,height);
+    ctx.strokeStyle='#d8d4ca';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,width-1,height-1);
+    drawPreviewText(value,x+4,y+4,'left','#FFFFFF');ctx.restore();
+  }
+  function populateScreenSelect() {
+    const select=$('screenName'); select.replaceChildren();
+    for(const [id,layout] of loaded){const option=document.createElement('option');option.value=id;option.textContent=`${id} (${layout.designWidth}×${layout.designHeight})`;select.append(option);}
+    activeId=select.value||null; selectedId=null; resetPreviewSettings(); syncFields(); draw(); updateStatus();
+  }
+  function resetPreviewSettings(){
+    const layout=active();if(!layout)return;
+    $('previewWidth').value=layout.designWidth;$('previewHeight').value=layout.designHeight;
+    $('contentWidth').value=1;$('contentHeight').value=1;$('inventoryExpanded').checked=false;
+    const disabled=layout.id==='wand';
+    for(const id of ['previewWidth','previewHeight','contentWidth','contentHeight','inventoryExpanded'])$(id).disabled=disabled;
+  }
+  function syncFields() {
+    const layout=active(), el=layout?.elements.find(item=>item.id===selectedId);
+    $('remove').disabled=!el;
+    for(const id of fields) $(id).disabled=!el;
+    const fixedGrid=el&&fixedInventoryGrids[layout.id]?.[el.id];
+    $('gridColumns').disabled=!el||!!fixedGrid;
+    $('gridRows').disabled=!el||!!fixedGrid;
+    if(!el){$('metrics').value=layout?JSON.stringify(layout.metrics||{},null,2):'';return;}
+    $('elementName').value=el.id; $('elementType').value=el.type;
+    $('elementX').value=el.x; $('elementY').value=el.y; $('elementWidth').value=el.width; $('elementHeight').value=el.height;
+    $('elementAnchor').value=el.anchor||'top_left'; $('elementParent').value=el.parent||'';
+    $('elementText').value=el.text||''; $('elementSprite').value=el.sprite||''; $('elementColor').value=el.color||'';
+    $('gridColumns').value=el.columns||0; $('gridRows').value=el.rows||0;
+    $('gridStepX').value=el.stepX||0; $('gridStepY').value=el.stepY||0;
+    $('metrics').value=JSON.stringify(layout.metrics||{},null,2);
+  }
+  function setValue(key,value) {
+    const el=active()?.elements.find(item=>item.id===selectedId); if(!el)return;
+    const before=serialized();
+    if(['x','y','width','height','columns','rows','stepX','stepY'].includes(key)) value=Number(value);
+    if(key==='id'){
+      if(!value || active().elements.some(other=>other!==el&&other.id===value)){status('IDs must be unique and non-empty.');return;}
+      selectedId=value;
+    }
+    if(value==='' && ['parent','text','sprite','color'].includes(key)) delete el[key]; else el[key]=value;
+    recordChange(before);syncFields();draw();
+  }
+  function status(message){$('status').textContent=message;}
+  $('screenName').onchange=event=>{activeId=event.target.value;selectedId=null;resetPreviewSettings();syncFields();draw();updateStatus();};
+  $('save').onclick=async()=>{
+    if(!active()||!isDirty()||saving.has(activeId))return;
+    const saveId=activeId;
+    let completionMessage=null;
+    try{
+      validateLayout(active());
+      const documentSnapshot=serialized(),snapshot=JSON.stringify(active(),null,2)+'\n';
+      saving.add(saveId);updateStatus(`Saving ${saveId}.json…`);
+      const response=await fetch(`/api/layouts/${encodeURIComponent(saveId)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:snapshot});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||`Save failed (${response.status})`);
+      savedSnapshots.set(saveId,documentSnapshot);
+      if(activeId===saveId&&!isDirty(saveId))completionMessage=`Saved ${result.file}`;
+    }catch(error){completionMessage=`Save failed: ${error.message}`;}
+    finally{saving.delete(saveId);if(activeId===saveId)updateStatus(completionMessage);else updateStatus();}
+  };
+  $('add').onclick=()=>{if(!active())return;const before=serialized();let n=1,id;do{id=`new_element_${n++}`;}while(active().elements.some(el=>el.id===id));active().elements.push({id,type:'region',x:8,y:8,width:48,height:24,anchor:'top_left'});selectedId=id;recordChange(before);syncFields();draw();};
+  $('remove').onclick=()=>{if(!active()||!selectedId)return;if(active().elements.some(el=>el.parent===selectedId)){status('Delete or reparent child elements before deleting this element.');return;}const before=serialized();active().elements=active().elements.filter(el=>el.id!==selectedId);selectedId=null;recordChange(before);syncFields();draw();};
+  const fieldMap={elementName:'id',elementType:'type',elementX:'x',elementY:'y',elementWidth:'width',elementHeight:'height',elementAnchor:'anchor',elementParent:'parent',elementText:'text',elementSprite:'sprite',elementColor:'color',gridColumns:'columns',gridRows:'rows',gridStepX:'stepX',gridStepY:'stepY'};
+  for(const [field,key] of Object.entries(fieldMap))$(field).addEventListener('change',()=>setValue(key,$(field).value));
+  $('applyMetrics').onclick=()=>{try{if(!active())return;const parsed=JSON.parse($('metrics').value||'{}');if(Object.values(parsed).some(value=>typeof value!=='number'||!Number.isFinite(value)))throw new Error('Metrics must be finite numbers.');const before=serialized();active().metrics=parsed;recordChange(before);draw();updateStatus('Metrics applied.');}catch(error){status(error.message);}};
+  window.addEventListener('keydown',event=>{
+    if(!(event.ctrlKey||event.metaKey)||event.altKey||event.isComposing)return;
+    const key=event.key.toLowerCase();
+    if(key!=='z'&&key!=='y')return;
+    const target=event.target;
+    if(target instanceof HTMLElement&&target.closest('[contenteditable="true"]'))return;
+    if(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement){
+      let unappliedText=false;
+      if(target.id==='metrics')unappliedText=target.value!==JSON.stringify(active()?.metrics||{},null,2);
+      else if(fieldMap[target.id]){
+        const element=active()?.elements.find(item=>item.id===selectedId),field=fieldMap[target.id];
+        const modelValue=element?.[field]??(field==='anchor'?'top_left':'');
+        unappliedText=String(target.value)!==String(modelValue);
+      }else return;
+      if(unappliedText)return;
+    }
+    const history=historyFor();
+    if((key==='y'||event.shiftKey)?!history.redo.length:!history.undo.length)return;
+    event.preventDefault();
+    if(key==='y'||event.shiftKey)redo();else undo();
+  });
+  for(const id of ['previewWidth','previewHeight','contentWidth','contentHeight','inventoryExpanded'])$(id).addEventListener('change',draw);
+  function point(event){const r=canvas.getBoundingClientRect(),dimensions=previewDimensions();return{x:(event.clientX-r.left)/(r.width/dimensions.width),y:(event.clientY-r.top)/(r.height/dimensions.height)};}
+  function hit(el,p){
+    const r=visualRect(el);return p.x>=r.x&&p.x<=r.x+r.width&&p.y>=r.y&&p.y<=r.y+r.height;
+  }
+  canvas.addEventListener('pointerdown',event=>{
+    if(!active())return;
+    const p=point(event),elements=active().elements,el=[...elements].reverse().find(item=>hit(item,p));
+    hoverPoint=p;hoveredId=el?.id||null;
+    if(!el){selectedId=null;syncFields();draw();return;}
+    selectedId=el.id;
+    const r=visualRect(el),resizing=isResizeHandle(r,p);
+    drag={id:el.id,resize:resizing,start:p,before:serialized(),initial:{x:+el.x||0,y:+el.y||0,width:+el.width||1,height:+el.height||1,stepX:+el.stepX||0,stepY:+el.stepY||0}};
+    canvas.setPointerCapture(event.pointerId);syncFields();draw();
+  });
+  canvas.addEventListener('pointermove',event=>{
+    if(!active())return;
+    const p=point(event);
+    if(!drag){
+      const hovered=[...active().elements].reverse().find(item=>hit(item,p));
+      canvas.style.cursor=hovered?(selectedId===hovered.id&&isResizeHandle(visualRect(hovered),p)?'nwse-resize':'move'):'default';
+      const changed=hoveredId!==(hovered?.id||null);hoveredId=hovered?.id||null;hoverPoint=p;
+      if(changed||tooltipFor(hovered||{}))draw();
+      return;
+    }
+    const el=active().elements.find(item=>item.id===drag.id);if(!el)return;
+    const dx=p.x-drag.start.x,dy=p.y-drag.start.y,[vertical,horizontal]=anchorParts(el.anchor||'top_left');
+    if(drag.resize){
+      let dw,dh;
+      if(el.type==='slot_grid'){
+        const columns=Math.max(1,+el.columns||1),rows=Math.max(1,+el.rows||1);
+        if(columns>1){const next=Math.max(1,Math.round(drag.initial.stepX+dx/(columns-1)));dw=(next-drag.initial.stepX)*(columns-1);el.stepX=next;}
+        else{const next=Math.max(1,Math.round(drag.initial.width+dx));dw=next-drag.initial.width;el.width=next;}
+        if(rows>1){const next=Math.max(1,Math.round(drag.initial.stepY+dy/(rows-1)));dh=(next-drag.initial.stepY)*(rows-1);el.stepY=next;}
+        else{const next=Math.max(1,Math.round(drag.initial.height+dy));dh=next-drag.initial.height;el.height=next;}
+      }else{
+        const nextWidth=Math.max(1,Math.round(drag.initial.width+dx)),nextHeight=Math.max(1,Math.round(drag.initial.height+dy));
+        dw=nextWidth-drag.initial.width;dh=nextHeight-drag.initial.height;el.width=nextWidth;el.height=nextHeight;
+      }
+      if(horizontal==='center')el.x=+(drag.initial.x+dw/2).toFixed(1);else if(horizontal==='right')el.x=+(drag.initial.x+dw).toFixed(1);
+      if(vertical==='center')el.y=+(drag.initial.y+dh/2).toFixed(1);else if(vertical==='bottom')el.y=+(drag.initial.y+dh).toFixed(1);
+    }else{el.x=+(drag.initial.x+dx).toFixed(1);el.y=+(drag.initial.y+dy).toFixed(1);}
+    hoverPoint=p;syncFields();draw();
+  });
+  canvas.addEventListener('pointerleave',()=>{if(!drag){hoveredId=null;hoverPoint=null;draw();}});
+  function finishDrag(){if(!drag)return;const before=drag.before;drag=null;recordChange(before);}
+  canvas.addEventListener('pointerup',finishDrag);
+  canvas.addEventListener('pointercancel',finishDrag);
+  window.addEventListener('resize',draw);
+  $('preview').parentElement.addEventListener('scroll',draw);
+  async function loadTranslations(){
+    const locale=$('language').value;
+    try{
+      const response=await fetch(`/api/translations?locale=${encodeURIComponent(locale)}`);
+      const result=await response.json();if(!response.ok)throw new Error(result.error||`Request failed (${response.status})`);
+      translations=result.translations||{};draw();
+      if(active())updateStatus(`${activeId}.json · ${locale} text loaded${isDirty()?' · Unsaved changes':''}`);
+    }catch(error){status(`Unable to load ${locale} translations: ${error.message}`);}
+  }
+  $('language').addEventListener('change',loadTranslations);
+  async function indexProjectLayouts(){
+    try{
+      const response=await fetch('/api/layouts');
+      if(!response.ok)throw new Error(`Index request failed (${response.status})`);
+      const result=await response.json();
+      loaded.clear();savedSnapshots.clear();histories.clear();
+      const errors=[];
+      for(const entry of result.layouts||[]){
+        try{validateLayout(entry.layout);if(entry.layout.id!==entry.id)throw new Error('Layout ID does not match its filename.');loaded.set(entry.id,entry.layout);savedSnapshots.set(entry.id,serialized(entry.layout));}
+        catch(error){errors.push(`${entry.file}: ${error.message}`);}
+      }
+      populateScreenSelect();
+      if(errors.length)status(`${loaded.size} layout(s) loaded; ${errors.join(' | ')}`);
+      else if(!loaded.size)status('No layout JSON files found in the project resource directory.');
+      await loadTranslations();
+    }catch(error){
+      $('screenName').replaceChildren();$('save').disabled=true;
+      status(`Cannot index project layouts: ${error.message}. Start tools/ui-layout-editor-server.py and open its localhost URL.`);
+    }
+  }
+  indexProjectLayouts();
+})();
+</script>
+</body>
+</html>

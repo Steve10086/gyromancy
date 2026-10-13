@@ -2,7 +2,12 @@ package com.astune.gyromancy.client.canvas;
 
 import com.astune.gyromancy.api.canvas.StampCanvasMaterial;
 import com.astune.gyromancy.canvas.CanvasDocument;
+import com.astune.gyromancy.client.ui.ScreenUiLayout;
+import com.astune.gyromancy.client.ui.UiKey;
+import com.astune.gyromancy.client.ui.CanvasLayoutGeometry;
 import com.astune.gyromancy.network.SubmitStampCarvingPacket;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -21,11 +26,19 @@ import java.util.List;
  * coordinate, history, zoom, and dynamic-texture helpers from painting mode.
  */
 public final class StampCarvingScreen extends Screen {
-    private static final int MARGIN = 12;
-    private static final int TOP_MARGIN = 36;
-    private static final int BOTTOM_LABEL_SPACE = 30;
-    private static final int SIDE_GAP = 8;
-    private static final int SIDE_TOOLBAR_WIDTH = 84;
+    private static final UiLayout UI_LAYOUT = UiLayout.load("stamp_carving");
+    private static final UiKey<Button> UNDO = UiKey.button("undo");
+    private static final UiKey<Button> REDO = UiKey.button("redo");
+    private static final UiKey<Button> CLEAR = UiKey.button("clear");
+    private static final UiKey<Button> DONE = UiKey.button("done");
+    private static final UiLayout.Element CANVAS_VIEWPORT = UI_LAYOUT.element("canvas.viewport");
+    private static final UiLayout.Element TOOLBAR_LAYOUT = UI_LAYOUT.element("toolbar");
+    private static final int MARGIN = UI_LAYOUT.intMetric("margin");
+    private static final int SIDE_GAP = (int) Math.round(
+            TOOLBAR_LAYOUT.x() - TOOLBAR_LAYOUT.width());
+    private static final int SIDE_TOOLBAR_WIDTH = (int) Math.round(TOOLBAR_LAYOUT.width());
+    private static final int BOTTOM_RESERVED_SPACE = UI_LAYOUT.designHeight()
+            - (int) Math.round(CANVAS_VIEWPORT.y() + CANVAS_VIEWPORT.height());
 
     private final InteractionHand hand;
     private final int baseRevision;
@@ -63,6 +76,7 @@ public final class StampCarvingScreen extends Screen {
     private Button undoButton;
     private Button redoButton;
     private Button clearButton;
+    private ScreenUiLayout ui;
 
     public StampCarvingScreen(InteractionHand hand,
                               int baseRevision,
@@ -84,51 +98,30 @@ public final class StampCarvingScreen extends Screen {
 
     @Override
     protected void init() {
+        ui = new ScreenUiLayout(this, "stamp_carving");
         layoutPanel();
-        undoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.undo"),
-                        button -> undo())
-                .bounds(toolbarX, toolbarY, SIDE_TOOLBAR_WIDTH, 20).build());
-        redoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.redo"),
-                        button -> redo())
-                .bounds(toolbarX, toolbarY + 22, SIDE_TOOLBAR_WIDTH, 20).build());
-        clearButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.clear"),
-                        button -> clearCanvas())
-                .bounds(toolbarX, toolbarY + 44, SIDE_TOOLBAR_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("-"), button -> changeScale(-1))
-                .bounds(toolbarX, toolbarY + 68, 38, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("+"), button -> changeScale(1))
-                .bounds(toolbarX + 46, toolbarY + 68, 38, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-                .bounds(toolbarX, toolbarY + 92, SIDE_TOOLBAR_WIDTH, 20).build());
+        undoButton = addRenderableWidget(ui.addButton(UNDO, button -> undo()));
+        redoButton = addRenderableWidget(ui.addButton(REDO, button -> redo()));
+        clearButton = addRenderableWidget(ui.addButton(CLEAR, button -> clearCanvas()));
+        addRenderableWidget(ui.addButton(DONE, button -> onClose()));
         updateActionButtons();
     }
 
     private void layoutPanel() {
-        int drawingRight = Math.max(MARGIN + 1,
-                width - MARGIN - SIDE_TOOLBAR_WIDTH - SIDE_GAP);
-        int availableWidth = Math.max(1, drawingRight - MARGIN);
-        int availableHeight = Math.max(
-                1, height - TOP_MARGIN - MARGIN - BOTTOM_LABEL_SPACE);
-        viewportX = MARGIN;
-        viewportY = TOP_MARGIN;
-        viewportWidth = availableWidth;
-        viewportHeight = availableHeight;
-
-        double aspect = (double) physicalWidth / physicalHeight;
-        panelWidth = availableWidth;
-        panelHeight = Math.max(1, (int) Math.round(panelWidth / aspect));
-        if (panelHeight > availableHeight) {
-            panelHeight = availableHeight;
-            panelWidth = Math.max(1, (int) Math.round(panelHeight * aspect));
-        }
-        panelX = MARGIN + (availableWidth - panelWidth) / 2;
-        panelY = TOP_MARGIN + (availableHeight - panelHeight) / 2;
-        toolbarX = drawingRight + SIDE_GAP;
-        toolbarY = Math.max(TOP_MARGIN,
-                Math.min(panelY, height - MARGIN - 112));
+        CanvasLayoutGeometry geometry = CanvasLayoutGeometry.resolve(UI_LAYOUT,
+                width, height, physicalWidth, physicalHeight, false);
+        viewportX = geometry.viewport().x();
+        viewportY = geometry.viewport().y();
+        viewportWidth = geometry.viewport().width();
+        viewportHeight = geometry.viewport().height();
+        panelX = geometry.canvas().x();
+        panelY = geometry.canvas().y();
+        panelWidth = geometry.canvas().width();
+        panelHeight = geometry.canvas().height();
+        toolbarX = geometry.toolbar().x();
+        toolbarY = geometry.toolbar().y();
+        ui.setFrame("canvas.viewport", geometry.viewport());
+        ui.setFrame("toolbar", geometry.toolbar());
         viewState.clamp(fittedCanvasRect(), viewportRect());
     }
 
@@ -153,26 +146,32 @@ public final class StampCarvingScreen extends Screen {
     private void renderLabels(GuiGraphics graphics) {
         int rasterWidth = CanvasDocument.PIXELS_PER_BLOCK * scale;
         int rasterHeight = CanvasDocument.PIXELS_PER_BLOCK * scale;
-        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFFFF);
+        UiRect titleBounds = ui.bounds("stamp.title");
+        graphics.drawCenteredString(font, title,
+                titleBounds.x() + titleBounds.width() / 2, titleBounds.y(), 0xFFFFFFFF);
+        UiLayout.Element controlsTitleElement = UI_LAYOUT.element("stamp.controls_title");
+        UiRect controlsTitleBounds = ui.bounds("stamp.controls_title");
         graphics.drawCenteredString(
                 font,
-                Component.translatable("screen.gyromancy.stamp_carving.controls"),
-                width / 2,
-                20,
+                Component.translatable(controlsTitleElement.text()),
+                controlsTitleBounds.x() + controlsTitleBounds.width() / 2,
+                controlsTitleBounds.y(),
                 0xFFBFBFBF);
+        UiRect resolutionBounds = ui.bounds("canvas.resolution");
         graphics.drawString(font,
                 Component.translatable("screen.gyromancy.canvas.resolution",
                         rasterWidth, rasterHeight, scale),
-                viewportX,
-                viewportY + viewportHeight + 5,
+                resolutionBounds.x(),
+                resolutionBounds.y(),
                 0xFFE8E8E8);
         Component zoomLabel = Component.translatable(
                 "screen.gyromancy.canvas.view_zoom",
                 Math.round(viewState.zoom() * 100.0));
+        UiRect zoomBounds = ui.bounds("canvas.zoom");
         graphics.drawString(font,
                 zoomLabel,
-                viewportX + viewportWidth - font.width(zoomLabel),
-                viewportY + viewportHeight + 5,
+                zoomBounds.right() - font.width(zoomLabel),
+                zoomBounds.y(),
                 0xFFBFBFBF);
     }
 
@@ -347,28 +346,6 @@ public final class StampCarvingScreen extends Screen {
         if (carvingTexture != null) {
             carvingTexture.setCanvasPixel(x, y, nextColor);
         }
-    }
-
-    private void changeScale(int direction) {
-        finishStroke();
-        int next = direction > 0
-                ? Math.min(CanvasDocument.maxScale(), scale * 2)
-                : Math.max(1, scale / 2);
-        if (next == scale) return;
-
-        int previousScale = scale;
-        int[] previousColors = colors;
-        int[] previousEffects = effects;
-        CanvasDocument resized = currentDocument().resample(next);
-        scale = next;
-        colors = resized.colors();
-        effects = resized.strokeEffects();
-        rebuildCarvingTexture();
-        history.recordResolutionChange(
-                previousScale, previousColors, previousEffects,
-                scale, colors, effects);
-        updateChanged();
-        updateActionButtons();
     }
 
     private CanvasDocument currentDocument() {

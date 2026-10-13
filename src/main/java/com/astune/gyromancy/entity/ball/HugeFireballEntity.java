@@ -1,27 +1,44 @@
 package com.astune.gyromancy.entity.ball;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.api.element.ElementEquilibriumSource;
+import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.compile.operator.ExplosionOp;
 import com.astune.gyromancy.registry.ModEntities;
+import com.astune.gyromancy.util.MagicBallGeometry;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 
 /** A fixed-level fire projectile produced by fireball fusion. */
-public final class HugeFireballEntity extends FireballEntity {
+public final class HugeFireballEntity extends FireballEntity implements ElementEquilibriumSource {
     private static final EntityDataAccessor<Integer> DATA_FIXED_LEVEL =
             SynchedEntityData.defineId(HugeFireballEntity.class, EntityDataSerializers.INT);
     private static final double MIN_SCATTER_COUNT_SIZE = 6.0;
     private static final double MAX_SCATTER_COUNT_SIZE = 12.0;
+    private static final long FIRE_EQUILIBRIUM = 1000L;
+    private static final int RANDOM_TICK_SECTION_VOLUME = 16 * 16 * 16;
+    private static final int MAX_WATER_SMOKE_CELLS_PER_TICK = 8;
     private boolean scatterSpawned;
 
     public HugeFireballEntity(EntityType<HugeFireballEntity> type, Level level) {
@@ -50,6 +67,36 @@ public final class HugeFireballEntity extends FireballEntity {
     }
 
     @Override
+    public List<BlockPos> equilibriumPositions() {
+        return MagicBallGeometry.containedPositions(position(), getBallSize());
+    }
+
+    @Override
+    public OptionalLong equilibriumAt(BlockPos pos, ElementType element) {
+        if (element != ElementType.FIRE) return OptionalLong.empty();
+        double radius = getBallSize() * 0.5;
+        Vec3 center = position().add(0.0, radius, 0.0);
+        return center.distanceToSqr(Vec3.atCenterOf(pos)) <= radius * radius
+                ? OptionalLong.of(FIRE_EQUILIBRIUM)
+                : OptionalLong.empty();
+    }
+
+    @Override
+    protected void tickAfterPayload() {
+        super.tickAfterPayload();
+        if (level().isClientSide || !(level() instanceof ServerLevel serverLevel) || !isAlive()) return;
+        affectInterior(serverLevel);
+        dissolveOverlappingProjectiles(serverLevel);
+    }
+
+    @Override
+    protected boolean handleSameTypeProjectileContact(
+            com.astune.gyromancy.entity.ball.MagicBallEntity other) {
+        // The exact sphere-distance pass below owns HugeFireBall's contact behavior.
+        return true;
+    }
+
+    @Override
     protected boolean shouldFuseAtSize() {
         return false;
     }
@@ -61,12 +108,75 @@ public final class HugeFireballEntity extends FireballEntity {
 
     @Override
     protected ResourceLocation discardEffectId() {
-        return ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "fire_ball");
+        return ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "fire_ball_large");
     }
 
     @Override
     protected int discardEffectColor() {
         return FireballColorLevels.colorForLevel(fixedLevel());
+    }
+
+    private void affectInterior(ServerLevel serverLevel) {
+        List<BlockPos> waterSmokeCells = new ArrayList<>();
+        int randomTickSpeed = serverLevel.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+
+        for (BlockPos pos : equilibriumPositions()) {
+            BlockState state = serverLevel.getBlockState(pos);
+            if (state.getFluidState().is(Fluids.WATER)) {
+                if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
+                    serverLevel.setBlock(pos,
+                            state.setValue(BlockStateProperties.WATERLOGGED, false), 3);
+                } else {
+                    serverLevel.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                }
+                if (waterSmokeCells.size() < MAX_WATER_SMOKE_CELLS_PER_TICK) {
+                    waterSmokeCells.add(pos);
+                }
+                continue;
+            }
+
+            if (randomTickSpeed > 0
+                    && state.is(BlockTags.BASE_STONE_OVERWORLD)
+                    && random.nextInt(RANDOM_TICK_SECTION_VOLUME) < randomTickSpeed) {
+                serverLevel.setBlock(pos, Blocks.LAVA.defaultBlockState(), 3);
+            }
+        }
+
+        if (tickCount % 5 == 0) {
+            Vec3 center = position().add(0.0, getBallSize() * 0.5, 0.0);
+            serverLevel.sendParticles(ParticleTypes.SMOKE, center.x, center.y, center.z,
+                    2, getBallSize() * 0.15, getBallSize() * 0.15,
+                    getBallSize() * 0.15, 0.01);
+        }
+        for (BlockPos pos : waterSmokeCells) {
+            Vec3 center = Vec3.atCenterOf(pos);
+            serverLevel.sendParticles(ParticleTypes.SMOKE, center.x, center.y, center.z,
+                    3, 0.15, 0.15, 0.15, 0.01);
+        }
+    }
+
+    private void dissolveOverlappingProjectiles(ServerLevel serverLevel) {
+        Vec3 center = position().add(0.0, getBallSize() * 0.5, 0.0);
+        double radius = getBallSize() * 0.5;
+        List<MagicBallEntity> overlapping = new ArrayList<>();
+
+        for (Entity entity : serverLevel.getAllEntities()) {
+            if (!(entity instanceof MagicBallEntity projectile)
+                    || projectile == this
+                    || !projectile.isAlive()) {
+                continue;
+            }
+            double otherRadius = projectile.getBallSize() * 0.5;
+            Vec3 otherCenter = projectile.position().add(0.0, otherRadius, 0.0);
+            double combinedRadius = radius + otherRadius;
+            if (center.distanceToSqr(otherCenter) <= combinedRadius * combinedRadius) {
+                overlapping.add(projectile);
+            }
+        }
+
+        for (MagicBallEntity projectile : overlapping) {
+            if (projectile.isAlive()) projectile.dissolve();
+        }
     }
 
     @Override

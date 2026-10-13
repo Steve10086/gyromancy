@@ -4,6 +4,9 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.Carvable;
 import com.astune.gyromancy.api.canvas.CanvasEditorTool;
 import com.astune.gyromancy.canvas.CanvasDocument;
+import com.astune.gyromancy.client.ui.ScreenUiLayout;
+import com.astune.gyromancy.client.ui.UiKey;
+import com.astune.gyromancy.client.ui.CanvasLayoutGeometry;
 import com.astune.gyromancy.network.SubmitRuneCarvingPacket;
 import com.astune.gyromancy.rune.RuneCarvingMenu;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -20,6 +23,8 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 
 import java.util.Arrays;
 import java.util.BitSet;
@@ -28,17 +33,28 @@ import java.util.concurrent.CompletableFuture;
 /** Canvas-like rune engraving editor backed by the table's temporary slot. */
 public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarvingMenu>
         implements CanvasEditorTool.EditorContext {
-    private static final int MARGIN = 12;
-    private static final int TOP_MARGIN = 24;
-    private static final int SIDE_GAP = 8;
-    private static final double CANVAS_AREA_WIDTH_FRACTION = 0.4D;
-    private static final int TOOLBAR_WIDTH = 100;
-    private static final int HOTBAR_SLOT_SPACING = 20;
-    private static final int HOTBAR_WIDTH = 182;
-    private static final int HOTBAR_HEIGHT = 22;
-    private static final int EXPANDED_INVENTORY_ROWS = 4;
-    private static final int EXPANDED_INVENTORY_HEIGHT = HOTBAR_HEIGHT * EXPANDED_INVENTORY_ROWS;
-    private static final int INVENTORY_TOGGLE_SIZE = 6;
+    private static final UiLayout UI_LAYOUT = UiLayout.load("rune_carving");
+    private static final UiKey<Button> UNDO = UiKey.button("undo");
+    private static final UiKey<Button> REDO = UiKey.button("redo");
+    private static final UiKey<Button> CLEAR = UiKey.button("clear");
+    private static final UiKey<Button> DONE = UiKey.button("done");
+    private static final UiLayout.Element CANVAS_VIEWPORT = UI_LAYOUT.element("canvas.viewport");
+    private static final UiLayout.Element TOOLBAR_LAYOUT = UI_LAYOUT.element("toolbar");
+    private static final int MARGIN = UI_LAYOUT.intMetric("margin");
+    private static final int BOTTOM_LABEL_SPACE = UI_LAYOUT.intMetric("bottomLabelSpace");
+    private static final int SIDE_GAP = (int) Math.round(
+            TOOLBAR_LAYOUT.x() - TOOLBAR_LAYOUT.width());
+    private static final double CANVAS_AREA_WIDTH_FRACTION =
+            CANVAS_VIEWPORT.width() / UI_LAYOUT.designWidth();
+    private static final int TOOLBAR_WIDTH = (int) Math.round(TOOLBAR_LAYOUT.width());
+    private static final int HOTBAR_WIDTH = (int) Math.round(UI_LAYOUT.element("inventory.frame").width());
+    private static final int HOTBAR_HEIGHT = (int) Math.round(UI_LAYOUT.element("inventory.frame").height());
+    private static final int MAIN_INVENTORY_ROWS = UI_LAYOUT.element("inventory.main").rows();
+    private static final int MAIN_INVENTORY_STEP_Y = UI_LAYOUT.element("inventory.main").stepY();
+    private static final int EXPANDED_INVENTORY_HEIGHT =
+            MAIN_INVENTORY_ROWS * MAIN_INVENTORY_STEP_Y + HOTBAR_HEIGHT;
+    private static final int INVENTORY_TOGGLE_WIDTH = (int) Math.round(UI_LAYOUT.element("inventory.toggle").width());
+    private static final int INVENTORY_TOGGLE_HEIGHT = (int) Math.round(UI_LAYOUT.element("inventory.toggle").height());
     private static final long RUNE_PREVIEW_INTERVAL_NANOS = 75_000_000L;
     private static final ResourceLocation HOTBAR_SPRITE =
             ResourceLocation.withDefaultNamespace("hud/hotbar");
@@ -93,6 +109,7 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
     private Button redoButton;
     private Button clearButton;
     private boolean initialized;
+    private ScreenUiLayout ui;
 
     public RuneCarvingScreen(RuneCarvingMenu menu,
                              Inventory inventory,
@@ -111,24 +128,14 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
         // screen becoming visible again.
         closing = false;
         super.init();
+        ui = new ScreenUiLayout(this, "rune_carving");
         refreshInput(!initialized);
         layoutPanel();
         carvingMenu.setExpanded(inventoryExpanded);
-        undoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.undo"),
-                        button -> undo())
-                .bounds(toolbarX, toolbarY + 28, TOOLBAR_WIDTH, 20).build());
-        redoButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.redo"),
-                        button -> redo())
-                .bounds(toolbarX, toolbarY + 50, TOOLBAR_WIDTH, 20).build());
-        clearButton = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.gyromancy.canvas.clear"),
-                        button -> clearCanvas())
-                .bounds(toolbarX, toolbarY + 72, TOOLBAR_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"),
-                        button -> onClose())
-                .bounds(toolbarX, toolbarY + 94, TOOLBAR_WIDTH, 20).build());
+        undoButton = addRenderableWidget(ui.addButton(UNDO, button -> undo()));
+        redoButton = addRenderableWidget(ui.addButton(REDO, button -> redo()));
+        clearButton = addRenderableWidget(ui.addButton(CLEAR, button -> clearCanvas()));
+        addRenderableWidget(ui.addButton(DONE, button -> onClose()));
         updateActionButtons();
         initialized = true;
     }
@@ -222,47 +229,40 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
     }
 
     private void layoutPanel() {
-        int inventoryWidth = HOTBAR_WIDTH;
-        int inventoryHeight = inventoryExpanded ? EXPANDED_INVENTORY_HEIGHT : HOTBAR_HEIGHT;
-        inventoryX = (width - inventoryWidth) / 2;
-        inventoryY = height - inventoryHeight - 8;
-        int hotbarRow = inventoryExpanded ? EXPANDED_INVENTORY_ROWS - 1 : 0;
+        CanvasLayoutGeometry geometry = CanvasLayoutGeometry.resolve(UI_LAYOUT,
+                width, height, physicalWidth, physicalHeight, inventoryExpanded);
+        UiRect inventoryFrame = geometry.inventoryFrame();
+        UiRect inventorySlotOrigin = geometry.inventorySlotOrigin();
+        UiRect inventoryToggle = geometry.inventoryToggle();
+        inventoryX = inventoryFrame.x();
+        inventoryY = inventoryFrame.y();
         leftPos = inventoryX;
-        topPos = inventoryY + hotbarRow * HOTBAR_HEIGHT;
-        inventoryToggleX = inventoryX + inventoryWidth;
-        inventoryToggleY = inventoryY + (inventoryHeight - INVENTORY_TOGGLE_SIZE) / 2;
-
-        int canvasAreaWidth = Math.max(1,
-                (int) Math.round(width * CANVAS_AREA_WIDTH_FRACTION));
-        int maxCanvasWidth = Math.max(1,
-                width - MARGIN * 2 - TOOLBAR_WIDTH - SIDE_GAP);
-        int availableWidth = Math.max(1,
-                Math.min(canvasAreaWidth, maxCanvasWidth));
-        int availableHeight = Math.max(1, inventoryY - TOP_MARGIN - 41);
-        int contentWidth = availableWidth + SIDE_GAP + TOOLBAR_WIDTH;
-        int contentX = Math.max(MARGIN, (width - contentWidth) / 2);
-        viewportX = contentX;
-        viewportY = TOP_MARGIN;
-        viewportWidth = availableWidth;
-        viewportHeight = availableHeight;
-        double aspect = (double) physicalWidth / physicalHeight;
-        panelWidth = availableWidth;
-        panelHeight = Math.max(1, (int) Math.round(panelWidth / aspect));
-        if (panelHeight > availableHeight) {
-            panelHeight = availableHeight;
-            panelWidth = Math.max(1, (int) Math.round(panelHeight * aspect));
-        }
-        panelX = viewportX + (availableWidth - panelWidth) / 2;
-        panelY = TOP_MARGIN + (availableHeight - panelHeight) / 2;
-        toolbarX = viewportX + availableWidth + SIDE_GAP;
-        toolbarY = Math.max(TOP_MARGIN, Math.min(panelY, inventoryY - 122));
+        topPos = inventorySlotOrigin.y();
+        ui.setFrame("inventory.frame", new UiRect(inventoryX, inventoryY,
+                inventoryFrame.width(), inventoryFrame.height()));
+        ui.setFrame("inventory.slot_origin", inventorySlotOrigin);
+        ui.setFrame("canvas.viewport", geometry.viewport());
+        ui.setFrame("toolbar", geometry.toolbar());
+        inventoryToggleX = inventoryToggle.x();
+        inventoryToggleY = inventoryToggle.y();
+        viewportX = geometry.viewport().x();
+        viewportY = geometry.viewport().y();
+        viewportWidth = geometry.viewport().width();
+        viewportHeight = geometry.viewport().height();
+        panelX = geometry.canvas().x();
+        panelY = geometry.canvas().y();
+        panelWidth = geometry.canvas().width();
+        panelHeight = geometry.canvas().height();
+        toolbarX = geometry.toolbar().x();
+        toolbarY = geometry.toolbar().y();
         viewportController.layout(fittedCanvasRect(), viewportRect());
     }
 
     /** Area reserved for JEI's right-side ingredient panel. */
     public Rect2i jeiToolbarArea() {
-        return new Rect2i(toolbarX - 3, toolbarY - 3,
-                TOOLBAR_WIDTH + 6, 123);
+        UiRect toolbar = ui.bounds("toolbar");
+        return new Rect2i(toolbar.x() - 3, toolbar.y() - 3,
+                toolbar.width() + 6, toolbar.height());
     }
 
     @Override
@@ -284,44 +284,55 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
         renderCanvas(graphics, mouseX, mouseY);
         renderInventoryBackground(graphics);
         renderInventoryToggle(graphics);
-        graphics.fill(toolbarX - 3, toolbarY - 3,
-                toolbarX + TOOLBAR_WIDTH + 3, toolbarY + 120, 0xAA202027);
+        UiRect toolbar = ui.bounds("toolbar");
+        graphics.fill(toolbar.x() - 3, toolbar.y() - 3,
+                toolbar.right() + 3, toolbar.bottom() - 3, 0xAA202027);
     }
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawCenteredString(font, title, width / 2 - leftPos, 8 - topPos, 0xFFFFFFFF);
+        UiRect titleBounds = ui.bounds("canvas.title");
+        graphics.drawCenteredString(font, title,
+                titleBounds.x() + titleBounds.width() / 2 - leftPos,
+                titleBounds.y() - topPos, 0xFFFFFFFF);
         if (properties == null) {
-            Component empty = Component.translatable("screen.gyromancy.rune_carving.empty");
-            graphics.drawString(font, empty, toolbarX + 4 - leftPos,
-                    toolbarY + 6 - topPos, 0xFFFF7777);
+            if (ui.definition().hasElement("carving.empty_label")) {
+                Component empty = Component.translatable("screen.gyromancy.rune_carving.empty");
+                UiRect emptyBounds = ui.bounds("carving.empty_label");
+                graphics.drawString(font, empty, emptyBounds.x() - leftPos,
+                        emptyBounds.y() - topPos, 0xFFFF7777);
+            }
             return;
         }
 
         Component resolution = Component.translatable("screen.gyromancy.canvas.resolution",
                 CanvasDocument.PIXELS_PER_BLOCK * scale,
                 CanvasDocument.PIXELS_PER_BLOCK * scale, scale);
+        UiRect resolutionBounds = ui.bounds("canvas.resolution");
         graphics.drawString(font, resolution,
-                viewportX - leftPos, viewportY + viewportHeight + 5 - topPos, 0xFFE8E8E8);
+                resolutionBounds.x() - leftPos, resolutionBounds.y() - topPos, 0xFFE8E8E8);
         Component zoom = Component.translatable("screen.gyromancy.canvas.view_zoom",
                 Math.round(viewportController.zoom() * 100.0));
+        UiRect zoomBounds = ui.bounds("canvas.zoom");
         graphics.drawString(font, zoom,
-                viewportX + viewportWidth - font.width(zoom) - leftPos,
-                viewportY + viewportHeight + 5 - topPos, 0xFFBFBFBF);
+                zoomBounds.right() - font.width(zoom) - leftPos,
+                zoomBounds.y() - topPos, 0xFFBFBFBF);
 
         CanvasRunePreview.RuneMatch hovered = hoveredRune(mouseX, mouseY);
         if (hovered != null) {
             Component runeName = Component.translatable(
                     "symbol." + hovered.symbolId().getNamespace()
                             + "." + hovered.symbolId().getPath());
+            UiRect hoverBounds = ui.bounds("canvas.hover");
             graphics.drawString(font,
                     Component.translatable("screen.gyromancy.canvas.rune_hover", runeName),
-                    viewportX - leftPos, viewportY + viewportHeight + 16 - topPos,
+                    hoverBounds.x() - leftPos, hoverBounds.y() - topPos,
                     0xFFE8E8E8);
         }
+        UiRect inputLabelBounds = ui.bounds("carving.input_label");
         graphics.drawString(font,
                 Component.translatable("screen.gyromancy.rune_carving.input"),
-                toolbarX + 4 - leftPos, toolbarY - 15 - topPos, 0xFFE8E8E8);
+                inputLabelBounds.x() - leftPos, inputLabelBounds.y() - topPos, 0xFFE8E8E8);
     }
 
     private void renderCanvas(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -768,27 +779,32 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
     }
 
     private boolean isOverInventoryToggle(double mouseX, double mouseY) {
-        return mouseX >= inventoryToggleX && mouseX < inventoryToggleX + INVENTORY_TOGGLE_SIZE
-                && mouseY >= inventoryToggleY && mouseY < inventoryToggleY + INVENTORY_TOGGLE_SIZE;
+        return mouseX >= inventoryToggleX && mouseX < inventoryToggleX + INVENTORY_TOGGLE_WIDTH
+                && mouseY >= inventoryToggleY && mouseY < inventoryToggleY + INVENTORY_TOGGLE_HEIGHT;
     }
 
     private void renderInventoryBackground(GuiGraphics graphics) {
-        int rows = inventoryExpanded ? EXPANDED_INVENTORY_ROWS : 1;
-        for (int row = 0; row < rows; row++) {
-            graphics.blitSprite(HOTBAR_SPRITE, inventoryX, inventoryY + row * HOTBAR_HEIGHT,
+        int mainRows = inventoryExpanded ? MAIN_INVENTORY_ROWS : 0;
+        for (int row = 0; row < mainRows; row++) {
+            graphics.blitSprite(HOTBAR_SPRITE, inventoryX,
+                    inventoryY + row * MAIN_INVENTORY_STEP_Y,
                     HOTBAR_WIDTH, HOTBAR_HEIGHT);
         }
-        int hotbarRow = inventoryExpanded ? EXPANDED_INVENTORY_ROWS - 1 : 0;
-        int hotbarY = inventoryY + hotbarRow * HOTBAR_HEIGHT;
+        int hotbarY = inventoryY + mainRows * MAIN_INVENTORY_STEP_Y;
+        graphics.blitSprite(HOTBAR_SPRITE, inventoryX, hotbarY,
+                HOTBAR_WIDTH, HOTBAR_HEIGHT);
+        UiRect selectedHotbarSlot = UI_LAYOUT.gridSlotOffset(
+                "inventory.hotbar", minecraft.player.getInventory().selected);
         graphics.blitSprite(HOTBAR_SELECTION_SPRITE,
-                inventoryX - 1 + minecraft.player.getInventory().selected * HOTBAR_SLOT_SPACING,
+                inventoryX + selectedHotbarSlot.x() - 1,
                 hotbarY - 1, 24, 23);
     }
 
     private void renderInputSlot(GuiGraphics graphics, int mouseX, int mouseY) {
         Slot slot = carvingMenu.getSlot(RuneCarvingMenu.INPUT_SLOT);
-        int x = toolbarX + 38;
-        int y = toolbarY + 2;
+        UiRect inputSlot = ui.bounds("carving.input_slot");
+        int x = inputSlot.x();
+        int y = inputSlot.y();
         int border = isOverInputSlot(mouseX, mouseY) ? 0xFFFFFFFF : 0xFF555555;
         graphics.fill(x - 1, y - 1, x + 17, y + 17, border);
         graphics.fill(x, y, x + 16, y + 16, 0xFF8B8B8B);
@@ -799,10 +815,9 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
     }
 
     private boolean isOverInputSlot(double mouseX, double mouseY) {
-        int x = toolbarX + 38;
-        int y = toolbarY + 2;
-        return mouseX >= x - 1 && mouseX < x + 17
-                && mouseY >= y - 1 && mouseY < y + 17;
+        UiRect inputSlot = ui.bounds("carving.input_slot");
+        return mouseX >= inputSlot.x() - 1 && mouseX < inputSlot.right() - 1
+                && mouseY >= inputSlot.y() - 1 && mouseY < inputSlot.bottom() - 1;
     }
 
     /**
@@ -834,7 +849,7 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
 
     private void renderInventoryToggle(GuiGraphics graphics) {
         graphics.blitSprite(HOTBAR_SELECTION_SPRITE, inventoryToggleX, inventoryToggleY,
-                INVENTORY_TOGGLE_SIZE, INVENTORY_TOGGLE_SIZE);
+                INVENTORY_TOGGLE_WIDTH, INVENTORY_TOGGLE_HEIGHT);
         int color = 0xFF404040;
         if (inventoryExpanded) {
             graphics.fill(inventoryToggleX + 1, inventoryToggleY + 2,

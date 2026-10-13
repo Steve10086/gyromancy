@@ -5,6 +5,8 @@ import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.registry.ModBlocks;
 import com.astune.gyromancy.registry.ModMenus;
+import com.astune.gyromancy.ui.layout.UiLayout;
+import com.astune.gyromancy.ui.layout.UiRect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -26,9 +28,12 @@ import net.minecraft.world.level.block.state.BlockState;
  * definition.</p>
  */
 public final class RuneCarvingMenu extends ItemCombinerMenu {
+    private static final UiLayout UI_LAYOUT = UiLayout.load("rune_carving");
     public static final int INPUT_SLOT = 0;
     public static final int RESULT_SLOT = 1;
     public static final int PLAYER_SLOT_START = RESULT_SLOT + 1;
+    private static final int MAIN_SLOT_COUNT = 27;
+    private static final int HOTBAR_SLOT_COUNT = 9;
 
     private final BlockPos tablePos;
     private boolean expanded;
@@ -161,23 +166,32 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
      * keeping the parent menu's slot indexes and state synchronization.
      */
     private void replaceInventorySlots(Inventory inventory) {
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                int menuSlot = PLAYER_SLOT_START + row * 9 + column;
-                MainInventorySlot replacement = new MainInventorySlot(inventory,
-                        9 + row * 9 + column,
-                        3 + column * 20,
-                        -63 + row * 22);
-                replacement.index = menuSlot;
-                slots.set(menuSlot, replacement);
-            }
-        }
-        for (int column = 0; column < 9; column++) {
-            int menuSlot = PLAYER_SLOT_START + 27 + column;
-            Slot replacement = new Slot(inventory, column,
-                    3 + column * 20, 3);
+        requireGridDimensions("inventory.main", 9, 3);
+        requireGridDimensions("inventory.hotbar", HOTBAR_SLOT_COUNT, 1);
+        for (int index = 0; index < MAIN_SLOT_COUNT; index++) {
+            int menuSlot = PLAYER_SLOT_START + index;
+            UiRect position = UI_LAYOUT.gridSlotOffset("inventory.main", index);
+            MainInventorySlot replacement = new MainInventorySlot(inventory,
+                    9 + index, position.x(), position.y());
             replacement.index = menuSlot;
             slots.set(menuSlot, replacement);
+        }
+        for (int index = 0; index < HOTBAR_SLOT_COUNT; index++) {
+            int menuSlot = PLAYER_SLOT_START + MAIN_SLOT_COUNT + index;
+            UiRect position = UI_LAYOUT.gridSlotOffset("inventory.hotbar", index);
+            Slot replacement = new Slot(inventory, index,
+                    position.x(), position.y());
+            replacement.index = menuSlot;
+            slots.set(menuSlot, replacement);
+        }
+    }
+
+    private static void requireGridDimensions(String id, int columns, int rows) {
+        UiLayout.Element grid = UI_LAYOUT.element(id);
+        if (grid.columns() != columns || grid.rows() != rows) {
+            throw new IllegalStateException("UI layout '" + UI_LAYOUT.id() + "' grid '"
+                    + id + "' must be " + columns + " columns by " + rows + " rows, found "
+                    + grid.columns() + " by " + grid.rows());
         }
     }
 

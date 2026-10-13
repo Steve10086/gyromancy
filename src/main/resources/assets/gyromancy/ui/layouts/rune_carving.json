@@ -1,0 +1,184 @@
+{
+  "id": "rune_carving",
+  "designWidth": 320,
+  "designHeight": 240,
+  "metrics": {
+    "margin": 12,
+    "bottomLabelSpace": 41,
+    "toolbarBottomInset": 1
+  },
+  "elements": [
+    {
+      "id": "canvas.viewport",
+      "type": "region",
+      "x": -54,
+      "y": 24,
+      "width": 128,
+      "height": 145,
+      "anchor": "top_center"
+    },
+    {
+      "id": "toolbar",
+      "type": "panel",
+      "parent": "canvas.viewport",
+      "x": 108.9,
+      "y": -3.9,
+      "width": 100,
+      "height": 123,
+      "anchor": "center_right"
+    },
+    {
+      "id": "undo",
+      "type": "button",
+      "parent": "toolbar",
+      "x": 0,
+      "y": 28,
+      "width": 100,
+      "height": 20,
+      "text": "screen.gyromancy.canvas.undo"
+    },
+    {
+      "id": "redo",
+      "type": "button",
+      "parent": "toolbar",
+      "x": 0,
+      "y": 50,
+      "width": 100,
+      "height": 20,
+      "text": "screen.gyromancy.canvas.redo"
+    },
+    {
+      "id": "clear",
+      "type": "button",
+      "parent": "toolbar",
+      "x": 0,
+      "y": 72,
+      "width": 100,
+      "height": 20,
+      "text": "screen.gyromancy.canvas.clear"
+    },
+    {
+      "id": "done",
+      "type": "button",
+      "parent": "toolbar",
+      "x": 0,
+      "y": 94,
+      "width": 100,
+      "height": 20,
+      "text": "gui.done"
+    },
+    {
+      "id": "carving.input_slot",
+      "type": "slot",
+      "parent": "toolbar",
+      "x": 3.7,
+      "y": 4.5,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "carving.input_label",
+      "type": "label",
+      "parent": "toolbar",
+      "x": 30.8,
+      "y": 8.5,
+      "width": 92,
+      "height": 10,
+      "text": "screen.gyromancy.rune_carving.input"
+    },
+    {
+      "id": "canvas.title",
+      "type": "label",
+      "x": 0,
+      "y": 8,
+      "width": 140,
+      "height": 10,
+      "anchor": "top_center"
+    },
+    {
+      "id": "canvas.resolution",
+      "type": "label",
+      "parent": "canvas.viewport",
+      "x": 0,
+      "y": 15,
+      "width": 140,
+      "height": 10,
+      "anchor": "bottom_left"
+    },
+    {
+      "id": "canvas.zoom",
+      "type": "label",
+      "parent": "canvas.viewport",
+      "x": 0,
+      "y": 15,
+      "width": 90,
+      "height": 10,
+      "anchor": "bottom_right"
+    },
+    {
+      "id": "canvas.hover",
+      "type": "label",
+      "parent": "canvas.viewport",
+      "x": 0,
+      "y": 26,
+      "width": 210,
+      "height": 10,
+      "anchor": "bottom_left"
+    },
+    {
+      "id": "inventory.frame",
+      "type": "region",
+      "x": 0,
+      "y": -8,
+      "width": 182,
+      "height": 22,
+      "anchor": "bottom_center"
+    },
+    {
+      "id": "inventory.slot_origin",
+      "type": "group",
+      "parent": "inventory.frame",
+      "x": 0,
+      "y": 0,
+      "width": 182,
+      "height": 22,
+      "anchor": "bottom_left"
+    },
+    {
+      "id": "inventory.main",
+      "type": "slot_grid",
+      "parent": "inventory.slot_origin",
+      "x": 3,
+      "y": -63,
+      "width": 18,
+      "height": 18,
+      "columns": 9,
+      "rows": 3,
+      "stepX": 20,
+      "stepY": 22
+    },
+    {
+      "id": "inventory.hotbar",
+      "type": "slot_grid",
+      "parent": "inventory.slot_origin",
+      "x": 3.9,
+      "y": 2.1,
+      "width": 18,
+      "height": 18,
+      "columns": 9,
+      "rows": 1,
+      "stepX": 20,
+      "stepY": 0
+    },
+    {
+      "id": "inventory.toggle",
+      "type": "region",
+      "parent": "inventory.frame",
+      "x": 6,
+      "y": 0,
+      "width": 6,
+      "height": 6,
+      "anchor": "center_right"
+    }
+  ]
+}

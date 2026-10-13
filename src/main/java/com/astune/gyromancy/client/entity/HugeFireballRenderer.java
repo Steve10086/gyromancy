@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 /** Uses the standard element-ball renderer with the fireball Photon effect. */
 public final class HugeFireballRenderer extends ElementBallRenderer<HugeFireballEntity> {
     public HugeFireballRenderer(EntityRendererProvider.Context context) {
-        super(context, "fire_ball", FireballColorLevels.colorForLevel(1));
+        super(context, "fire_ball_large", FireballColorLevels.colorForLevel(1));
     }
 
     @Override

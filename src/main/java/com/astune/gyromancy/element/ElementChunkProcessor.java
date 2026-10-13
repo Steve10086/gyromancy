@@ -2,6 +2,7 @@ package com.astune.gyromancy.element;
 
 import com.astune.gyromancy.Config;
 import com.astune.gyromancy.api.element.ElementConcentrations;
+import com.astune.gyromancy.api.element.ElementEquilibriumSource;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.element.event.ElementActivatedEvent;
 import com.astune.gyromancy.element.event.ElementChangeEvent;
@@ -18,9 +19,11 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.Collection;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
@@ -44,6 +47,8 @@ public final class ElementChunkProcessor {
      * @return the number of chunks that contained element tile data
      */
     public static int processLevel(ServerLevel level, Collection<ChunkPos> activeChunkPositions) {
+        List<ElementEquilibriumSource> equilibriumSources = collectEquilibriumSources(level);
+        activateEquilibriumCells(level, equilibriumSources);
         Long2ObjectOpenHashMap<TileRef> tiles =
                 collectTiles(level, activeChunkPositions);
         if (tiles.isEmpty()) return 0;
@@ -53,12 +58,13 @@ public final class ElementChunkProcessor {
             ref.tile().clearDerivatives();
             ref.tile().clearPendingFlux();
             if (ref.tile().barriersDirty()) refreshBarriers(level, ref);
-            decayAndRecover(level, ref);
+            decayAndRecover(level, ref, equilibriumSources);
             touchedChunks.add(ref.chunk());
         }
 
         if (Config.ENABLE_ELEMENT_DIFFUSION.get()) {
-            Long2ObjectOpenHashMap<TileDelta> deltas = computeFlux(level, tiles);
+            Long2ObjectOpenHashMap<TileDelta> deltas =
+                    computeFlux(level, tiles, equilibriumSources);
             applyFlux(level, deltas, touchedChunks);
         }
 
@@ -93,7 +99,44 @@ public final class ElementChunkProcessor {
         return result;
     }
 
-    private static void decayAndRecover(ServerLevel level, TileRef ref) {
+    private static List<ElementEquilibriumSource> collectEquilibriumSources(ServerLevel level) {
+        List<ElementEquilibriumSource> sources = new ArrayList<>();
+        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+            if (entity.isAlive() && entity instanceof ElementEquilibriumSource source) {
+                sources.add(source);
+            }
+        }
+        return List.copyOf(sources);
+    }
+
+    private static void activateEquilibriumCells(
+            ServerLevel level, List<ElementEquilibriumSource> sources) {
+        ElementStorageManager storage = ElementStorageManager.INSTANCE;
+        for (ElementEquilibriumSource source : sources) {
+            for (BlockPos pos : source.equilibriumPositions()) {
+                if (!level.hasChunkAt(pos) || storage.isOverridden(level, pos)) continue;
+                storage.set(level, pos, storage.get(level, pos));
+            }
+        }
+    }
+
+    private static long equilibriumAt(
+            BlockPos pos,
+            ElementType element,
+            long biomeDefault,
+            List<ElementEquilibriumSource> sources) {
+        long equilibrium = biomeDefault;
+        for (ElementEquilibriumSource source : sources) {
+            OptionalLong supplied = source.equilibriumAt(pos, element);
+            if (supplied.isPresent()) equilibrium = Math.max(equilibrium, supplied.getAsLong());
+        }
+        return equilibrium;
+    }
+
+    private static void decayAndRecover(
+            ServerLevel level,
+            TileRef ref,
+            List<ElementEquilibriumSource> equilibriumSources) {
         ElementTile tile = ref.tile();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
@@ -111,10 +154,14 @@ public final class ElementChunkProcessor {
                 for (ElementType type : ELEMENTS) {
                     int element = type.ordinal();
                     long oldValue = tile.value(element, index);
+                    long equilibrium = equilibriumAt(
+                            pos, type, defaults.values()[element], equilibriumSources);
                     long nextValue = ElementConcentrations.decayValue(
-                            oldValue, defaults.values()[element]);
+                            oldValue, equilibrium);
                     tile.setValue(element, index, nextValue);
                     tile.setDerivative(element, index, nextValue - oldValue);
+                    // Cleanup always compares to the biome baseline. A live local
+                    // equilibrium must remain stored so the cell retains its value.
                     if (!ElementConcentrations.isCloseValue(
                             nextValue, defaults.values()[element])) {
                         close = false;
@@ -137,7 +184,9 @@ public final class ElementChunkProcessor {
     }
 
     private static Long2ObjectOpenHashMap<TileDelta> computeFlux(
-            ServerLevel level, Long2ObjectOpenHashMap<TileRef> tiles) {
+            ServerLevel level,
+            Long2ObjectOpenHashMap<TileRef> tiles,
+            List<ElementEquilibriumSource> equilibriumSources) {
         Long2ObjectOpenHashMap<TileDelta> deltas = new Long2ObjectOpenHashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();
@@ -171,8 +220,12 @@ public final class ElementChunkProcessor {
                             long valueB = neighbor.active()
                                     ? neighbor.tile().value(element, neighbor.index())
                                     : defaultB.values()[element];
-                            long excessA = Math.max(0L, valueA - defaultA.values()[element]);
-                            long excessB = Math.max(0L, valueB - defaultB.values()[element]);
+                            long equilibriumA = equilibriumAt(
+                                    pos, type, defaultA.values()[element], equilibriumSources);
+                            long equilibriumB = equilibriumAt(
+                                    neighborPos, type, defaultB.values()[element], equilibriumSources);
+                            long excessA = Math.max(0L, valueA - equilibriumA);
+                            long excessB = Math.max(0L, valueB - equilibriumB);
                             long flow = computeFaceFlow(excessA, excessB);
                             if (flow == 0L) continue;
 
