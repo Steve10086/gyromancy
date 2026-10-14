@@ -132,6 +132,9 @@ public final class ModItems {
     public static final DeferredItem<Item> CHARCOAL_POWDER = ITEMS.register(
             "charcoal_powder", () -> new Item(new Item.Properties()));
 
+    public static final DeferredItem<Item> SUNFLOWER_POWDER = ITEMS.register(
+            "sunflower_powder", () -> new Item(new Item.Properties()));
+
     /** Mortar-ground element crystal powders; ink mixing inputs. */
     public static final DeferredItem<Item> FIRE_CRYSTAL_POWDER = ITEMS.register(
             "fire_crystal_powder", () -> new Item(new Item.Properties()));

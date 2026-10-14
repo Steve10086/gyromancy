@@ -37,6 +37,7 @@ public final class InkRegistry {
     public static final int WIND_MANA_INK_ID = 28;
     public static final int LIGHT_MANA_INK_ID = 29;
     public static final int DARK_MANA_INK_ID = 30;
+    public static final int LIGHT_INK_ID = 31;
 
     /** Registry id of the default mana ink, shared with the creative tab. */
     public static final ResourceLocation MANA_INK =
@@ -58,6 +59,7 @@ public final class InkRegistry {
             new InkDef("wind_mana_ink", 0xFF5F9E58, WIND_MANA_INK_ID, 0xFF90EE90),
             new InkDef("light_mana_ink", 0xFFD9B84A, LIGHT_MANA_INK_ID, 0xFFFFE080),
             new InkDef("dark_mana_ink", 0xFF5B3FA8, DARK_MANA_INK_ID, 0xFF4B2E83),
+            new InkDef("light_ink", 0xFFFFE9A0, LIGHT_INK_ID, 0xFFFFE080),
     };
 
     /** Every registered ink id in registration order, for creative previews. */

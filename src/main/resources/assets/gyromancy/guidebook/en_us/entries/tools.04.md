@@ -75,6 +75,26 @@ Holds a faint trace of wind.
 
 <!-- page -->
 
+## Sunflower Powder
+
+Grind a sunflower into ${item.gyromancy.sunflower_powder} with a ${item.gyromancy.mortar}. Each craft produces one powder and uses one mortar durability. A level-one Crush spell also grinds sunflowers.
+
+:::recipe gyromancy:sunflower_powder
+:::
+
+<!-- page -->
+
+## ${ink.gyromancy.light_ink}
+
+Pale gold ink mixed from glowstone dust or ${item.gyromancy.sunflower_powder}, an ink sac, ${item.gyromancy.silver_powder}, and ${item.gyromancy.ink_bottle.empty}.
+
+:::recipe gyromancy:light_ink
+:::
+
+Each bottle holds 6400 ink charges. Runes drawn with it hold only light, with no mana or other elements.
+
+<!-- page -->
+
 ## ${ink.gyromancy.water_mana_ink}
 
 Deep blue ink mixed from water crystal powder.
@@ -119,9 +139,18 @@ Runes drawn with it hold wind and mana.
 
 <!-- page -->
 
+## Light Crystal Powder
+
+Grind a ${item.gyromancy.light_crystal} into ${item.gyromancy.light_crystal_powder} with a ${item.gyromancy.mortar}. Each craft produces one powder and uses one mortar durability. A level-two Crush spell also grinds light crystals.
+
+:::recipe gyromancy:light_crystal_powder
+:::
+
+<!-- page -->
+
 ## ${ink.gyromancy.light_mana_ink}
 
-Deep gold ink mixed from light crystal powder.
+Deep gold ink mixed from ${item.gyromancy.light_crystal_powder}, ${item.gyromancy.silver_powder}, and ${item.gyromancy.ink_bottle.empty}. Each bottle holds 6400 ink charges.
 
 :::recipe gyromancy:light_mana_ink
 :::

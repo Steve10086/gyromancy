@@ -20,6 +20,16 @@ class ManaIdTableTest {
     }
 
     @Test
+    void basicLightInkProvidesOnlyOneLight() {
+        int[] row = ManaIdTable.rowFor(InkRegistry.LIGHT_INK_ID);
+
+        for (ElementType element : ElementType.values()) {
+            assertEquals(element == ElementType.LIGHT ? 1 : 0, row[element.ordinal()],
+                    "unexpected contribution for " + element);
+        }
+    }
+
+    @Test
     void unknownIdsFallBackToTheRegisteredFallbackRow() {
         int[] row = ManaIdTable.rowFor(987_654);
 

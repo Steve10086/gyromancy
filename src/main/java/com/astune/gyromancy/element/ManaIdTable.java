@@ -34,6 +34,7 @@ public final class ManaIdTable {
         register(InkRegistry.WIND_MANA_INK_ID, 1, 0, 0, 0, 0, 0, 0, 0, 1);
         register(InkRegistry.LIGHT_MANA_INK_ID, 0, 0, 0, 0, 1, 0, 0, 0, 1);
         register(InkRegistry.DARK_MANA_INK_ID, 0, 0, 0, 0, 0, 1, 0, 0, 1);
+        register(InkRegistry.LIGHT_INK_ID, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     }
 
     private ManaIdTable() {}

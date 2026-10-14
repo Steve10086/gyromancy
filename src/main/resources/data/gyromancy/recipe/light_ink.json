@@ -1,0 +1,22 @@
+{
+  "type": "gyromancy:ink_mixing",
+  "category": "misc",
+  "ink": "gyromancy:light_ink",
+  "amount": 6400,
+  "ingredients": [
+    [
+      {
+        "item": "minecraft:glowstone_dust"
+      },
+      {
+        "item": "gyromancy:sunflower_powder"
+      }
+    ],
+    {
+      "item": "minecraft:ink_sac"
+    },
+    {
+      "item": "gyromancy:silver_powder"
+    }
+  ]
+}

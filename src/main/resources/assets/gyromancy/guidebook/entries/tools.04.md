@@ -75,6 +75,26 @@
 
 <!-- page -->
 
+## 向日葵粉
+
+用${item.gyromancy.mortar}把向日葵磨成${item.gyromancy.sunflower_powder}，每次得到一份粉末并消耗研钵一点耐久；也可以用一级粉碎术处理向日葵。
+
+:::recipe gyromancy:sunflower_powder
+:::
+
+<!-- page -->
+
+## ${ink.gyromancy.light_ink}
+
+浅金色墨水，由荧石粉或${item.gyromancy.sunflower_powder}，加上墨囊、${item.gyromancy.silver_powder}与${item.gyromancy.ink_bottle.empty}调配而成。
+
+:::recipe gyromancy:light_ink
+:::
+
+每瓶有6400点墨水。用它绘制的符文只蕴含光元素，不含魔力或其他元素。
+
+<!-- page -->
+
 ## ${ink.gyromancy.water_mana_ink}
 
 深蓝色墨水，由水元素结晶粉调配而成。
@@ -119,9 +139,18 @@
 
 <!-- page -->
 
+## 光元素结晶粉
+
+用${item.gyromancy.mortar}把${item.gyromancy.light_crystal}磨成${item.gyromancy.light_crystal_powder}，每次得到一份粉末并消耗研钵一点耐久；也可以用二级粉碎术处理光元素结晶。
+
+:::recipe gyromancy:light_crystal_powder
+:::
+
+<!-- page -->
+
 ## ${ink.gyromancy.light_mana_ink}
 
-深金色墨水，由光元素结晶粉调配而成。
+深金色墨水，由${item.gyromancy.light_crystal_powder}、${item.gyromancy.silver_powder}与${item.gyromancy.ink_bottle.empty}调配而成，每瓶有6400点墨水。
 
 :::recipe gyromancy:light_mana_ink
 :::

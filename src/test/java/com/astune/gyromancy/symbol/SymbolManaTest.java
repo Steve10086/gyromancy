@@ -48,6 +48,22 @@ class SymbolManaTest {
     }
 
     @Test
+    void basicLightAndLightManaInkContributeIndependently() {
+        ManaElements solved = SymbolMana.solve(
+                Map.of(InkRegistry.LIGHT_INK_ID, 3, InkRegistry.LIGHT_MANA_INK_ID, 2), 2.5);
+
+        for (ElementType element : ElementType.values()) {
+            double expected = switch (element) {
+                case LIGHT -> 12.5;
+                case MANA -> 5.0;
+                default -> 0.0;
+            };
+            assertEquals(expected, solved.at(element),
+                    "unexpected contribution for " + element);
+        }
+    }
+
+    @Test
     void unknownIdsFallBackAndStillContributeTheirRow() {
         int[] fallback = ManaIdTable.rowFor(ManaIdTable.FALLBACK_ID);
 

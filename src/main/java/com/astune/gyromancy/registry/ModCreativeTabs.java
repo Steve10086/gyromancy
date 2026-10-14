@@ -61,6 +61,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.DEEPSLATE_POWDER.get());
                         output.accept(ModItems.FISH_POWDER.get());
                         output.accept(ModItems.CHARCOAL_POWDER.get());
+                        output.accept(ModItems.SUNFLOWER_POWDER.get());
                         output.accept(ModItems.FIRE_CRYSTAL_POWDER.get());
                         output.accept(ModItems.WATER_CRYSTAL_POWDER.get());
                         output.accept(ModItems.WIND_CRYSTAL_POWDER.get());

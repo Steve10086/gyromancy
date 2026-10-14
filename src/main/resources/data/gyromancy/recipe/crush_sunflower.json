@@ -1,0 +1,13 @@
+{
+  "type": "gyromancy:crush",
+  "ingredient": {
+    "item": "minecraft:sunflower"
+  },
+  "results": [
+    {
+      "id": "gyromancy:sunflower_powder",
+      "count": 1
+    }
+  ],
+  "level": 1
+}
