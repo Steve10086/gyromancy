@@ -285,6 +285,19 @@ public class CanvasEntity extends BlockAttachedEntity {
         return entityData.get(DATA_HEIGHT);
     }
 
+    /**
+     * World-space size used by glyph geometry. Normal canvases use their
+     * document dimensions; projection canvases may override this with a
+     * fractional display size.
+     */
+    public double worldWidth() {
+        return document.physicalWidth();
+    }
+
+    public double worldHeight() {
+        return document.physicalHeight();
+    }
+
     public int syncedScale() {
         return entityData.get(DATA_SCALE);
     }
@@ -368,8 +381,8 @@ public class CanvasEntity extends BlockAttachedEntity {
 
         Vec3 widthAxis = surfaceWidthAxis();
         Vec3 heightAxis = surfaceHeightAxis();
-        Vec3 physicalFront = widthAxis.scale(local.frontX() * document.physicalWidth())
-                .add(heightAxis.scale(-local.frontY() * document.physicalHeight()));
+        Vec3 physicalFront = widthAxis.scale(local.frontX() * worldWidth())
+                .add(heightAxis.scale(-local.frontY() * worldHeight()));
         Vec3 front = physicalFront.lengthSqr() > 1.0E-12
                 ? physicalFront.normalize() : Vec3.ZERO;
         Vec3 right = surfaceNormal().cross(front);
@@ -386,8 +399,8 @@ public class CanvasEntity extends BlockAttachedEntity {
 
     public Vec3 localToWorld(double normalizedX, double normalizedY) {
         return surfaceFrame().world(
-                (normalizedX - 0.5) * document.physicalWidth(),
-                (0.5 - normalizedY) * document.physicalHeight());
+                (normalizedX - 0.5) * worldWidth(),
+                (0.5 - normalizedY) * worldHeight());
     }
 
     private static double[] projectedExtents(Vec3[] corners, Vec3 front, Vec3 right) {

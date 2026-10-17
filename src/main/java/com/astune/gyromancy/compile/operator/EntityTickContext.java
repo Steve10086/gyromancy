@@ -145,6 +145,20 @@ public final class EntityTickContext {
                 entity::bindGeneratedEntity, ignored -> {}, ignored -> {}, null, entity.parent());
     }
 
+    /** Builds the per-tick context used by projection canvas hosts. */
+    public static EntityTickContext forProjection(MagicEffect effect, Map<String, Object> data) {
+        Level level = effect.level();
+        Entity entity = effect.entity();
+        int tickCount = entity == null ? 0 : entity.tickCount;
+        Vec3 facing = entity == null ? Vec3.ZERO : entity.getLookAngle();
+        return new EntityTickContext(effect, level, tickCount, effect.position(), Vec3.ZERO,
+                facing, Vec3.ZERO, effect.bounds(),
+                level != null && level.isClientSide, effect.isAlive(), true, false,
+                1.0F, 1.0F, 0.0, data,
+                effect::discard, level == null ? spawned -> {} : level::addFreshEntity,
+                (entity2, key) -> {}, ignored -> {}, ignored -> {}, null, null, false);
+    }
+
     public MagicEffect owner() { return owner; }
 
     public Object parent() { return parent; }

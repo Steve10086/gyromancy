@@ -251,6 +251,85 @@ public final class SpacingOp extends PositionOp {
         return List.copyOf(result);
     }
 
+    /**
+     * Samples the local offsets once per activation and remaps them through
+     * the live frame on every evaluation, so slot identity and count stay
+     * stable while the array moves.
+     */
+    @Override
+    public PoseSampler openSampler(PositionContext initialContext) {
+        PositionContext initial = initialContext == null ? PositionContext.EMPTY : initialContext;
+        Vec3 arrayFacing = unit(reference(initial).frame().normal());
+        if (arrayFacing.lengthSqr() < 1.0E-8) arrayFacing = directionFallback();
+
+        Vec3 displacement = vectorOp == null ? Vec3.ZERO
+                : finiteOrZero(vectorOp.provide(initial.vectorContext()));
+        Vec3 shapeForward = displacement.lengthSqr() >= 1.0E-8
+                ? displacement.normalize().scale(-1.0) : arrayFacing;
+        MagicFieldShape shape = shapeOp == null ? defaultShape(initial)
+                : shapeOp.materializedShape().orElseGet(() -> defaultShape(initial));
+        ShapeOrientation orientation = new ShapeOrientation(shapeForward, 0.0F);
+        AABB localBounds = shape.bounds(ShapeOrientation.IDENTITY);
+        RandomSource random = initial.random();
+        List<Vec3> localOffsets = new ArrayList<>((int) quantity);
+
+        for (int index = 0; index < (int) quantity; index++) {
+            Vec3 local;
+            Vec3 fieldOffset;
+            do {
+                local = new Vec3(
+                        randomBetween(random, localBounds.minX, localBounds.maxX),
+                        randomBetween(random, localBounds.minY, localBounds.maxY),
+                        randomBetween(random, localBounds.minZ, localBounds.maxZ));
+                fieldOffset = orientation.toFieldSpace(local);
+            } while (!shape.isInside(fieldOffset, orientation));
+            localOffsets.add(local);
+        }
+        return new SpacingPoseSampler(List.copyOf(localOffsets));
+    }
+
+    private final class SpacingPoseSampler implements PoseSampler {
+        private final List<Vec3> localOffsets;
+
+        private SpacingPoseSampler(List<Vec3> localOffsets) {
+            this.localOffsets = localOffsets;
+        }
+
+        @Override
+        public int slotCount() {
+            return localOffsets.size();
+        }
+
+        @Override
+        public java.util.Optional<PositionValue> pose(int slot, PositionContext context) {
+            if (slot < 0 || slot >= localOffsets.size()) return java.util.Optional.empty();
+            PositionContext effective = context == null ? PositionContext.EMPTY : context;
+
+            Vec3 arrayOrigin = effective.arrayOrigin();
+            Vec3 arrayFacing = unit(reference(effective).frame().normal());
+            if (arrayFacing.lengthSqr() < 1.0E-8) arrayFacing = directionFallback();
+
+            Vec3 displacement = vectorOp == null ? Vec3.ZERO
+                    : finiteOrZero(vectorOp.provide(effective.vectorContext()));
+            Vec3 shapeForward = displacement.lengthSqr() >= 1.0E-8
+                    ? displacement.normalize().scale(-1.0) : arrayFacing;
+            ShapeOrientation orientation = new ShapeOrientation(shapeForward, 0.0F);
+            Vec3 position = arrayOrigin.add(displacement)
+                    .add(orientation.toFieldSpace(localOffsets.get(slot)));
+            if (!isFinite(position)) return java.util.Optional.empty();
+
+            Vec3 direction = engaging ? unit(arrayOrigin.subtract(position)) : arrayFacing;
+            if (direction.lengthSqr() < 1.0E-8) direction = arrayFacing;
+            if (reverted) direction = direction.scale(-1.0);
+            return java.util.Optional.of(new PositionValue(position, direction));
+        }
+    }
+
+    private static boolean isFinite(Vec3 vector) {
+        return vector != null && Double.isFinite(vector.x)
+                && Double.isFinite(vector.y) && Double.isFinite(vector.z);
+    }
+
     private static PositionContext.Reference reference(PositionContext context) {
         return context.live().or(() -> context.activation()).or(() -> context.compile())
                 .orElseGet(() -> new PositionContext.Reference(

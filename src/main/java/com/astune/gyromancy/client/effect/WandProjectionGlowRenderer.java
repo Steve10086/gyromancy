@@ -78,13 +78,12 @@ public final class WandProjectionGlowRenderer {
             CanvasDocument document = CanvasClientState.document(projection.getId());
             ResourceLocation texture = CanvasClientState.textureLocation(projection);
             if (document != null && texture != null) {
-                render(projection, document, texture, partialTick, irisTarget);
+                render(projection, texture, partialTick, irisTarget);
             }
         }
     }
 
     private static void render(ProjectionCanvasEntity projection,
-                               CanvasDocument document,
                                ResourceLocation texture,
                                float partialTick,
                                IrisRenderBridge.Target irisTarget) {
@@ -102,8 +101,8 @@ public final class WandProjectionGlowRenderer {
         float entranceScale = projection.renderEntranceScale(partialTick);
         Vec3 offset = frame.normal().scale(com.astune.gyromancy.canvas.CanvasEntity.DEPTH * 0.501F);
         Vec3 center = frame.origin().add(offset);
-        Vec3 halfU = frame.axisU().scale(document.physicalWidth() * 0.5F * entranceScale);
-        Vec3 halfV = frame.axisV().scale(document.physicalHeight() * 0.5F * entranceScale);
+        Vec3 halfU = frame.axisU().scale(projection.worldWidth() * 0.5 * entranceScale);
+        Vec3 halfV = frame.axisV().scale(projection.worldHeight() * 0.5 * entranceScale);
 
         BufferBuilder builder = RenderSystem.renderThreadTesselator()
                 .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);

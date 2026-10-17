@@ -1,8 +1,12 @@
 package com.astune.gyromancy.entity.projection;
 
+import com.astune.gyromancy.api.effect.MagicEffect;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasEntity;
+import com.astune.gyromancy.compile.operator.EntityPayload;
+import com.astune.gyromancy.compile.operator.EntityTickContext;
+import com.astune.gyromancy.compile.operator.PayloadRunner;
 import com.astune.gyromancy.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,6 +14,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.server.level.ServerEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Entity;
@@ -23,8 +28,14 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.util.Mth;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
 /** A non-attached projection canvas with a fixed world-space surface. */
-public class ProjectionCanvasEntity extends CanvasEntity {
+public class ProjectionCanvasEntity extends CanvasEntity implements MagicEffect {
     private static final EntityDataAccessor<Float> DATA_VIEW_YAW =
             SynchedEntityData.defineId(ProjectionCanvasEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_VIEW_PITCH =
@@ -39,10 +50,20 @@ public class ProjectionCanvasEntity extends CanvasEntity {
             SynchedEntityData.defineId(ProjectionCanvasEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Long> DATA_SPAWN_GAME_TICK =
             SynchedEntityData.defineId(ProjectionCanvasEntity.class, EntityDataSerializers.LONG);
+    /** Fractional display size override; 0 keeps the source document size. */
+    private static final EntityDataAccessor<Float> DATA_PROJECTION_SIZE =
+            SynchedEntityData.defineId(ProjectionCanvasEntity.class, EntityDataSerializers.FLOAT);
+    private static final String PAYLOAD_KEY = "PosePayload";
     private boolean clientNormalSyncPending;
     private Vec3 previousRenderNormal;
     private Float previousRenderRoll;
     private float appliedProjectionRoll;
+    private final Map<String, Object> payloadData = new HashMap<>();
+    private List<EntityPayload> payload = new ArrayList<>();
+    private int clientLerpSteps;
+    private double clientLerpX;
+    private double clientLerpY;
+    private double clientLerpZ;
 
     public ProjectionCanvasEntity(EntityType<? extends ProjectionCanvasEntity> type,
                                   Level level) {
@@ -148,10 +169,25 @@ public class ProjectionCanvasEntity extends CanvasEntity {
         // Projection planes never participate in external movement.
     }
 
-    /** CanvasEntity disables interpolation because attached canvases never move. */
+    /** Keeps server-driven projection movement visually smooth between updates. */
     @Override
     public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
-        setPos(x, y, z);
+        if (!level().isClientSide) {
+            setPos(x, y, z);
+            return;
+        }
+        Vec3 target = new Vec3(x, y, z);
+        if (position().distanceToSqr(target)
+                >= CanvasProjectionMotion.TELEPORT_SNAP_DISTANCE
+                * CanvasProjectionMotion.TELEPORT_SNAP_DISTANCE) {
+            clientLerpSteps = 0;
+            setPos(target);
+            return;
+        }
+        clientLerpX = x;
+        clientLerpY = y;
+        clientLerpZ = z;
+        clientLerpSteps = Math.max(1, steps);
     }
 
     @Override
@@ -168,6 +204,8 @@ public class ProjectionCanvasEntity extends CanvasEntity {
         compound.putDouble("surface_normal_z", surfaceNormal().z);
         compound.putFloat("surface_roll", projectionRoll());
         compound.putLong("spawn_game_tick", entityData.get(DATA_SPAWN_GAME_TICK));
+        compound.putFloat("projection_size", projectionSize());
+        compound.put(PAYLOAD_KEY, EntityPayload.savePayloadList(payload));
     }
 
     @Override
@@ -185,6 +223,11 @@ public class ProjectionCanvasEntity extends CanvasEntity {
         if (compound.contains("spawn_game_tick")) {
             entityData.set(DATA_SPAWN_GAME_TICK, compound.getLong("spawn_game_tick"));
         }
+        if (compound.contains("projection_size")) {
+            entityData.set(DATA_PROJECTION_SIZE, compound.getFloat("projection_size"));
+        }
+        payload = new ArrayList<>(EntityPayload.orderedByTickPhase(
+                EntityPayload.loadPayloadList(compound, PAYLOAD_KEY, List.of())));
     }
 
     public float projectionYaw() {
@@ -214,6 +257,67 @@ public class ProjectionCanvasEntity extends CanvasEntity {
         builder.define(DATA_NORMAL_Z, -1.0F);
         builder.define(DATA_ROLL_DEGREES, 0.0F);
         builder.define(DATA_SPAWN_GAME_TICK, Long.MIN_VALUE);
+        builder.define(DATA_PROJECTION_SIZE, 0.0F);
+    }
+
+    /** Display size override; {@code 0} keeps the source document size. */
+    public float projectionSize() {
+        return entityData.get(DATA_PROJECTION_SIZE);
+    }
+
+    public void setProjectionSize(float size) {
+        entityData.set(DATA_PROJECTION_SIZE, size > 0.0F ? size : 0.0F);
+        recalculateBoundingBox();
+    }
+
+    @Override
+    public double worldWidth() {
+        float size = projectionSize();
+        return size > 0.0F ? size : super.worldWidth();
+    }
+
+    @Override
+    public double worldHeight() {
+        float size = projectionSize();
+        return size > 0.0F ? size : super.worldHeight();
+    }
+
+    /** Attaches pose payloads; only needed on the server side entity. */
+    public void setPayload(List<? extends EntityPayload> newPayload) {
+        payload = new ArrayList<>(EntityPayload.orderedByTickPhase(newPayload));
+    }
+
+    public List<EntityPayload> payload() {
+        return List.copyOf(payload);
+    }
+
+    public void bindPayloadToArray(UUID arrayId) {
+        if (level() instanceof ServerLevel serverLevel) {
+            payload.forEach(op -> op.bindToArray(serverLevel, arrayId));
+        } else {
+            payload.forEach(op -> op.bindToArray(arrayId));
+        }
+    }
+
+    private void tickPayloads() {
+        if (payload.isEmpty()) return;
+        PayloadRunner.run(payload, EntityTickContext.forProjection(this, payloadData));
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        payload.forEach(op -> op.onOwnerRemoved(level(), this));
+        super.remove(reason);
+    }
+
+    @Override
+    public List<BlockPos> listInside() {
+        return List.of();
+    }
+
+    @Override
+    public AABB bounds() {
+        return getBoundingBox();
     }
 
     public void setProjectedNormal(Vec3 normal) {
@@ -303,6 +407,9 @@ public class ProjectionCanvasEntity extends CanvasEntity {
                 clientNormalSyncPending = true;
             }
         }
+        if (DATA_PROJECTION_SIZE.equals(key)) {
+            recalculateBoundingBox();
+        }
     }
 
     @Override
@@ -311,8 +418,8 @@ public class ProjectionCanvasEntity extends CanvasEntity {
         // CanvasEntity's direction field has been initialized. Do not inspect
         // the projection plane until construction has reached CanvasEntity.
         if (getDirection() == null) return;
-        double width = syncedWidth();
-        double height = syncedHeight();
+        double width = worldWidth();
+        double height = worldHeight();
         Vec3 widthAxis = surfaceWidthAxis();
         Vec3 heightAxis = surfaceHeightAxis();
         Vec3 normal = surfaceNormal();
@@ -339,7 +446,22 @@ public class ProjectionCanvasEntity extends CanvasEntity {
             previousRenderRoll = appliedProjectionRoll;
         }
         super.tick();
-        if (level().isClientSide) tickClientInterpolation();
+        if (level().isClientSide) {
+            tickClientInterpolation();
+            tickClientPositionInterpolation();
+        } else {
+            tickPayloads();
+        }
+    }
+
+    private void tickClientPositionInterpolation() {
+        if (clientLerpSteps <= 0) return;
+        double divisor = clientLerpSteps;
+        setPos(
+                getX() + (clientLerpX - getX()) / divisor,
+                getY() + (clientLerpY - getY()) / divisor,
+                getZ() + (clientLerpZ - getZ()) / divisor);
+        clientLerpSteps--;
     }
 
     private void tickClientInterpolation() {

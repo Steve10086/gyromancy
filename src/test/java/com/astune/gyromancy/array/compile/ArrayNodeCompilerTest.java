@@ -22,6 +22,7 @@ import com.astune.gyromancy.compile.operator.RotationOp;
 import com.astune.gyromancy.compile.operator.PlacementEmitOp;
 import com.astune.gyromancy.compile.operator.WaterProjectileOp;
 import com.astune.gyromancy.compile.operator.WirelessOp;
+import com.astune.gyromancy.compile.position.SpacingOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -518,6 +519,74 @@ class ArrayNodeCompilerTest {
         ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
 
         assertInstanceOf(OpInput.RawGroup.class, root.inputs().get(2));
+    }
+
+    @Test
+    void projectionClassifiesSpacingGroupAsPoseProviderWithoutRewritingInputs() {
+        PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
+        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 4);
+        PositionedGlyph quantity = glyph("secret_text_1", SymbolRole.PARAMETER_RUNE, 5);
+        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
+        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 7);
+        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 8);
+        GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
+                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity)),
+                group(sourceCircle, new SymbolNode(unsupported)));
+
+        @SuppressWarnings("unchecked")
+        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
+                ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
+        ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
+
+        assertEquals(1, root.positionOps().size());
+        assertInstanceOf(SpacingOp.class, root.positionOps().getFirst());
+        assertEquals(0.0F, root.sizeOverride());
+        // inputs() stays authored: the position group is not rewritten away.
+        assertEquals(4, root.inputs().size());
+        assertInstanceOf(OpInput.RawGroup.class, root.inputs().get(2));
+        assertInstanceOf(OpInput.RawGroup.class, root.inputs().get(3));
+        assertEquals(spacingCircle, ((OpInput.RawGroup) root.inputs().get(2)).boundary());
+        assertEquals(sourceCircle, ((OpInput.RawGroup) root.inputs().get(3)).boundary());
+    }
+
+    @Test
+    void projectionDecodesDirectSecretTextSizeOverride() {
+        PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
+        PositionedGlyph size = glyph("secret_text_9", SymbolRole.PARAMETER_RUNE, 4);
+        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 5);
+        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 6);
+        GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
+                new SymbolNode(size), group(sourceCircle, new SymbolNode(unsupported)));
+
+        @SuppressWarnings("unchecked")
+        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
+                ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
+        ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
+
+        assertEquals(List.of(), root.positionOps());
+        assertEquals(16.0F, root.sizeOverride());
+    }
+
+    @Test
+    void projectionRequiresASourceCircleEvenWhenAPositionGroupExists() {
+        PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
+        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 4);
+        PositionedGlyph quantity = glyph("secret_text_1", SymbolRole.PARAMETER_RUNE, 5);
+        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
+        GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
+                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity)));
+
+        @SuppressWarnings("unchecked")
+        var failure = (CompileResult.Failure<CompiledArray>) assertInstanceOf(CompileResult.Failure.class,
+                ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
+
+        assertEquals("missing_projection_source", failure.diagnostics().getFirst().code());
     }
 
     @Test

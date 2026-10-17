@@ -28,10 +28,6 @@ public class WandProjectionEntity extends ProjectionCanvasEntity {
             SynchedEntityData.defineId(WandProjectionEntity.class, EntityDataSerializers.BOOLEAN);
 
     private UUID owner;
-    private int clientLerpSteps;
-    private double clientLerpX;
-    private double clientLerpY;
-    private double clientLerpZ;
     private float projectionRollTarget;
     private boolean projectionRollTargetInitialized;
 
@@ -79,34 +75,10 @@ public class WandProjectionEntity extends ProjectionCanvasEntity {
         return entityData.get(DATA_MIRROR_OFFSET);
     }
 
-    /** Keeps remote wand projections visually smooth between server updates. */
-    @Override
-    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
-        if (!level().isClientSide) {
-            setPos(x, y, z);
-            return;
-        }
-        Vec3 target = new Vec3(x, y, z);
-        if (position().distanceToSqr(target)
-                >= CanvasProjectionMotion.TELEPORT_SNAP_DISTANCE
-                * CanvasProjectionMotion.TELEPORT_SNAP_DISTANCE) {
-            clientLerpSteps = 0;
-            setPos(target);
-            return;
-        }
-        clientLerpX = x;
-        clientLerpY = y;
-        clientLerpZ = z;
-        clientLerpSteps = Math.max(1, steps);
-    }
-
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) {
-            tickClientPositionInterpolation();
-            return;
-        }
+        if (level().isClientSide) return;
         if (!(level() instanceof ServerLevel serverLevel) || owner == null) return;
         Player player = serverLevel.getPlayerByUUID(owner);
         if (player == null || !player.isUsingItem()
@@ -135,16 +107,6 @@ public class WandProjectionEntity extends ProjectionCanvasEntity {
         setPos(targetCenter);
         setProjectedOrientation(view, nextRoll);
         CanvasCompileService.refreshWorldGeometry(serverLevel, this);
-    }
-
-    private void tickClientPositionInterpolation() {
-        if (clientLerpSteps <= 0) return;
-        double divisor = clientLerpSteps;
-        setPos(
-                getX() + (clientLerpX - getX()) / divisor,
-                getY() + (clientLerpY - getY()) / divisor,
-                getZ() + (clientLerpZ - getZ()) / divisor);
-        clientLerpSteps--;
     }
 
     @Override

@@ -29,6 +29,7 @@ final class EntityPayloadCodecs {
             Map.entry(RemoveOnHitOp.ID, OnDiscardPayload.CODEC),
             Map.entry(FireCrystalOp.ID, FireCrystalOp.CODEC),
             Map.entry(WaterCrystalOp.ID, WaterCrystalOp.CODEC),
+            Map.entry(ProjectionPosePayload.ID, ProjectionPosePayload.CODEC),
             Map.entry(WindCrystalOp.ID, WindCrystalOp.CODEC),
             Map.entry(EarthCrystalOp.ID, EarthCrystalOp.CODEC),
             Map.entry(LightCrystalOp.ID, LightCrystalOp.CODEC),
