@@ -61,7 +61,7 @@ public class WandItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
-                player.openMenu(new WandMenuProvider(hand));
+                player.openMenu(new WandMenuProvider(hand, menuTitle()));
             }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
@@ -82,6 +82,10 @@ public class WandItem extends Item {
         return UseAnim.NONE;
     }
 
+    protected Component menuTitle() {
+        return Component.translatable("screen.gyromancy.wand");
+    }
+
     @Override
     public void releaseUsing(ItemStack stack, Level level,
                              LivingEntity livingEntity, int timeLeft) {
@@ -97,26 +101,37 @@ public class WandItem extends Item {
         tooltip.add(Component.translatable("item.gyromancy.wand.slots", layout.slotCount(),
                 layout.totalCapacity()));
         tooltip.add(Component.translatable("item.gyromancy.wand.help"));
-        ItemStack shard = stack.getOrDefault(
-                ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY).stack();
-        var element = WandElementShard.elementOf(shard);
-        tooltip.add((element == null
-                ? Component.translatable("item.gyromancy.wand.shard_help")
-                : Component.translatable("item.gyromancy.wand.shard_bonus",
-                        Component.translatable(element.getTranslationKey())))
-                .withStyle(ChatFormatting.GRAY));
+        if (hasShardSocket()) {
+            ItemStack shard = stack.getOrDefault(
+                    ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY).stack();
+            var element = WandElementShard.elementOf(shard);
+            tooltip.add((element == null
+                    ? Component.translatable("item.gyromancy.wand.shard_help")
+                    : Component.translatable("item.gyromancy.wand.shard_bonus",
+                            Component.translatable(element.getTranslationKey())))
+                    .withStyle(ChatFormatting.GRAY));
+        } else {
+            tooltip.add(Component.translatable("item.gyromancy.creative_wand.mana")
+                    .withStyle(ChatFormatting.GRAY));
+        }
+    }
+
+    protected boolean hasShardSocket() {
+        return true;
     }
 
     private static final class WandMenuProvider implements MenuProvider {
         private final InteractionHand hand;
+        private final Component title;
 
-        private WandMenuProvider(InteractionHand hand) {
+        private WandMenuProvider(InteractionHand hand, Component title) {
             this.hand = hand;
+            this.title = title;
         }
 
         @Override
         public Component getDisplayName() {
-            return Component.translatable("screen.gyromancy.wand");
+            return title;
         }
 
         @Override

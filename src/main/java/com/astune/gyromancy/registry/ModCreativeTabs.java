@@ -32,7 +32,9 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.PEN.get());
                         output.accept(ModItems.COMPASS.get());
                         output.accept(ModItems.INK_BOTTLE.get());
+                        output.accept(ModItems.CREATIVE_INK.get());
                         for (ResourceLocation inkId : InkRegistry.INK_IDS) {
+                            if (InkRegistry.CREATIVE_INK.equals(inkId)) continue;
                             output.accept(InkBottleItem.createFilled(
                                     inkId, InkBottleItem.MAX_INK));
                         }
@@ -41,6 +43,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.COPPER_NUGGET.get());
                         output.accept(ModItems.STAMP.get());
                         output.accept(ModItems.WAND.get());
+                        output.accept(ModItems.CREATIVE_WAND.get());
                         output.accept(ModItems.RUNE_CARVING_TABLE.get());
                         output.accept(ModItems.GUIDEBOOK.get());
                         output.accept(ModItems.FIRE_CRYSTAL.get());

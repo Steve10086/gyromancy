@@ -8,6 +8,8 @@ import com.astune.gyromancy.item.InkBottleItem;
 import com.astune.gyromancy.item.PenItem;
 import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.CopperRingItem;
+import com.astune.gyromancy.item.CreativeInkItem;
+import com.astune.gyromancy.item.CreativeWandItem;
 import com.astune.gyromancy.item.StampItem;
 import com.astune.gyromancy.item.WandItem;
 import net.minecraft.world.item.BlockItem;
@@ -39,6 +41,10 @@ public final class ModItems {
     public static final DeferredItem<InkBottleItem> INK_BOTTLE = ITEMS.register("ink_bottle",
             InkBottleItem::new);
 
+    /** Infinite-use ink item with the creative all-elements ink id. */
+    public static final DeferredItem<CreativeInkItem> CREATIVE_INK = ITEMS.register(
+            "creative_ink", CreativeInkItem::new);
+
     /** Portable entity-backed drawing surface. */
     public static final DeferredItem<CanvasItem> CANVAS = ITEMS.register("canvas",
             CanvasItem::new);
@@ -58,6 +64,10 @@ public final class ModItems {
     /** Default two-plane wand: two canvas slots at one and one-and-a-half blocks. */
     public static final DeferredItem<WandItem> WAND = ITEMS.register("wand",
             WandItem::new);
+
+    /** Creative wand with a built-in all-elements mana id and no crystal socket. */
+    public static final DeferredItem<CreativeWandItem> CREATIVE_WAND = ITEMS.register(
+            "creative_wand", CreativeWandItem::new);
 
     /** Block item for the non-persistent rune carving table. */
     public static final DeferredItem<BlockItem> RUNE_CARVING_TABLE = ITEMS.register(

@@ -1,6 +1,7 @@
 package com.astune.gyromancy.wand;
 
 import com.astune.gyromancy.item.CanvasItem;
+import com.astune.gyromancy.item.CreativeWandItem;
 import com.astune.gyromancy.item.WandItem;
 import com.astune.gyromancy.registry.ModMenus;
 import com.astune.gyromancy.ui.layout.UiLayout;
@@ -11,6 +12,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -36,16 +38,18 @@ public final class WandMenu extends AbstractContainerMenu {
     private final WandContainer wandContainer;
     private final WandLayout layout;
     private final int canvasSlotCount;
+    private final boolean hasShardSlot;
     private final int playerInventoryStart;
     private final int playerInventoryEnd;
 
     public WandMenu(int containerId, Inventory inventory, InteractionHand hand) {
-        super(ModMenus.WAND.get(), containerId);
+        super(menuType(inventory, hand), containerId);
         this.playerInventory = inventory;
         this.hand = hand;
         this.wandStack = inventory.player.getItemInHand(hand);
         this.layout = wandStack.getItem() instanceof WandItem item
                 ? item.layout() : WandLayout.DEFAULT;
+        this.hasShardSlot = !(wandStack.getItem() instanceof CreativeWandItem);
         this.wandContainer = new WandContainer(wandStack, layout);
         this.canvasSlotCount = layout.totalCapacity();
 
@@ -56,9 +60,11 @@ public final class WandMenu extends AbstractContainerMenu {
                         canvasSlotY(layout, slot, entry)));
             }
         }
-        addSlot(new ElementShardSlot(wandContainer, canvasSlotCount,
-                SHARD_SLOT_X, SHARD_SLOT_Y));
-        this.playerInventoryStart = canvasSlotCount + 1;
+        if (hasShardSlot) {
+            addSlot(new ElementShardSlot(wandContainer, canvasSlotCount,
+                    SHARD_SLOT_X, SHARD_SLOT_Y));
+        }
+        this.playerInventoryStart = canvasSlotCount + (hasShardSlot ? 1 : 0);
 
         requireGridDimensions("player.main", 9, 3);
         requireGridDimensions("player.hotbar", HOTBAR_SLOT_COUNT, 1);
@@ -112,6 +118,10 @@ public final class WandMenu extends AbstractContainerMenu {
         return canvasSlotCount;
     }
 
+    public boolean hasShardSlot() {
+        return hasShardSlot;
+    }
+
     public int playerInventoryStart() {
         return playerInventoryStart;
     }
@@ -143,11 +153,11 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     public boolean isShardSlot(int menuSlot) {
-        return menuSlot == canvasSlotCount;
+        return hasShardSlot && menuSlot == canvasSlotCount;
     }
 
     public int shardSlotIndex() {
-        return canvasSlotCount;
+        return hasShardSlot ? canvasSlotCount : -1;
     }
 
     public static int screenWidth(WandLayout layout) {
@@ -236,7 +246,7 @@ public final class WandMenu extends AbstractContainerMenu {
                 || isHotbarSlot(slotIndex)) {
             // Canvas and crystal items get their matching wand socket first.
             // If it is full, fall back to the normal player-inventory routing.
-            moved = WandElementShard.elementOf(source) != null
+            moved = hasShardSlot && WandElementShard.elementOf(source) != null
                     && wandContainer.getItem(shardSlotIndex()).isEmpty()
                     && moveItemStackTo(source, shardSlotIndex(),
                     shardSlotIndex() + 1, false);
@@ -269,6 +279,11 @@ public final class WandMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return player.getItemInHand(hand).getItem() instanceof WandItem;
+    }
+
+    private static MenuType<?> menuType(Inventory inventory, InteractionHand hand) {
+        return inventory.player.getItemInHand(hand).getItem() instanceof CreativeWandItem
+                ? ModMenus.CREATIVE_WAND.get() : ModMenus.WAND.get();
     }
 
     @Override

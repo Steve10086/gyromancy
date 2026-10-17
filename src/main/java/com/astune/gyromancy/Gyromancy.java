@@ -4,6 +4,8 @@ import com.astune.gyromancy.command.DebugCommands;
 import com.astune.gyromancy.array.MagicArrayDetector;
 import com.astune.gyromancy.array.compile.OpDefinitionRegistry;
 import com.astune.gyromancy.compile.operator.CrushSpellOp;
+import com.astune.gyromancy.compile.operator.LightSwordSpellOp;
+import com.astune.gyromancy.entity.projectile.LightSwordBlockDamage;
 import com.astune.gyromancy.compile.operator.LoopOp;
 import com.astune.gyromancy.compile.operator.TriggerOp;
 import com.astune.gyromancy.element.ElementChunkEventHandler;
@@ -38,6 +40,7 @@ public class Gyromancy {
         // scan data can lag behind newly added classes, so the newest root op
         // is also injected explicitly; duplicate registration is a no-op.
         OpDefinitionRegistry.register(CrushSpellOp.DEFINITION);
+        OpDefinitionRegistry.register(LightSwordSpellOp.DEFINITION);
 
         // ── FML lifecycle ──
         modEventBus.addListener(this::commonSetup);
@@ -60,6 +63,8 @@ public class Gyromancy {
 
         // ── NeoForge.EVENT_BUS — explicit (no @EventBusSubscriber) ──
         NeoForge.EVENT_BUS.register(this); // picks up @SubscribeEvent instance methods
+        NeoForge.EVENT_BUS.addListener(LightSwordBlockDamage::onChunkUnload);
+        NeoForge.EVENT_BUS.addListener(LightSwordBlockDamage::onLevelUnload);
 
         // Server tick for element processing
         NeoForge.EVENT_BUS.<ServerTickEvent.Post>addListener(

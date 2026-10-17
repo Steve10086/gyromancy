@@ -4,6 +4,7 @@ import com.astune.gyromancy.array.MagicArrayDetector;
 import com.astune.gyromancy.element.ElementChunkData;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.element.IElementChunkAccessor;
+import com.astune.gyromancy.entity.projectile.LightSwordBlockDamage;
 import com.astune.gyromancy.registry.ModAttachments;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -27,6 +28,7 @@ public abstract class LevelChunkMixin implements IElementChunkAccessor {
         if (self.getLevel() instanceof ServerLevel level) {
             MagicArrayDetector.onBlockReplaced(level, self, pos, oldState, state);
             ElementStorageManager.INSTANCE.onBlockChanged(level, pos);
+            LightSwordBlockDamage.onBlockChanged(level, pos);
         }
     }
 

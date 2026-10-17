@@ -4,6 +4,7 @@ import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.ink.InkContents;
 import com.astune.gyromancy.api.ink.InkType;
 import com.astune.gyromancy.element.ManaIdTable;
+import com.astune.gyromancy.ink.InkRegistry;
 import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.registry.ModDataComponents;
 import com.astune.gyromancy.registry.ModItems;
@@ -43,15 +44,18 @@ public class InkBottleItem extends Item {
     // ═══════════════════════════════════════════════════════════════
 
     public static boolean hasInk(ItemStack stack) {
+        if (stack.getItem() instanceof CreativeInkItem) return true;
         return getRemaining(stack) > 0 && resolveInk(stack) != null;
     }
 
     @Nullable
     public static ResourceLocation getInkId(ItemStack stack) {
+        if (stack.getItem() instanceof CreativeInkItem) return InkRegistry.CREATIVE_INK;
         return stack.get(ModDataComponents.INK_TYPE.get());
     }
 
     public static int getRemaining(ItemStack stack) {
+        if (stack.getItem() instanceof CreativeInkItem) return MAX_INK;
         return stack.getOrDefault(ModDataComponents.INK_REMAINING.get(), 0);
     }
 
@@ -79,6 +83,7 @@ public class InkBottleItem extends Item {
 
     /** Consumes charges; reaching zero restores the empty base bottle. */
     public static void consume(ItemStack stack, int amount) {
+        if (stack.getItem() instanceof CreativeInkItem) return;
         if (!hasInk(stack)) {
             clearInk(stack);
             return;
@@ -115,7 +120,7 @@ public class InkBottleItem extends Item {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return hasInk(stack);
+        return hasInk(stack) && !(stack.getItem() instanceof CreativeInkItem);
     }
 
     @Override
@@ -132,6 +137,9 @@ public class InkBottleItem extends Item {
 
     @Override
     public Component getName(ItemStack stack) {
+        if (stack.getItem() instanceof CreativeInkItem) {
+            return Component.translatable("item.gyromancy.creative_ink");
+        }
         return Component.translatable(hasInk(stack)
                 ? "item.gyromancy.ink_bottle"
                 : "item.gyromancy.ink_bottle.empty");
@@ -161,7 +169,9 @@ public class InkBottleItem extends Item {
         }
         tooltip.add(values);
 
-        tooltip.add(Component.translatable(
-                "tooltip.gyromancy.ink_remaining", getRemaining(stack), MAX_INK));
+        tooltip.add(stack.getItem() instanceof CreativeInkItem
+                ? Component.translatable("tooltip.gyromancy.ink_remaining_infinite")
+                : Component.translatable(
+                        "tooltip.gyromancy.ink_remaining", getRemaining(stack), MAX_INK));
     }
 }

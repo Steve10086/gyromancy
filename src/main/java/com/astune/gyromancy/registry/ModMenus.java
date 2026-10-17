@@ -19,6 +19,9 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<WandMenu>> WAND =
             MENUS.register("wand", () -> IMenuTypeExtension.create(WandMenu::fromNetwork));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<WandMenu>> CREATIVE_WAND =
+            MENUS.register("creative_wand", () -> IMenuTypeExtension.create(WandMenu::fromNetwork));
+
     public static final DeferredHolder<MenuType<?>, MenuType<RuneCarvingMenu>> RUNE_CARVING =
             MENUS.register("rune_carving", () -> IMenuTypeExtension.create(RuneCarvingMenu::fromNetwork));
 }

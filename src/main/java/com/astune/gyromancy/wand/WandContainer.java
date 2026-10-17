@@ -1,6 +1,7 @@
 package com.astune.gyromancy.wand;
 
 import com.astune.gyromancy.item.CanvasItem;
+import com.astune.gyromancy.item.CreativeWandItem;
 import com.astune.gyromancy.registry.ModDataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -11,26 +12,30 @@ import net.minecraft.world.item.ItemStack;
 final class WandContainer extends SimpleContainer {
     private final ItemStack wandStack;
     private final int canvasSlotCount;
+    private final boolean hasShardSlot;
     private boolean initialized;
 
     WandContainer(ItemStack wandStack, WandLayout layout) {
-        super(layout.totalCapacity() + 1);
+        super(layout.totalCapacity() + (hasShardSlot(wandStack) ? 1 : 0));
         this.wandStack = wandStack;
         this.canvasSlotCount = layout.totalCapacity();
+        this.hasShardSlot = hasShardSlot(wandStack);
         WandContents contents = wandStack.getOrDefault(
                 ModDataComponents.WAND_CONTENTS.get(), WandContents.EMPTY)
                 .withSize(canvasSlotCount);
         for (int slot = 0; slot < canvasSlotCount; slot++) {
             super.setItem(slot, contents.get(slot));
         }
-        super.setItem(shardSlot(), wandStack.getOrDefault(
-                ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY).stack());
+        if (hasShardSlot) {
+            super.setItem(shardSlot(), wandStack.getOrDefault(
+                    ModDataComponents.WAND_SHARD.get(), WandShardContents.EMPTY).stack());
+        }
         initialized = true;
     }
 
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
-        if (slot == shardSlot()) {
+        if (hasShardSlot && slot == shardSlot()) {
             return stack.isEmpty() || WandElementShard.elementOf(stack) != null;
         }
         return slot >= 0 && slot < canvasSlotCount
@@ -56,12 +61,18 @@ final class WandContainer extends SimpleContainer {
             contents = contents.with(slot, getItem(slot));
         }
         wandStack.set(ModDataComponents.WAND_CONTENTS.get(), contents);
-        wandStack.set(ModDataComponents.WAND_SHARD.get(),
-                new WandShardContents(getItem(shardSlot())));
+        if (hasShardSlot) {
+            wandStack.set(ModDataComponents.WAND_SHARD.get(),
+                    new WandShardContents(getItem(shardSlot())));
+        }
     }
 
     private int shardSlot() {
         return canvasSlotCount;
+    }
+
+    private static boolean hasShardSlot(ItemStack wandStack) {
+        return !(wandStack.getItem() instanceof CreativeWandItem);
     }
 
     void rebuildSlotSnapshots(WandLayout layout) {

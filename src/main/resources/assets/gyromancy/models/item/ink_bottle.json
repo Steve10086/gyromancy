@@ -75,6 +75,12 @@
         "gyromancy:ink": 12
       },
       "model": "gyromancy:item/ink_bottle/light_ink"
+    },
+    {
+      "predicate": {
+        "gyromancy:ink": 13
+      },
+      "model": "gyromancy:item/creative_ink"
     }
   ]
 }

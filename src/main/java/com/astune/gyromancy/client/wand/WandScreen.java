@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 /** Wood-and-bronze wand configuration screen with a vertical center rail. */
-public final class WandScreen extends AbstractContainerScreen<WandMenu> {
+public class WandScreen extends AbstractContainerScreen<WandMenu> {
     private static final UiLayout UI_LAYOUT = UiLayout.load("wand");
     private static final ResourceLocation BACKGROUND = ResourceLocation.parse(
             UI_LAYOUT.element("background").sprite());
@@ -89,11 +89,13 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
                         slotBounds.width() + 1, slotBounds.height() + 1);
             }
         }
-        UiRect shard = ui.bounds("wand.shard");
-        graphics.blitSprite(SLOT_LEFT,
-                leftPos + shard.x() - 1,
-                topPos + shard.y() - 1,
-                shard.width() + 1, shard.height() + 1);
+        if (menu.hasShardSlot()) {
+            UiRect shard = ui.bounds("wand.shard");
+            graphics.blitSprite(SLOT_LEFT,
+                    leftPos + shard.x() - 1,
+                    topPos + shard.y() - 1,
+                    shard.width() + 1, shard.height() + 1);
+        }
     }
 
     private void drawWandModel(GuiGraphics graphics, float centerX, float centerY,
@@ -142,12 +144,14 @@ public final class WandScreen extends AbstractContainerScreen<WandMenu> {
         graphics.drawString(font, title,
                 anchoredTextX(titleElement, titleBounds, font.width(title)), titleBounds.y(),
                 layout.color("wand.title", TEXT), false);
-        UiLayout.Element shardLabel = layout.element("wand.shard.label");
-        UiRect shardBounds = ui.bounds("wand.shard.label");
-        Component shard = Component.translatable(shardLabel.text());
-        graphics.drawString(font, shard,
-                anchoredTextX(shardLabel, shardBounds, font.width(shard)),
-                shardBounds.y(), layout.color("wand.shard.label", TEXT), false);
+        if (menu.hasShardSlot()) {
+            UiLayout.Element shardLabel = layout.element("wand.shard.label");
+            UiRect shardBounds = ui.bounds("wand.shard.label");
+            Component shard = Component.translatable(shardLabel.text());
+            graphics.drawString(font, shard,
+                    anchoredTextX(shardLabel, shardBounds, font.width(shard)),
+                    shardBounds.y(), layout.color("wand.shard.label", TEXT), false);
+        }
 
         for (int slot = 0; slot < menu.layout().slotCount(); slot++) {
             String sideLabelId = "wand.plane." + slot + ".label";

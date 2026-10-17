@@ -38,10 +38,14 @@ public final class InkRegistry {
     public static final int LIGHT_MANA_INK_ID = 29;
     public static final int DARK_MANA_INK_ID = 30;
     public static final int LIGHT_INK_ID = 31;
+    /** Mana id that supplies every element at full creative strength. */
+    public static final int CREATIVE_MANA_ID = 32;
 
     /** Registry id of the default mana ink, shared with the creative tab. */
     public static final ResourceLocation MANA_INK =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "mana_ink");
+    public static final ResourceLocation CREATIVE_INK =
+            ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "creative_ink");
 
     /**
      * Registration order defines the ink registry ids and therefore the
@@ -60,6 +64,7 @@ public final class InkRegistry {
             new InkDef("light_mana_ink", 0xFFD9B84A, LIGHT_MANA_INK_ID, 0xFFFFE080),
             new InkDef("dark_mana_ink", 0xFF5B3FA8, DARK_MANA_INK_ID, 0xFF4B2E83),
             new InkDef("light_ink", 0xFFFFE9A0, LIGHT_INK_ID, 0xFFFFE080),
+            new InkDef("creative_ink", 0xFFB7F7E8, CREATIVE_MANA_ID, 0xFF6CC5B3),
     };
 
     /** Every registered ink id in registration order, for creative previews. */

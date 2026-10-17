@@ -7,6 +7,7 @@ import com.astune.gyromancy.client.entity.ManaballRenderer;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.WaterBallRenderer;
 import com.astune.gyromancy.client.entity.WindFieldRenderer;
+import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.canvas.CanvasEntityRenderer;
 import com.astune.gyromancy.client.canvas.CanvasTooltipComponent;
 import com.astune.gyromancy.client.effect.CrystalBlockEntityRenderer;
@@ -23,6 +24,7 @@ import com.astune.gyromancy.registry.ModEntities;
 import com.astune.gyromancy.registry.ModItems;
 import com.astune.gyromancy.registry.ModMenus;
 import com.astune.gyromancy.client.wand.WandScreen;
+import com.astune.gyromancy.client.wand.CreativeWandScreen;
 import com.astune.gyromancy.client.canvas.RuneCarvingScreen;
 import com.astune.gyromancy.api.ink.InkType;
 import com.astune.gyromancy.item.InkBottleItem;
@@ -81,6 +83,7 @@ public final class ClientSetup {
     @SubscribeEvent
     static void registerClientExtensions(RegisterClientExtensionsEvent event) {
         event.registerItem(WandClientItemExtensions.INSTANCE, ModItems.WAND.get());
+        event.registerItem(WandClientItemExtensions.INSTANCE, ModItems.CREATIVE_WAND.get());
     }
 
     @SubscribeEvent
@@ -117,6 +120,7 @@ public final class ClientSetup {
         event.registerEntityRenderer(ModEntities.TORNADO_BALL.get(), context ->
                 new ElementBallRenderer<>(context, TORNADO_FX, 0xFFB8F8FF));
         event.registerEntityRenderer(ModEntities.WIND_FIELD.get(), WindFieldRenderer::new);
+        event.registerEntityRenderer(ModEntities.LIGHT_SWORD.get(), LightSwordRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS.get(), CanvasEntityRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS_PROJECTION.get(), CanvasEntityRenderer::new);
         event.registerEntityRenderer(ModEntities.WAND_PROJECTION.get(), CanvasEntityRenderer::new);
@@ -132,6 +136,7 @@ public final class ClientSetup {
     @SubscribeEvent
     static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.WAND.get(), WandScreen::new);
+        event.register(ModMenus.CREATIVE_WAND.get(), CreativeWandScreen::new);
         event.register(ModMenus.RUNE_CARVING.get(), RuneCarvingScreen::new);
     }
 }

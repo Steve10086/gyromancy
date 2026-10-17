@@ -24,6 +24,7 @@ final class EntityPayloadCodecs {
             Map.entry(TornadoImpactOp.ID, TornadoImpactOp.CODEC),
             Map.entry(WindFieldPushOp.ID, WindFieldPushOp.CODEC),
             Map.entry(CrushOp.ID, CrushOp.CODEC),
+            Map.entry(SummonLightSwordOp.ID, SummonLightSwordOp.CODEC),
             Map.entry(OnDiscardPayload.ID, OnDiscardPayload.CODEC),
             Map.entry(RemoveOnHitOp.ID, OnDiscardPayload.CODEC),
             Map.entry(FireCrystalOp.ID, FireCrystalOp.CODEC),

@@ -29,3 +29,23 @@ Projection: use ${symbol.gyromancy.star} + ${symbol.gyromancy.split} to project 
 ## ${symbol.gyromancy.mana}
 
 Mana Bolt: with ${symbol.gyromancy.mana} as its only rune, the array creates a bolt of mana that draws in the mana around it.
+
+<!-- page -->
+
+## Light Sword
+
+Draw ${symbol.gyromancy.light} and ${symbol.gyromancy.motion} inside the same circle to instantly summon a sword facing out of the array. Extra runes and nested structures are not accepted.
+
+The sword is half the source array's size. It flies straight at one block per tick without gravity and lasts 100 ticks in total.
+
+Base damage is 2. When the natural logarithm of its size exceeds 1, that value multiplies its damage.
+
+<!-- page -->
+
+## Light Sword Impacts
+
+A sword stays on the surface of a player or block it hits and disappears after hitting other entities. Repeated hits accumulate block damage. Lower blast resistance means faster destruction, and destroyed blocks drop nothing.
+
+A sword expiring on an intact block has a 1% base chance to produce a ${item.gyromancy.light_crystal}. Local light concentration increases this chance linearly: 1000 light gives 10%, capped at 100%.
+
+No crystal is produced after hitting other creatures, expiring in flight or on a player, or losing its supporting block.
