@@ -22,14 +22,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LightSwordSpellOpTest {
     private final PositionedGlyph boundary = glyph("circle_outer", 0, 4);
-    private final SymbolNode light = new SymbolNode(glyph("light", 1, 1));
+    private final SymbolNode star = new SymbolNode(glyph("star", 1, 1));
     private final SymbolNode motion = new SymbolNode(glyph("motion", 2, 1));
 
     @Test
     void discoveredDefinitionWinsOverBothSingleRuneSpells() {
         assertTrue(OpDefinitionRegistry.definitions().contains(LightSwordSpellOp.DEFINITION));
         assertTrue(LightSwordSpellOp.DEFINITION.accepted().isEmpty());
-        LightSwordSpellOp op = assertInstanceOf(LightSwordSpellOp.class, compiled(group(light, motion)).root());
+        LightSwordSpellOp op = assertInstanceOf(LightSwordSpellOp.class, compiled(group(star, motion)).root());
         assertEquals(2F, op.scale());
         assertTrue(op.childOps().isEmpty());
         for (ElementType element : ElementType.values()) {
@@ -44,13 +44,13 @@ class LightSwordSpellOpTest {
                 new SequenceNode(List.of(new SymbolNode(glyph("fire", 5, 1)))));
         GroupNode raw = new GroupNode(glyph("circle_outer", 6, 1), new SequenceNode(List.of()));
         for (ArrayNode extra : List.of(arrow, executable, raw)) {
-            assertInstanceOf(CompileResult.Failure.class, compiler().compile(group(light, motion, extra)));
+            assertInstanceOf(CompileResult.Failure.class, compiler().compile(group(star, motion, extra)));
         }
     }
 
     @Test
     void summonCapturesHalfTheLiveArraySizeAndItsFacing() {
-        LightSwordSpellOp op = (LightSwordSpellOp) compiled(group(light, motion)).root();
+        LightSwordSpellOp op = (LightSwordSpellOp) compiled(group(star, motion)).root();
         SurfaceFrame frame = SurfaceFrame.facing(
                 new Vec3(20, 80, 30), new Vec3(1, 0, 0), new Vec3(0, 1, 0));
         PositionedGlyph live = new PositionedGlyph(boundary.glyphUuid(), boundary.glyphId(),

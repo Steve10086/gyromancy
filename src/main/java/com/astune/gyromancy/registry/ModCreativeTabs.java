@@ -44,6 +44,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.STAMP.get());
                         output.accept(ModItems.WAND.get());
                         output.accept(ModItems.CREATIVE_WAND.get());
+                        output.accept(ModItems.ARRAY_CONFIGURATOR.get());
                         output.accept(ModItems.RUNE_CARVING_TABLE.get());
                         output.accept(ModItems.GUIDEBOOK.get());
                         output.accept(ModItems.FIRE_CRYSTAL.get());

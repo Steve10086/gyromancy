@@ -12,7 +12,7 @@ public final class LightSwordLogic {
     private LightSwordLogic() {}
 
     public static float safeSize(float size) {
-        return Float.isFinite(size) ? Math.max(0.1F, size) : 0.1F;
+        return Float.isFinite(size) ? Math.max(0.5F, size) : 0.5F;
     }
 
     public static float damage(float size) {

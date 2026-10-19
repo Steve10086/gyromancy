@@ -3,6 +3,7 @@ package com.astune.gyromancy.registry;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.StampCanvasMaterial;
 import com.astune.gyromancy.api.ink.PenProperties;
+import com.astune.gyromancy.array.spell.SpellArrayConfig;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.item.CompassContents;
 import com.astune.gyromancy.wand.WandContents;
@@ -163,6 +164,24 @@ public final class ModDataComponents {
     /** Optimistic concurrency revision for stamp carving submissions. */
     public static final Supplier<DataComponentType<Integer>> STAMP_REVISION =
             DATA_COMPONENTS.register("stamp_revision", () ->
+                    DataComponentType.<Integer>builder()
+                            .persistent(Codec.INT)
+                            .networkSynchronized(ByteBufCodecs.INT)
+                            .build()
+            );
+
+    /** User-configured spell array tree stored by the array configurator item. */
+    public static final Supplier<DataComponentType<SpellArrayConfig>> SPELL_ARRAY_CONFIG =
+            DATA_COMPONENTS.register("spell_array_config", () ->
+                    DataComponentType.<SpellArrayConfig>builder()
+                            .persistent(SpellArrayConfig.CODEC)
+                            .networkSynchronized(SpellArrayConfig.STREAM_CODEC)
+                            .build()
+            );
+
+    /** Optimistic concurrency revision for spell array editor submissions. */
+    public static final Supplier<DataComponentType<Integer>> SPELL_ARRAY_REVISION =
+            DATA_COMPONENTS.register("spell_array_revision", () ->
                     DataComponentType.<Integer>builder()
                             .persistent(Codec.INT)
                             .networkSynchronized(ByteBufCodecs.INT)

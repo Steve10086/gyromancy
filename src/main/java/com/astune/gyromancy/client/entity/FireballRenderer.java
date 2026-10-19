@@ -43,6 +43,10 @@ public class FireballRenderer extends EntityRenderer<FireballEntity> {
     protected static final double RENDER_SCALE = 0.6;
     private static final Vec3 UP_AXIS = new Vec3(0, 1, 0);
 
+    private static ResourceLocation effectForSize(float size) {
+        return size > SMALL_SIZE ? FIRE_BALL_FX : SMALL_FIRE_BALL_FX;
+    }
+
     private final Map<FireballEntity, Integer> lastParticleTick = new WeakHashMap<>();
     private final Map<FireballEntity, VortexOrbitEffect> vortexEffects = new WeakHashMap<>();
     private final Map<FireballEntity, EntityEffect> smallBodyEffects = new WeakHashMap<>();
@@ -78,9 +82,10 @@ public class FireballRenderer extends EntityRenderer<FireballEntity> {
             }
         }
 
-        EntityEffect effect = new EntityEffect(level, packet.position(), FIRE_BALL_FX)
-                .setSize((float) (Math.max(0.1F, packet.ballSize()) * RENDER_SCALE))
-                .setOffset(0, Math.max(0.1F, packet.ballSize()) * MODEL_Y_OFFSET, 0)
+        float size = Math.max(0.1F, packet.ballSize());
+        EntityEffect effect = new EntityEffect(level, packet.position(), effectForSize(size))
+                .setSize((float) (size * RENDER_SCALE))
+                .setOffset(0, size * MODEL_Y_OFFSET, 0)
                 .setColor(FireballRenderColors.elementColorForAverage(packet.averageElementLevel()));
         effect.start();
         if (effect.sendEventAndDetach(packet.eventName(), packet.position()) == 0) effect.stop();
@@ -144,7 +149,12 @@ public class FireballRenderer extends EntityRenderer<FireballEntity> {
             }
         } else {
             EntityEffect overlay = overlayEffects.remove(entity);
-            if (overlay != null && !overlay.isDetached()) overlay.stop();
+            if (overlay != null && !overlay.isDetached()) {
+                overlay.setSize((float) (size * RENDER_SCALE))
+                        .setOffset(0, size * MODEL_Y_OFFSET, 0)
+                        .setColor(FireballRenderColors.elementColor(entity, partialTick, elementColors));
+                if (overlay.sendEventAndDetach("discard", entity.position()) == 0) overlay.stop();
+            }
         }
 
         // ── spawn vortex: VortexOrbitEffect during growth ──
@@ -220,7 +230,7 @@ public class FireballRenderer extends EntityRenderer<FireballEntity> {
         }
 
         if (overlay == null && targets == 0) {
-            EntityEffect terminal = new EntityEffect(entity.level(), packet.position(), FIRE_BALL_FX)
+            EntityEffect terminal = new EntityEffect(entity.level(), packet.position(), effectForSize(size))
                     .setSize((float) (size * RENDER_SCALE))
                     .setOffset(0, size * MODEL_Y_OFFSET, 0)
                     .setColor(FireballRenderColors.elementColor(entity, 0, elementColors));

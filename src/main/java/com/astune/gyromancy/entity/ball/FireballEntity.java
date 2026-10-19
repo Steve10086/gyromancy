@@ -8,18 +8,30 @@ import com.astune.gyromancy.network.FireballStateEventPacket;
 import com.astune.gyromancy.registry.ModEntities;
 import com.astune.gyromancy.util.MagicBallGeometry;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 public class FireballEntity extends MagicBallEntity {
     public static final double HUGE_FIREBALL_DIAMETER = 6.0;
     private static final float DEFAULT_EXPLOSION_POWER = 1.5F;
     private static final MagicFusionEvent<FireballFusionContext> HUGE_FIREBALL_FUSION =
             new HugeFireballFusionEvent();
+    private static final int UNSTABLE_NOTIFY_TICKS = 20;
+    private static final double UNSTABLE_NOTIFY_RADIUS = 32.0;
+    private static final double UNSTABLE_NOTIFY_RADIUS_SQR =
+            UNSTABLE_NOTIFY_RADIUS * UNSTABLE_NOTIFY_RADIUS;
+    private static final Map<ServerLevel, UnstableNotice> LAST_UNSTABLE_NOTICE = new WeakHashMap<>();
 
     private boolean fusionTriggered;
+    private boolean unstable;
 
     public FireballEntity(EntityType<? extends FireballEntity> type, Level level) {
         super(type, level, ElementType.FIRE);
@@ -32,6 +44,8 @@ public class FireballEntity extends MagicBallEntity {
         initRuntimeData(Math.max(1.0F, size));
         this.acceleration = acceleration == null ? Vec3.ZERO : acceleration;
         setPos(pos);
+        // A fireball spawned beyond its own transformation size can never stabilize.
+        unstable = size > HUGE_FIREBALL_DIAMETER;
     }
 
     @Override
@@ -40,6 +54,12 @@ public class FireballEntity extends MagicBallEntity {
         if (!level().isClientSide && !fusionTriggered && shouldFuseAtSize()
                 && getBallSize() >= HUGE_FIREBALL_DIAMETER) {
             fusionTriggered = true;
+            if (unstable && level() instanceof ServerLevel serverLevel) {
+                // Unstable fireballs collapse at full growth instead of fusing.
+                notifyUnstableFire(serverLevel, position());
+                readyToDiscard();
+                return;
+            }
             HUGE_FIREBALL_FUSION.trigger(new FireballFusionContext(
                     this, position(), FireballColorLevels.levelForAverage(getAverageElementLevel())));
         }
@@ -110,9 +130,29 @@ public class FireballEntity extends MagicBallEntity {
         runtimeData().put(ExplosionOp.EXPLOSION_POWER_KEY, explosionPower);
     }
 
+    /** One throttled action-bar warning per area so loop and fan emissions cannot spam it. */
+    private static void notifyUnstableFire(ServerLevel level, Vec3 position) {
+        long gameTime = level.getGameTime();
+        UnstableNotice last = LAST_UNSTABLE_NOTICE.get(level);
+        if (last != null && gameTime - last.gameTime() < UNSTABLE_NOTIFY_TICKS
+                && last.position().distanceToSqr(position) <= UNSTABLE_NOTIFY_RADIUS_SQR) {
+            return;
+        }
+        LAST_UNSTABLE_NOTICE.put(level, new UnstableNotice(gameTime, position));
+        Component message = Component.translatable("message.gyromancy.fireball.unstable");
+        for (ServerPlayer player : level.players()) {
+            if (player.position().distanceToSqr(position) <= UNSTABLE_NOTIFY_RADIUS_SQR) {
+                player.displayClientMessage(message, true);
+            }
+        }
+    }
+
+    private record UnstableNotice(long gameTime, Vec3 position) {}
+
     @Override
     protected void readAdditionalSaveData(@NotNull CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        unstable = tag.getBoolean("Unstable");
         if (tag.contains("ExplosionPower")) {
             runtimeData().put(ExplosionOp.EXPLOSION_POWER_KEY, tag.getFloat("ExplosionPower"));
         }
@@ -127,6 +167,7 @@ public class FireballEntity extends MagicBallEntity {
     @Override
     protected void addAdditionalSaveData(@NotNull CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putBoolean("Unstable", unstable);
         tag.putFloat("ExplosionPower", ((Number) runtimeData().getOrDefault(
                 ExplosionOp.EXPLOSION_POWER_KEY, DEFAULT_EXPLOSION_POWER)).floatValue());
         tag.putDouble("AccelX", acceleration.x);

@@ -33,13 +33,13 @@ import java.util.WeakHashMap;
 
 /**
  * Re-activates a persistent child effect either on lifecycle loss or, when
- * attached as an entity payload, on a distance-adjusted fixed interval.
+ * attached as an entity payload, on a fixed interval.
  */
 @RegisteredOp
 public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         EntityPayloadContributor {
-    private static final int CHECK_INTERVAL = 10;
-    private static final int MIN_PAYLOAD_INTERVAL = 5;
+    private static final int CHECK_INTERVAL = 5;
+    private static final int PAYLOAD_INTERVAL = 5;
     private static final Map<ServerLevel, Set<LoopOp>> ACTIVE = new WeakHashMap<>();
     private static final List<OpInputMatcher> CHILD_MATCHERS =
             List.of(OpInputMatcher.op(PersistentOp.class));
@@ -88,6 +88,7 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
     private final OpInput childInput;
+    private PositionedGlyph referenceRootGlyph;
     private UUID boundArrayId;
     private Set<String> childScratchKeys = Set.of();
     private boolean assignedAsEntityPayload;
@@ -181,13 +182,15 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         ArrayObject array = level.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(boundArrayId);
         if (array == null) return;
 
-        int interval = payloadInterval(ctx, array);
-        if (ctx.tickCount() % interval != 0) return;
+        if (ctx.tickCount() % PAYLOAD_INTERVAL != 0) return;
         triggerFromEntity(level, ctx, array);
     }
 
     @Override
     public RuntimeHandle activate(OpRuntimeContext context) {
+        if (context != null && referenceRootGlyph == null && context.arrayRootGlyph() != null) {
+            referenceRootGlyph = context.arrayRootGlyph();
+        }
         RuntimeHandle handle = activateChild(context);
         if (!assignedAsEntityPayload) register(context.level(), this);
         return handle;
@@ -230,42 +233,16 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         Vec3 emissionNormal = ctx.arrayFrame() == null
                 ? array.rootCircleGlyph().surface().normal()
                 : ctx.arrayFrame().normal();
+        PositionedGlyph rootGlyph = referenceRootGlyph != null
+                ? referenceRootGlyph : array.rootCircleGlyph();
         OpRuntimeContext context = new OpRuntimeContext(
                 level, this, ctx.position(), emissionNormal)
-                .withArray(array, array.rootCircleGlyph())
+                .withArray(array, rootGlyph)
                 .withParent(ctx.owner());
         RuntimeHandle handle = activateChild(context);
         if (boundArrayId != null) {
             ArrayEffectLifecycle.bindEmittedEntities(level, boundArrayId, handle.scratchData());
         }
-    }
-
-    private int payloadInterval(EntityTickContext ctx, ArrayObject array) {
-        PositionedGlyph liveBoundary = liveBoundary(array);
-        if (liveBoundary == null) return CHECK_INTERVAL;
-
-        double referenceDistance = Math.max(liveBoundary.length(), liveBoundary.width());
-        if (!Double.isFinite(referenceDistance) || referenceDistance <= 1.0E-6) {
-            return CHECK_INTERVAL;
-        }
-
-        double distance = liveBoundary.center().distanceTo(ctx.position());
-        double ratio = Math.max(0.0, Math.min(1.0, distance / referenceDistance));
-        return Math.max(MIN_PAYLOAD_INTERVAL,
-                (int) Math.round(CHECK_INTERVAL
-                        - ratio * (CHECK_INTERVAL - MIN_PAYLOAD_INTERVAL)));
-    }
-
-    private PositionedGlyph liveBoundary(ArrayObject array) {
-        if (boundary == null) return null;
-        if (array == null) return boundary;
-        if (array.rootCircleGlyph().glyphUuid().equals(boundary.glyphUuid())) {
-            return array.rootCircleGlyph();
-        }
-        return array.boundGlyphs().stream()
-                .filter(glyph -> glyph.glyphUuid().equals(boundary.glyphUuid()))
-                .findFirst()
-                .orElse(boundary);
     }
 
     private RuntimeHandle activateChild(OpRuntimeContext context) {
@@ -302,7 +279,8 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         if (array == null) return childContext;
 
         PositionedGlyph rootGlyph = base.arrayRootGlyph() != null
-                ? base.arrayRootGlyph() : array.rootCircleGlyph();
+                ? base.arrayRootGlyph()
+                : referenceRootGlyph != null ? referenceRootGlyph : array.rootCircleGlyph();
         return childContext.withArray(array, rootGlyph);
     }
 

@@ -25,7 +25,7 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 
 /** A reusable projector for cached canvas drawings and magic arrays. */
-public class WandItem extends Item {
+public class WandItem extends Item implements ProjectionCastingItem {
     private final WandLayout layout;
 
     public WandItem() {

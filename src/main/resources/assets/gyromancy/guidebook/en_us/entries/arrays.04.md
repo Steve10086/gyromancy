@@ -38,7 +38,7 @@ Mana Bolt: with ${symbol.gyromancy.mana} as its only rune, the array creates a b
 
 ## Light Sword
 
-Draw ${symbol.gyromancy.light} and ${symbol.gyromancy.motion} inside the same circle to instantly summon a sword facing out of the array. Extra runes and nested structures are not accepted.
+Draw ${symbol.gyromancy.star} and ${symbol.gyromancy.motion} inside the same circle to instantly summon a sword facing out of the array. Extra runes and nested structures are not accepted.
 
 The sword is half the source array's size. It flies straight at one block per tick without gravity and lasts 100 ticks in total.
 

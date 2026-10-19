@@ -3,7 +3,7 @@ package com.astune.gyromancy.entity.projection;
 import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.registry.ModEntities;
-import com.astune.gyromancy.item.WandItem;
+import com.astune.gyromancy.item.ProjectionCastingItem;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Optional;
 import java.util.UUID;
 
-/** A wand-owned projection canvas that follows its caster while the wand is used. */
+/** A projection canvas that follows its caster while a casting item is used. */
 public class WandProjectionEntity extends ProjectionCanvasEntity {
     private static final EntityDataAccessor<Float> DATA_PROJECTION_OFFSET =
             SynchedEntityData.defineId(WandProjectionEntity.class, EntityDataSerializers.FLOAT);
@@ -82,7 +82,7 @@ public class WandProjectionEntity extends ProjectionCanvasEntity {
         if (!(level() instanceof ServerLevel serverLevel) || owner == null) return;
         Player player = serverLevel.getPlayerByUUID(owner);
         if (player == null || !player.isUsingItem()
-                || !(player.getUseItem().getItem() instanceof WandItem)) {
+                || !(player.getUseItem().getItem() instanceof ProjectionCastingItem)) {
             discard();
             return;
         }

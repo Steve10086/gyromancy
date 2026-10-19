@@ -5,6 +5,7 @@ import com.astune.gyromancy.client.canvas.CanvasClientState;
 import com.astune.gyromancy.client.compat.iris.IrisRenderBridge;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.FireballRenderer;
+import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.entity.ManaballRenderer;
 import com.astune.gyromancy.client.entity.MagicFieldRenderer;
 import com.lowdragmc.photon.client.compat.iris.IrisCompat;
@@ -31,6 +32,7 @@ public final class ClientEffectLifecycle {
         CrystalSpawnEffects.clear();
         ElementBallRenderer.clearClientState();
         FireballRenderer.clearClientState();
+        LightSwordRenderer.clearClientState();
         ManaballRenderer.clearClientState();
         MagicFieldRenderer.clearClientState();
         PhotonRuntimeFilterLayer.onClientLevelUnload();

@@ -44,8 +44,7 @@ public abstract class MagicBallEntity extends MagicEntity {
     public static final double DEFAULT_MAX_SPEED = 0.5;
     public static final double DEFAULT_MAX_DISTANCE = 128.0;
     private static final double DENSITY_SEARCH_HALF_SIZE = 2.5;
-    private static final double MAX_NEARBY_PROJECTILE_VOLUME = 3.0;
-
+    private static final double MAX_NEARBY_PROJECTILE_VOLUME = 110;
     private UUID boundArrayId;
     private ArrayRelativePosition arrayRelativePosition;
     private Vec3 parentRelativePosition;

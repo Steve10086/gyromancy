@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.Map;
 
-/** A light + motion instant spell with no accepted modifiers or child structures. */
+/** A star + motion instant spell with no accepted modifiers or child structures. */
 @RegisteredOp
 public final class LightSwordSpellOp extends EntityEffectOp {
     public static final ResourceLocation ID =
@@ -31,7 +31,7 @@ public final class LightSwordSpellOp extends EntityEffectOp {
 
         @Override
         public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("light"), OpInputMatcher.rune("motion"));
+            return List.of(OpInputMatcher.rune("star"), OpInputMatcher.rune("motion"));
         }
 
         @Override
@@ -54,7 +54,7 @@ public final class LightSwordSpellOp extends EntityEffectOp {
                 || DEFINITION.match().stream().anyMatch(matcher ->
                 inputs.stream().noneMatch(matcher::matches))) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
-                    "definition_rejected", "Light sword requires only light and motion")));
+                    "definition_rejected", "Light sword requires only star and motion")));
         }
         return new CompileResult.Success<>(new LightSwordSpellOp(boundary, matchedInputs, inputs));
     }

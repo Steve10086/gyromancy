@@ -63,6 +63,18 @@ public final class ModNetwork {
                 StampEditorSnapshotPacket::handleClient
         );
 
+        registrar.playToClient(
+                SpellArrayEditorSnapshotPacket.TYPE,
+                SpellArrayEditorSnapshotPacket.STREAM_CODEC,
+                SpellArrayEditorSnapshotPacket::handleClient
+        );
+
+        registrar.playToServer(
+                SubmitSpellArrayConfigPacket.TYPE,
+                SubmitSpellArrayConfigPacket.STREAM_CODEC,
+                SubmitSpellArrayConfigPacket::handleServer
+        );
+
         registrar.playToServer(
                 SubmitStampCarvingPacket.TYPE,
                 SubmitStampCarvingPacket.STREAM_CODEC,

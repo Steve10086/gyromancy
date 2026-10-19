@@ -208,7 +208,7 @@ public final class PlacementEmitOp extends EmitOp {
                 ? Vec3.ZERO : vector.normalize();
     }
 
-    private static double radius(PositionedGlyph circle) {
+    public static double radius(PositionedGlyph circle) {
         double area = Math.max(0.0, circle.length() * circle.width());
         return Math.sqrt(area) * 0.5;
     }

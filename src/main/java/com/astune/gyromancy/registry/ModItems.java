@@ -1,6 +1,7 @@
 package com.astune.gyromancy.registry;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.item.ArrayConfiguratorItem;
 import com.astune.gyromancy.item.CompassItem;
 import com.astune.gyromancy.item.DebugBrushItem;
 import com.astune.gyromancy.item.GuidebookItem;
@@ -68,6 +69,10 @@ public final class ModItems {
     /** Creative wand with a built-in all-elements mana id and no crystal socket. */
     public static final DeferredItem<CreativeWandItem> CREATIVE_WAND = ITEMS.register(
             "creative_wand", CreativeWandItem::new);
+
+    /** Configurable spell array item: shift-use edits the tree, use places it. */
+    public static final DeferredItem<ArrayConfiguratorItem> ARRAY_CONFIGURATOR = ITEMS.register(
+            "array_configurator", ArrayConfiguratorItem::new);
 
     /** Block item for the non-persistent rune carving table. */
     public static final DeferredItem<BlockItem> RUNE_CARVING_TABLE = ITEMS.register(
