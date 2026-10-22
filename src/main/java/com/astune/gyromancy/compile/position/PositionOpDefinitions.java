@@ -9,6 +9,6 @@ public final class PositionOpDefinitions {
     private PositionOpDefinitions() {}
 
     public static List<OpDefinition> definitions() {
-        return List.of(SpacingOp.DEFINITION);
+        return List.of(SpacingOp.DEFINITION, EngagingOp.DEFINITION);
     }
 }

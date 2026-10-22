@@ -552,6 +552,48 @@ class ArrayNodeCompilerTest {
     }
 
     @Test
+    void projectionUsesNestedPlacementEmitterPositions() {
+        PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph star = glyph("star", SymbolRole.CENTER_SYMBOL, 2);
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
+        PositionedGlyph emitterCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph emitterSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 5);
+        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
+        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 7);
+        PositionedGlyph quantity = glyph("secret_text_5", SymbolRole.PARAMETER_RUNE, 8);
+        PositionedGlyph shapeCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 9);
+        PositionedGlyph shapeFix = glyph("fix", SymbolRole.PARAMETER_RUNE, 10);
+        PositionedGlyph emptyCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 11);
+        PositionedGlyph sizeLayerOne = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 12);
+        PositionedGlyph sizeBitOne = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 13);
+        PositionedGlyph sizeLayerTwo = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 14);
+        PositionedGlyph sizeBitTwo = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 15);
+        PositionedGlyph sizeLayerThree = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 16);
+        PositionedGlyph sizeBitThree = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 17);
+        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 18);
+        PositionedGlyph projectedCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 19);
+        PositionedGlyph projectedStar = glyph("star", SymbolRole.CENTER_SYMBOL, 20);
+
+        GroupNode emitter = group(emitterCircle, new SymbolNode(emitterSplit),
+                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity),
+                        group(shapeCircle, new SymbolNode(shapeFix), group(emptyCircle),
+                                group(sizeLayerOne, new SymbolNode(sizeBitOne),
+                                        group(sizeLayerTwo, new SymbolNode(sizeBitTwo),
+                                                group(sizeLayerThree, new SymbolNode(sizeBitThree)))))));
+        GroupNode source = group(sourceCircle,
+                group(projectedCircle, new SymbolNode(projectedStar)));
+        GroupNode ast = group(outer, emitter, new SymbolNode(star), source, new SymbolNode(split));
+
+        @SuppressWarnings("unchecked")
+        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
+                ArrayNodeCompiler.compile(ast));
+        ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
+
+        assertEquals(1, root.positionOps().size());
+        assertInstanceOf(SpacingOp.class, root.positionOps().getFirst());
+    }
+
+    @Test
     void projectionDecodesDirectSecretTextSizeOverride() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
@@ -682,8 +724,8 @@ class ArrayNodeCompilerTest {
     void placementEmitFansOutAtDirectAnchorsAndPreservesEffectValues() {
         PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 2);
-        PositionedGlyph arrowA = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph arrowB = glyph("arrow", SymbolRole.PARAMETER_RUNE, 4);
+        PositionedGlyph arrowA = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3, new Vec3(1.0, 0.0, 0.0));
+        PositionedGlyph arrowB = glyph("arrow", SymbolRole.PARAMETER_RUNE, 4, new Vec3(0.0, 0.0, 1.0));
         GroupNode ast = group(circle, new SymbolNode(split), new SymbolNode(arrowA), new SymbolNode(arrowB));
 
         @SuppressWarnings("unchecked")
@@ -695,10 +737,11 @@ class ArrayNodeCompilerTest {
         List<EmitOp.Emission> placed = placement.transformEmissions(
                 List.of(original), OpRuntimeContext.empty().withEmissionOrigin(original.position()));
 
+        double placementRadius = PlacementEmitOp.radius(circle);
         assertEquals(2, placed.size());
-        assertEquals(original.position().add(arrowA.center().subtract(circle.center())),
+        assertEquals(original.position().add(arrowA.front().normalize().scale(placementRadius)),
                 placed.get(0).position());
-        assertEquals(original.position().add(arrowB.center().subtract(circle.center())),
+        assertEquals(original.position().add(arrowB.front().normalize().scale(placementRadius)),
                 placed.get(1).position());
         assertEquals(original.velocity(), placed.get(0).velocity());
         assertEquals(original.sizeScale(), placed.get(0).sizeScale());
@@ -903,14 +946,18 @@ class ArrayNodeCompilerTest {
     }
 
     private static PositionedGlyph glyph(String name, SymbolRole role, int id) {
+        return glyph(name, role, id, new Vec3(1.0, 0.0, 0.0));
+    }
+
+    private static PositionedGlyph glyph(String name, SymbolRole role, int id, Vec3 front) {
         BlockPos pos = new BlockPos(0, 64, 0);
         return new PositionedGlyph(
-                UUID.fromString("00000000-0000-0000-0000-00000000000" + id),
+                UUID.fromString(String.format("00000000-0000-0000-0000-%012d", id)),
                 id,
                 ResourceLocation.fromNamespaceAndPath("gyromancy", name),
                 0.9f,
                 role,
-                new Vec3(1.0, 0.0, 0.0),
+                front,
                 2.0,
                 1.0,
                 pos,

@@ -8,7 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Op-compatible provider of zero or more position-and-direction values.
@@ -29,40 +28,6 @@ public abstract class PositionOp implements CompiledOp {
         this.boundary = boundary;
         this.rawInputs = List.copyOf(inputs);
         this.color = color;
-    }
-
-    /**
-     * Stable per-activation pose slots. Slot identity and count stay fixed
-     * while {@link #pose(int, PositionContext)} returns the current pose of
-     * that slot on every evaluation.
-     */
-    public interface PoseSampler {
-        /** Number of slots; fixed for the lifetime of this sampler. */
-        int slotCount();
-
-        /** Current pose for one slot; empty when that slot is temporarily invalid. */
-        Optional<PositionValue> pose(int slot, PositionContext context);
-    }
-
-    /**
-     * Opens a stable sampler for one activation. The default implementation
-     * freezes {@link #provide(PositionContext)} into per-slot constants, so
-     * every provider stays usable without overriding this method.
-     */
-    public PoseSampler openSampler(PositionContext initialContext) {
-        List<PositionValue> snapshot = provide(initialContext);
-        return new PoseSampler() {
-            @Override
-            public int slotCount() {
-                return snapshot.size();
-            }
-
-            @Override
-            public Optional<PositionValue> pose(int slot, PositionContext context) {
-                if (slot < 0 || slot >= snapshot.size()) return Optional.empty();
-                return Optional.of(snapshot.get(slot));
-            }
-        };
     }
 
     /** Returns an immutable snapshot of this provider's results. */

@@ -3,6 +3,7 @@ package com.astune.gyromancy.ui.layout;
 import com.astune.gyromancy.client.ui.UiKey;
 import com.astune.gyromancy.client.ui.UiKeyRegistry;
 import com.astune.gyromancy.client.ui.CanvasLayoutGeometry;
+import com.astune.gyromancy.wand.WandMenu;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringReader;
@@ -23,7 +24,7 @@ class UiLayoutTest {
                 "canvas_editor", List.of("undo", "redo", "clear", "scale_down", "scale_up",
                         "done", "rotate_ccw", "rotate_cw", "mirror_horizontal", "mirror_vertical"),
                 "rune_carving", List.of("undo", "redo", "clear", "done"),
-                "stamp_carving", List.of("undo", "redo", "clear", "scale_down", "scale_up", "done"));
+                "stamp_carving", List.of("undo", "redo", "clear", "done"));
         for (String screenId : SCREEN_LAYOUTS) {
             UiLayout layout = UiLayout.load(screenId);
             assertEquals(screenId, layout.id());
@@ -41,8 +42,9 @@ class UiLayoutTest {
         UiLayout wand = UiLayout.load("wand");
         assertEquals(new UiRect(45, 36, 73, 72),
                 wand.bounds("wand.preview", 176, 227));
-        assertEquals(new UiRect(80, 112, 18, 18),
-                wand.bounds("wand.shard", 176, 227));
+        assertEquals(new UiRect(WandMenu.SHARD_SLOT_X, WandMenu.SHARD_SLOT_Y,
+                        WandMenu.SLOT_SIZE, WandMenu.SLOT_SIZE),
+                wand.bounds("wand.shard", WandMenu.SCREEN_WIDTH, WandMenu.SCREEN_HEIGHT));
         assertEquals(new UiRect(32, 32, 18, 18),
                 wand.bounds("wand.canvas.0", 176, 227));
         for (int index = 0; index < 4; index++) {
@@ -74,11 +76,22 @@ class UiLayoutTest {
     @Test
     void resolvesSlotGridPositionsFromData() {
         UiLayout layout = UiLayout.load("canvas_editor");
-        assertEquals(new UiRect(72, 147, 18, 18), layout.gridSlot("inventory.main", 0));
+        UiLayout.Element mainGrid = layout.element("inventory.main");
+        UiLayout.Element hotbarGrid = layout.element("inventory.hotbar");
+        UiRect mainOrigin = layout.gridSlot("inventory.main", 0);
+        UiRect mainOffset = layout.gridSlotOffset("inventory.main", 0);
+        int hotbarX = mainOrigin.x();
+        int hotbarY = mainOrigin.y() + mainGrid.rows() * mainGrid.stepY();
+
+        assertEquals(new UiRect(72, 147, 18, 18), mainOrigin);
         assertEquals(new UiRect(232, 191, 18, 18), layout.gridSlot("inventory.main", 26));
-        assertEquals(new UiRect(232, 213, 18, 18), layout.gridSlot("inventory.hotbar", 8));
-        assertEquals(new UiRect(3, -63, 18, 18), layout.gridSlotOffset("inventory.main", 0));
-        assertEquals(new UiRect(3, 3, 18, 18), layout.gridSlotOffset("inventory.hotbar", 0));
+        assertEquals(new UiRect(hotbarX + 8 * mainGrid.stepX(), hotbarY,
+                        (int) hotbarGrid.width(), (int) hotbarGrid.height()),
+                layout.gridSlot("inventory.hotbar", 8));
+        assertEquals(new UiRect(3, -63, 18, 18), mainOffset);
+        assertEquals(new UiRect(mainOffset.x(), mainOffset.y() + mainGrid.rows() * mainGrid.stepY(),
+                        (int) hotbarGrid.width(), (int) hotbarGrid.height()),
+                layout.gridSlotOffset("inventory.hotbar", 0));
         assertThrows(IllegalArgumentException.class,
                 () -> layout.gridSlot("canvas.viewport", 0));
         assertThrows(IllegalArgumentException.class,
@@ -96,9 +109,13 @@ class UiLayoutTest {
         assertEquals(new UiRect(69, 210, 182, 22), canvasDefault.inventoryFrame());
         assertEquals(new UiRect(69, 210, 182, 22), canvasDefault.inventorySlotOrigin());
         assertEquals(new UiRect(251, 218, 6, 6), canvasDefault.inventoryToggle());
-        assertEquals(new UiRect(72, 147, 18, 18),
-                canvas.bounds("inventory.main", 320, 240));
-        assertEquals(new UiRect(72, 213, 18, 18),
+        UiRect inventoryMain = canvas.bounds("inventory.main", 320, 240);
+        UiLayout.Element inventoryMainGrid = canvas.element("inventory.main");
+        UiLayout.Element inventoryHotbarGrid = canvas.element("inventory.hotbar");
+        assertEquals(new UiRect(72, 147, 18, 18), inventoryMain);
+        assertEquals(new UiRect(inventoryMain.x(),
+                        inventoryMain.y() + inventoryMainGrid.rows() * inventoryMainGrid.stepY(),
+                        (int) inventoryHotbarGrid.width(), (int) inventoryHotbarGrid.height()),
                 canvas.bounds("inventory.hotbar", 320, 240));
         CanvasLayoutGeometry canvasExpanded = CanvasLayoutGeometry.resolve(
                 canvas, 320, 240, 1, 1, true);
@@ -122,14 +139,18 @@ class UiLayoutTest {
         UiLayout stamp = UiLayout.load("stamp_carving");
         CanvasLayoutGeometry stampDefault = CanvasLayoutGeometry.resolve(
                 stamp, 320, 240, 1, 1, false);
+        UiRect stampToolbar = stamp.bounds("toolbar", stampDefault.viewport());
         assertEquals(new UiRect(12, 36, 204, 162), stampDefault.viewport());
         assertEquals(new UiRect(33, 36, 162, 162), stampDefault.canvas());
-        assertEquals(new UiRect(224, 36, 84, 112), stampDefault.toolbar());
+        assertEquals(new UiRect(stampToolbar.x(), stampDefault.canvas().y(),
+                stampToolbar.width(), stampToolbar.height()), stampDefault.toolbar());
         CanvasLayoutGeometry stampWide = CanvasLayoutGeometry.resolve(
                 stamp, 427, 240, 1, 1, false);
+        UiRect stampWideToolbar = stamp.bounds("toolbar", stampWide.viewport());
         assertEquals(new UiRect(12, 36, 311, 162), stampWide.viewport());
         assertEquals(new UiRect(86, 36, 162, 162), stampWide.canvas());
-        assertEquals(new UiRect(331, 36, 84, 112), stampWide.toolbar());
+        assertEquals(new UiRect(stampWideToolbar.x(), stampWide.canvas().y(),
+                stampWideToolbar.width(), stampWideToolbar.height()), stampWide.toolbar());
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.astune.gyromancy.compile.operator;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
-import com.astune.gyromancy.api.effect.MagicEffect;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.api.symbol.SymbolRole;
@@ -13,6 +12,7 @@ import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.array.compile.RegisteredOp;
+import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.array.runtime.RuntimeHandle;
 import com.astune.gyromancy.array.runtime.emit.EmitResult;
@@ -20,10 +20,8 @@ import com.astune.gyromancy.array.runtime.emit.EmittedObject;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasEntity;
 import com.astune.gyromancy.canvas.CanvasGlyph;
-import com.astune.gyromancy.compile.position.PositionContext;
 import com.astune.gyromancy.compile.position.PositionOp;
 import com.astune.gyromancy.compile.position.PositionOpDefinitions;
-import com.astune.gyromancy.compile.position.PositionValue;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
@@ -33,10 +31,10 @@ import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
 import com.astune.gyromancy.entity.projection.WandProjectionService;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,8 +47,9 @@ import static java.lang.Math.max;
 
 /**
  * Projects the glyphs enclosed by a canvas outer circle onto a fixed parallel
- * plane. Nested position groups turn this into a stable multi-projection
- * source: one plane per valid slot, driven per tick by a pose payload.
+ * plane. Placement structures authored inside the effect transform the base
+ * emission into final placements; every resulting emission becomes one fixed
+ * projection plane.
  */
 @RegisteredOp
 public final class ProjectionOp implements CompiledOp, PersistentOp {
@@ -61,6 +60,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
             OpInputMatcher.rawGroup(SymbolRole.OUTER_CIRCLE));
     private static final PositionCompiler POSITION_COMPILER =
             new PositionCompiler(PositionOpDefinitions.definitions());
+    private static final String RUNTIME_KEY = "__projection_runtime";
 
     public static final OpDefinition DEFINITION = new OpDefinition() {
         @Override
@@ -100,6 +100,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     private final List<PositionOp> positionOps;
     private final int sourceIndex;
     private final float sizeOverride;
+    private final boolean dynamicPlacement;
 
     private ProjectionOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                          List<OpInput> inputs) {
@@ -110,9 +111,14 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         this.positionOps = parts.positionOps();
         this.sourceIndex = parts.sourceIndex();
         this.sizeOverride = parts.sizeOverride();
+        this.dynamicPlacement = hasDynamicPlacement(this.inputs);
     }
 
-    /** Compiled position providers; empty keeps the legacy single-projection path. */
+    /**
+     * Position providers found inside the authored inputs. They are compile
+     * metadata used to distinguish placement groups from the source circle;
+     * runtime placement is consumed by the emit pipeline.
+     */
     public List<PositionOp> positionOps() {
         return positionOps;
     }
@@ -120,6 +126,11 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     /** Decoded direct secret-text size override; {@code 0} keeps the document size. */
     public float sizeOverride() {
         return sizeOverride;
+    }
+
+    /** Whether a direct placement structure tracks the source array frame. */
+    public boolean dynamicPlacement() {
+        return dynamicPlacement;
     }
 
     @Override
@@ -200,100 +211,200 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                         .toList());
         SurfaceFrame sourceFrame = sourceCircle.canvas().surfaceFrame();
 
-        if (positionOps.isEmpty()) {
-            CanvasDocument document = WandProjectionService.copySelectedGlyphsForProjection(
-                    sourceDocument, selected, sourceCircle.circle(), sourceFrame, manaId);
-            Vec3 offset = projectionOffset(context);
-            SurfaceFrame targetFrame = new SurfaceFrame(
-                    sourceFrame.origin().add(offset),
-                    sourceFrame.axisU(), sourceFrame.axisV(), sourceFrame.normal());
-            ProjectionCanvasEntity projection = ProjectionCanvasEntity.createFixed(
-                    level, targetFrame, document);
-            EmitResult result = new EmitResult();
-            if (!level.addFreshEntity(projection)) {
-                Gyromancy.LOGGER.warn(
-                        "[Projection] Failed to add fixed projection for root glyph #{}",
-                        boundary.glyphId());
-                return new RuntimeHandle(Map.of());
-            }
-            // The entity can be added from inside another canvas' onAdded callback,
-            // before the tracker emits StartTracking. Mirror the wand placement
-            // path so an already tracking client receives the raster immediately.
-            projection.broadcastSnapshot();
-            result.add(new EmittedObject(ID, ArrayObject.EntityRef.of(projection)));
-            return result.toRuntimeHandle();
+        List<EmitOp.Emission> emissions = emissions(context,
+                sourceFrame.origin().add(projectionOffset(context)));
+        if (emissions.isEmpty()) {
+            Gyromancy.LOGGER.warn(
+                    "[Projection] Root glyph #{} produced no placement emissions",
+                    boundary.glyphId());
+            return new RuntimeHandle(Map.of());
         }
 
-        ArrayObject array = context.array();
-        if (array == null) {
-            Gyromancy.LOGGER.warn(
-                    "[Projection] Position-driven projection for root glyph #{} has no bound array",
-                    boundary.glyphId());
-            return new RuntimeHandle(Map.of());
-        }
-        PositionContext initial = positionContext(context);
-        List<ProjectionCanvasEntity> projections = new ArrayList<>();
-        for (int positionIndex = 0; positionIndex < positionOps.size(); positionIndex++) {
-            PositionOp.PoseSampler sampler = positionOps.get(positionIndex).openSampler(initial);
-            for (int slot = 0; slot < sampler.slotCount(); slot++) {
-                Optional<PositionValue> pose = sampler.pose(slot, initial);
-                if (pose.isEmpty()) continue;
-                ProjectionCanvasEntity projection = createPoseProjection(level, sourceCircle,
-                        sourceDocument, selected, sourceFrame, manaId, pose.get(),
-                        array.arrayId(), positionIndex, slot, context);
-                if (projection != null) projections.add(projection);
-            }
-        }
-        if (projections.isEmpty()) {
-            Gyromancy.LOGGER.warn(
-                    "[Projection] Position-driven projection for root glyph #{} has no valid slots",
-                    boundary.glyphId());
-            return new RuntimeHandle(Map.of());
-        }
-        EmitResult result = new EmitResult();
-        for (ProjectionCanvasEntity projection : projections) {
-            result.add(new EmittedObject(ID, ArrayObject.EntityRef.of(projection)));
-        }
-        return result.toRuntimeHandle();
+        UUID arrayId = context.array() == null ? null : context.array().arrayId();
+        ProjectionRuntimeState state = new ProjectionRuntimeState(
+                emissions, sourceDocument, selected, sourceCircle, sourceFrame, manaId);
+        EmitResult result = emitBatch(level, context, state, arrayId, state.batchSize);
+        Map<String, Object> scratch = new HashMap<>(result.toRuntimeHandle().scratchData());
+        scratch.put(RUNTIME_KEY, state);
+        return new RuntimeHandle(Map.copyOf(scratch));
     }
 
-    private ProjectionCanvasEntity createPoseProjection(ServerLevel level, SourceCircle sourceCircle,
-                                                        CanvasDocument sourceDocument, Set<UUID> selected,
-                                                        SurfaceFrame sourceFrame, int manaId,
-                                                        PositionValue pose, UUID arrayId,
-                                                        int positionIndex, int slot,
-                                                        OpRuntimeContext context) {
-        Vec3 normal = pose.direction();
-        if (normal.lengthSqr() < 1.0E-8) normal = sourceFrame.normal();
-        normal = normal.normalize();
-        Vec3 center = pose.position().add(arrowOffset(context, normal));
-        // Each projection owns an independent document copy: the copy helper
-        // regenerates glyph UUIDs on every call, so sharing one document would
-        // make nested arrays collide.
-        CanvasDocument document = WandProjectionService.copySelectedGlyphsForProjection(
-                sourceDocument, selected, sourceCircle.circle(), sourceFrame, manaId);
-        SurfaceFrame targetFrame = SurfaceFrame.facing(center, normal, new Vec3(0.0, 1.0, 0.0));
-        ProjectionCanvasEntity projection = ProjectionCanvasEntity.createFixed(
-                level, targetFrame, document);
-        if (sizeOverride > 0.0F) projection.setProjectionSize(sizeOverride);
-        projection.setPayload(List.of(new ProjectionPosePayload(
-                arrayId, positionIndex, slot, MomentumOp.UpdateMode.DYNAMIC)));
-        if (!level.addFreshEntity(projection)) {
-            Gyromancy.LOGGER.warn(
-                    "[Projection] Failed to add pose projection for root glyph #{} slot {}",
-                    boundary.glyphId(), slot);
-            return null;
+    @Override
+    public void tick(OpRuntimeContext context, Map<String, Object> scratchData) {
+        ProjectionRuntimeState state = runtime(scratchData);
+        if (state == null || !state.hasPending() || context == null) return;
+        if (!(context.level() instanceof ServerLevel level)) return;
+        UUID arrayId = context.array() == null ? null : context.array().arrayId();
+        EmitResult result = emitBatch(level, context, state, arrayId, state.batchSize);
+        if (arrayId != null) {
+            ArrayEffectLifecycle.bindEmittedEntities(
+                    level, arrayId, result.toRuntimeHandle().scratchData());
         }
-        // The entity can be added from inside another canvas' onAdded callback,
-        // before the tracker emits StartTracking. Mirror the wand placement
-        // path so an already tracking client receives the raster immediately.
-        projection.broadcastSnapshot();
-        return projection;
+    }
+
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        ProjectionRuntimeState state = runtime(scratchData);
+        if (state != null) {
+            if (state.hasPending()) return true;
+            for (ArrayObject.EntityRef ref : state.emitted) {
+                if (context != null && context.level() != null
+                        && ref.resolve(context.level()) instanceof net.minecraft.world.entity.Entity entity
+                        && entity.isAlive()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return false;
+    }
+
+    private EmitResult emitBatch(ServerLevel level, OpRuntimeContext context,
+                                 ProjectionRuntimeState state, UUID arrayId, int requested) {
+        EmitResult result = new EmitResult();
+        int end = Math.min(state.nextIndex + Math.max(1, requested), state.emissions.size());
+        for (int index = state.nextIndex; index < end; index++) {
+            EmitOp.Emission emission = state.emissions.get(index);
+            Vec3 normal = dynamicPlacement
+                    ? dynamicPlacementNormal(context) : emission.velocity();
+            if (normal.lengthSqr() < 1.0E-8) normal = state.sourceFrame.normal();
+            normal = normal.normalize();
+            CanvasDocument document = WandProjectionService.copySelectedGlyphsForProjection(
+                    state.sourceDocument, state.selected, state.sourceCircle.circle(),
+                    state.sourceFrame, state.manaId);
+            SurfaceFrame targetFrame = SurfaceFrame.facing(
+                    emission.position(), normal, new Vec3(0.0, 1.0, 0.0));
+            ProjectionCanvasEntity projection = ProjectionCanvasEntity.createFixed(
+                    level, targetFrame, document);
+            if (sizeOverride > 0.0F) projection.setProjectionSize(sizeOverride);
+            List<EntityPayload> payloads = payloadFor(context);
+            if (!payloads.isEmpty()) projection.setPayload(payloads);
+            if (arrayId != null) projection.bindPayloadToArray(arrayId);
+            if (!level.addFreshEntity(projection)) {
+                Gyromancy.LOGGER.warn(
+                        "[Projection] Failed to add projection for root glyph #{}",
+                        boundary.glyphId());
+                continue;
+            }
+            projection.broadcastSnapshot();
+            state.emitted.add(ArrayObject.EntityRef.of(projection));
+            result.add(new EmittedObject(ID, ArrayObject.EntityRef.of(projection)));
+        }
+        state.nextIndex = end;
+        return result;
+    }
+
+    /**
+     * Applies the effect's own emit operators (arrows and placement
+     * structures) to one base projection emission, exactly like
+     * {@link EntityEffectOp#emissions}.
+     */
+    private List<EmitOp.Emission> emissions(OpRuntimeContext context, Vec3 basePosition) {
+        OpRuntimeContext emissionContext = context == null
+                ? OpRuntimeContext.empty().withEmissionOrigin(basePosition)
+                : context.withEmissionOrigin(basePosition);
+        List<EmitOp.Emission> resolved = List.of(new EmitOp.Emission(
+                basePosition, sourceNormal(context), 0.0, 1.0F, false));
+        for (OpInput input : inputs) {
+            if (!(input instanceof OpInput.Op op)
+                    || !(op.operator() instanceof EmitOp emitOp)) continue;
+            List<EmitOp.Emission> transformed = new ArrayList<>();
+            for (EmitOp.Emission emission : resolved) {
+                transformed.addAll(emitOp.transformEmissions(
+                        List.of(emission),
+                        emissionContext.withEmissionOrigin(emission.position())));
+            }
+            resolved = List.copyOf(transformed);
+        }
+        return resolved;
+    }
+
+    private Vec3 sourceNormal(OpRuntimeContext context) {
+        PositionedGlyph liveBoundary = context.liveGlyph(boundary);
+        Vec3 normal = liveBoundary.surface().normal();
+        return normal.lengthSqr() < 1.0E-8 ? Vec3.ZERO : normal.normalize();
+    }
+
+    private Vec3 dynamicPlacementNormal(OpRuntimeContext context) {
+        if (context == null) return boundary.surface().normal();
+        SurfaceFrame frame = context.frameFor(boundary);
+        return frame == null ? sourceNormal(context) : frame.normal();
+    }
+
+    private static boolean hasDynamicPlacement(List<OpInput> inputs) {
+        return inputs.stream()
+                .filter(OpInput.Op.class::isInstance)
+                .map(OpInput.Op.class::cast)
+                .map(OpInput.Op::operator)
+                .anyMatch(op -> op instanceof PlacementEmitOp placement
+                        && placement.dynamic());
+    }
+
+    /** Collects payloads contributed by this effect's direct emit operators. */
+    private List<EntityPayload> payloadFor(OpRuntimeContext context) {
+        List<EntityPayload> payloads = new ArrayList<>();
+        for (OpInput input : inputs) {
+            if (input instanceof OpInput.Op op
+                    && op.operator() instanceof EntityPayloadContributor contributor) {
+                contributor.contributeEntityPayloads(payloads, context);
+            }
+        }
+        return List.copyOf(payloads);
     }
 
     @Override
     public void deactivate(OpRuntimeContext context, Map<String, Object> scratchData) {
-        EmitResult.discardEmittedEntities(context.level(), scratchData);
+        ProjectionRuntimeState state = runtime(scratchData);
+        if (state != null) {
+            for (ArrayObject.EntityRef ref : state.emitted) {
+                if (context == null || context.level() == null) continue;
+                net.minecraft.world.entity.Entity entity = ref.resolve(context.level());
+                if (entity != null) entity.discard();
+            }
+            state.emitted.clear();
+            state.nextIndex = state.emissions.size();
+        }
+        if (context != null && context.level() != null) {
+            EmitResult.discardEmittedEntities(context.level(), scratchData);
+        }
+    }
+
+    private static ProjectionRuntimeState runtime(Map<String, Object> scratchData) {
+        Object value = scratchData == null ? null : scratchData.get(RUNTIME_KEY);
+        return value instanceof ProjectionRuntimeState state ? state : null;
+    }
+
+    static int batchSize(int total) {
+        return total <= 0 ? 0 : Math.max(1, (int) Math.ceil(total * 0.1));
+    }
+
+    private static final class ProjectionRuntimeState {
+        private final List<EmitOp.Emission> emissions;
+        private final CanvasDocument sourceDocument;
+        private final Set<UUID> selected;
+        private final SourceCircle sourceCircle;
+        private final SurfaceFrame sourceFrame;
+        private final int manaId;
+        private final int batchSize;
+        private final List<ArrayObject.EntityRef> emitted = new ArrayList<>();
+        private int nextIndex;
+
+        private ProjectionRuntimeState(List<EmitOp.Emission> emissions,
+                                       CanvasDocument sourceDocument, Set<UUID> selected,
+                                       SourceCircle sourceCircle, SurfaceFrame sourceFrame,
+                                       int manaId) {
+            this.emissions = List.copyOf(emissions);
+            this.sourceDocument = sourceDocument;
+            this.selected = Set.copyOf(selected);
+            this.sourceCircle = sourceCircle;
+            this.sourceFrame = sourceFrame;
+            this.manaId = manaId;
+            this.batchSize = batchSize(emissions.size());
+        }
+
+        private boolean hasPending() {
+            return nextIndex < emissions.size();
+        }
     }
 
     private Vec3 projectionOffset(OpRuntimeContext context) {
@@ -331,47 +442,6 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         return offset.add(normal.scale((arrowSizeSum - speed) + 0.2 * speed));
     }
 
-    /** Package-private per-tick arrow overlay used by the pose payload. */
-    Vec3 arrowOffset(Function<PositionedGlyph, PositionedGlyph> liveGlyph, Vec3 normal) {
-        return arrowOffset(liveGlyph, normal, Vec3.ZERO);
-    }
-
-    private Vec3 arrowOffset(OpRuntimeContext context, Vec3 normal) {
-        return arrowOffset(glyph -> context.liveGlyph(glyph), normal, Vec3.ZERO);
-    }
-
-    /** Builds the initial PositionContext from the activation-time runtime. */
-    private PositionContext positionContext(OpRuntimeContext context) {
-        PositionedGlyph compileGlyph = context.arrayRootGlyph() != null
-                ? context.arrayRootGlyph() : boundary;
-        SurfaceFrame compileFrame = context.compileFrame() == null
-                ? compileGlyph.surface() : context.compileFrame();
-        SurfaceFrame activationFrame = context.activationFrame() == null
-                ? compileFrame : context.activationFrame();
-        Vec3 activationOrigin = context.origin() != null
-                ? context.origin() : context.positionFor(boundary);
-        SurfaceFrame liveFrame = context.frameFor(boundary);
-        Vec3 liveOrigin = context.positionFor(boundary);
-        long tick = context.level() == null ? 0L : context.level().getGameTime();
-        PositionedGlyph liveGlyph = context.liveGlyph(compileGlyph);
-        double arraySize = Math.max(liveGlyph.length(), liveGlyph.width());
-        Vec3 arrayOrigin = context.array() == null
-                ? liveGlyph.center() : context.array().rootCircleGlyph().center();
-        Vec3 facing = liveFrame.normal();
-        double gravity = 0.0;
-        if (context.parent() instanceof MagicEffect effect) {
-            gravity = effect.gravity();
-            if (effect.entity() != null) facing = effect.entity().getLookAngle();
-        }
-        RandomSource random = context.level() == null
-                ? RandomSource.create() : context.level().getRandom();
-        return new PositionContext(
-                new PositionContext.Reference(compileFrame, compileGlyph.center()),
-                new PositionContext.Reference(activationFrame, activationOrigin),
-                new PositionContext.Reference(liveFrame, liveOrigin), tick,
-                arraySize, arrayOrigin, Vec3.ZERO, facing, gravity, random);
-    }
-
     private static ResolvedParts resolveParts(List<OpInput> inputs) {
         List<PositionOp> positions = new ArrayList<>();
         List<SecretText> sizeBits = new ArrayList<>();
@@ -383,11 +453,13 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                 if (secret != null) sizeBits.add(secret.type());
                 continue;
             }
-            PositionOp position = tryCompilePosition(input);
-            if (position != null) {
+            boolean provided = false;
+            for (PositionOp position : positionOpsOf(input)) {
+                if (positions.contains(position)) continue;
                 positions.add(position);
-                continue;
+                provided = true;
             }
+            if (provided) continue;
             if (sourceIndex < 0 && isOuterCircleInput(input)) sourceIndex = index;
         }
         float size = sizeBits.isEmpty() ? 0.0F : ShapeOp.decodeBinary(sizeBits);
@@ -395,25 +467,35 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     }
 
     /**
-     * Lenient position classification: a group that compiles into a PositionOp
-     * becomes a pose provider, anything else stays a source-circle candidate.
+     * Lenient position classification: a direct PositionOp, a placement
+     * structure carrying compiled PositionOp children, or a group that
+     * compiles into a PositionOp provides poses; anything else stays a
+     * source-circle candidate.
      */
-    private static PositionOp tryCompilePosition(OpInput input) {
-        if (input instanceof OpInput.Op op && op.operator() instanceof PositionOp position) {
-            return position;
+    private static List<PositionOp> positionOpsOf(OpInput input) {
+        if (input instanceof OpInput.Op op) {
+            if (op.operator() instanceof PositionOp position) return List.of(position);
+            List<PositionOp> nested = new ArrayList<>();
+            for (OpInput child : op.operator().inputs()) {
+                if (child instanceof OpInput.Op childOp
+                        && childOp.operator() instanceof PositionOp position) {
+                    nested.add(position);
+                }
+            }
+            return List.copyOf(nested);
         }
-        if (!(input instanceof OpInput.RawGroup raw)) return null;
+        if (!(input instanceof OpInput.RawGroup raw)) return List.of();
         try {
             CompileResult<CompiledOp> compiled = POSITION_COMPILER.compile(raw);
             if (compiled instanceof CompileResult.Success<CompiledOp> success
                     && success.value() instanceof PositionOp position) {
-                return position;
+                return List.of(position);
             }
         } catch (RuntimeException exception) {
             Gyromancy.LOGGER.debug("[Projection] Rejected position group: {}",
                     exception.getMessage());
         }
-        return null;
+        return List.of();
     }
 
     private static boolean isOuterCircleInput(OpInput input) {

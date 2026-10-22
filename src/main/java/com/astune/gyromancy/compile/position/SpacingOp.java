@@ -59,7 +59,6 @@ public final class SpacingOp extends PositionOp {
         public List<OpInputMatcher> accepted() {
             return List.of(
                     OpInputMatcher.secretText(),
-                    OpInputMatcher.rune("engaging"),
                     OpInputMatcher.rune("revert"),
                     OpInputMatcher.op(ShapeOp.class),
                     OpInputMatcher.op(VectorOp.class),
@@ -85,12 +84,11 @@ public final class SpacingOp extends PositionOp {
     private final ShapeOp shapeOp;
     private final VectorOp vectorOp;
     private final long quantity;
-    private final boolean engaging;
     private final boolean reverted;
 
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
-                      long quantity, boolean engaging, boolean reverted) {
+                      long quantity, boolean reverted) {
         super(ID, boundary, inputs,
                 SymbolCatalog.glyphColorFor(ResourceLocation.fromNamespaceAndPath(
                         Gyromancy.MODID, "fix")));
@@ -98,7 +96,6 @@ public final class SpacingOp extends PositionOp {
         this.shapeOp = shapeOp;
         this.vectorOp = vectorOp;
         this.quantity = quantity;
-        this.engaging = engaging;
         this.reverted = reverted;
     }
 
@@ -108,7 +105,6 @@ public final class SpacingOp extends PositionOp {
         ShapeOp shape = null;
         VectorOp vector = null;
         long quantity = 0L;
-        boolean engaging = false;
         boolean reverted = false;
 
         for (OpInput input : inputs) {
@@ -116,7 +112,6 @@ public final class SpacingOp extends PositionOp {
                 resolvedInputs.add(input);
                 SecretTextSymbol secretText = SecretTextSymbol.fromId(rune.glyph().symbolId());
                 if (secretText != null) quantity += secretText.type().ordinal() + 1L;
-                engaging |= "engaging".equals(rune.symbolName());
                 reverted |= "revert".equals(rune.symbolName());
                 continue;
             }
@@ -157,7 +152,7 @@ public final class SpacingOp extends PositionOp {
             return failure("spacing_quantity_too_large", "Spacing quantity exceeds the supported limit");
         }
         return new CompileResult.Success<>(new SpacingOp(boundary, matchedInputs,
-                resolvedInputs, shape, vector, quantity, engaging, reverted));
+                resolvedInputs, shape, vector, quantity, reverted));
     }
 
     private static CompileResult<CompiledOp> compileNested(GroupNode sourceGroup) {
@@ -243,91 +238,12 @@ public final class SpacingOp extends PositionOp {
             } while (!shape.isInside(fieldOffset, orientation));
 
             position = shapeCenter.add(fieldOffset);
-            Vec3 direction = engaging ? unit(arrayOrigin.subtract(position)) : arrayFacing;
+            Vec3 direction = arrayFacing;
             if (direction.lengthSqr() < 1.0E-8) direction = arrayFacing;
             if (reverted) direction = direction.scale(-1.0);
             result.add(new PositionValue(position, direction));
         }
         return List.copyOf(result);
-    }
-
-    /**
-     * Samples the local offsets once per activation and remaps them through
-     * the live frame on every evaluation, so slot identity and count stay
-     * stable while the array moves.
-     */
-    @Override
-    public PoseSampler openSampler(PositionContext initialContext) {
-        PositionContext initial = initialContext == null ? PositionContext.EMPTY : initialContext;
-        Vec3 arrayFacing = unit(reference(initial).frame().normal());
-        if (arrayFacing.lengthSqr() < 1.0E-8) arrayFacing = directionFallback();
-
-        Vec3 displacement = vectorOp == null ? Vec3.ZERO
-                : finiteOrZero(vectorOp.provide(initial.vectorContext()));
-        Vec3 shapeForward = displacement.lengthSqr() >= 1.0E-8
-                ? displacement.normalize().scale(-1.0) : arrayFacing;
-        MagicFieldShape shape = shapeOp == null ? defaultShape(initial)
-                : shapeOp.materializedShape().orElseGet(() -> defaultShape(initial));
-        ShapeOrientation orientation = new ShapeOrientation(shapeForward, 0.0F);
-        AABB localBounds = shape.bounds(ShapeOrientation.IDENTITY);
-        RandomSource random = initial.random();
-        List<Vec3> localOffsets = new ArrayList<>((int) quantity);
-
-        for (int index = 0; index < (int) quantity; index++) {
-            Vec3 local;
-            Vec3 fieldOffset;
-            do {
-                local = new Vec3(
-                        randomBetween(random, localBounds.minX, localBounds.maxX),
-                        randomBetween(random, localBounds.minY, localBounds.maxY),
-                        randomBetween(random, localBounds.minZ, localBounds.maxZ));
-                fieldOffset = orientation.toFieldSpace(local);
-            } while (!shape.isInside(fieldOffset, orientation));
-            localOffsets.add(local);
-        }
-        return new SpacingPoseSampler(List.copyOf(localOffsets));
-    }
-
-    private final class SpacingPoseSampler implements PoseSampler {
-        private final List<Vec3> localOffsets;
-
-        private SpacingPoseSampler(List<Vec3> localOffsets) {
-            this.localOffsets = localOffsets;
-        }
-
-        @Override
-        public int slotCount() {
-            return localOffsets.size();
-        }
-
-        @Override
-        public java.util.Optional<PositionValue> pose(int slot, PositionContext context) {
-            if (slot < 0 || slot >= localOffsets.size()) return java.util.Optional.empty();
-            PositionContext effective = context == null ? PositionContext.EMPTY : context;
-
-            Vec3 arrayOrigin = effective.arrayOrigin();
-            Vec3 arrayFacing = unit(reference(effective).frame().normal());
-            if (arrayFacing.lengthSqr() < 1.0E-8) arrayFacing = directionFallback();
-
-            Vec3 displacement = vectorOp == null ? Vec3.ZERO
-                    : finiteOrZero(vectorOp.provide(effective.vectorContext()));
-            Vec3 shapeForward = displacement.lengthSqr() >= 1.0E-8
-                    ? displacement.normalize().scale(-1.0) : arrayFacing;
-            ShapeOrientation orientation = new ShapeOrientation(shapeForward, 0.0F);
-            Vec3 position = arrayOrigin.add(displacement)
-                    .add(orientation.toFieldSpace(localOffsets.get(slot)));
-            if (!isFinite(position)) return java.util.Optional.empty();
-
-            Vec3 direction = engaging ? unit(arrayOrigin.subtract(position)) : arrayFacing;
-            if (direction.lengthSqr() < 1.0E-8) direction = arrayFacing;
-            if (reverted) direction = direction.scale(-1.0);
-            return java.util.Optional.of(new PositionValue(position, direction));
-        }
-    }
-
-    private static boolean isFinite(Vec3 vector) {
-        return vector != null && Double.isFinite(vector.x)
-                && Double.isFinite(vector.y) && Double.isFinite(vector.z);
     }
 
     private static PositionContext.Reference reference(PositionContext context) {
@@ -404,6 +320,6 @@ public final class SpacingOp extends PositionOp {
                 .map(VectorOp.class::cast)
                 .findFirst().orElse(null);
         return new SpacingOp(boundary(), matchedInputs, inputs, shape, vector,
-                quantity, engaging, reverted);
+                quantity, reverted);
     }
 }
