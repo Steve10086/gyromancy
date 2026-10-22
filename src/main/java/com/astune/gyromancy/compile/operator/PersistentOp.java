@@ -9,4 +9,10 @@ public interface PersistentOp extends CompiledOp {
     RuntimeHandle activate(OpRuntimeContext ctx);
 
     void deactivate(OpRuntimeContext ctx, Map<String, Object> scratchData);
+
+    default void tick(OpRuntimeContext ctx, Map<String, Object> scratchData) {}
+
+    default boolean isAlive(OpRuntimeContext ctx, Map<String, Object> scratchData) {
+        return true;
+    }
 }

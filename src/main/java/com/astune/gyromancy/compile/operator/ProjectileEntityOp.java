@@ -80,6 +80,11 @@ public abstract class ProjectileEntityOp  extends EntityEffectOp {
         }
     }
 
+    @Override
+    public boolean isAlive(OpRuntimeContext ctx, Map<String, Object> scratchData) {
+        return anyEmittedEntityAlive(ctx, scratchData);
+    }
+
     public abstract MagicBallEntity create(Level level, Vec3 pos, Vec3 velocity, Vec3 acceleration, float size);
 
     private static String describePayload(EntityPayload payload) {

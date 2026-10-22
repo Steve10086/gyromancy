@@ -50,20 +50,21 @@ public final class SpellArrayRasterizer {
             throw new IllegalArgumentException("Spell array config has no children");
         }
         SpellArrayLayout.PlacedGroup root = SpellArrayLayout.compute(config);
+        double outerCircleSize = root.radius() * 2.0;
 
         int physicalSize = (int) Math.clamp(
-                (long) Math.ceil(config.rootSize() - 1.0E-6), 1,
+                (long) Math.ceil(outerCircleSize - 1.0E-6), 1,
                 CanvasDocument.MAX_PHYSICAL_SIZE);
         int resolutionScale = (int) Math.clamp(
-                (long) Math.ceil(config.rootSize() * 4.0), 2,
+                (long) Math.ceil(outerCircleSize * 4.0), 2,
                 CanvasDocument.MAX_RESOLUTION_SCALE);
         int resolution = CanvasDocument.PIXELS_PER_BLOCK * resolutionScale;
-        double pixelsPerBlock = resolution / (double) physicalSize;
+        double pixelsPerBlock = resolution / outerCircleSize;
 
         Raster raster = new Raster(resolution);
         List<CanvasGlyph> glyphs = new ArrayList<>();
         List<UUID> preOrder = new ArrayList<>();
-        writeGroup(raster, root, 0.0, 0.0, physicalSize, pixelsPerBlock,
+        writeGroup(raster, root, 0.0, 0.0, outerCircleSize, pixelsPerBlock,
                 resolver, glyphs, preOrder);
 
         CanvasDocument document = new CanvasDocument(
@@ -76,13 +77,13 @@ public final class SpellArrayRasterizer {
                                    SpellArrayLayout.PlacedGroup group,
                                    double centerU,
                                    double centerV,
-                                   int physicalSize,
+                                   double outerCircleSize,
                                    double pixelsPerBlock,
                                    TemplateResolver resolver,
                                    List<CanvasGlyph> glyphs,
                                    List<UUID> preOrder) {
-        int centerPixelX = raster.pixelFor(0.5 + centerU / physicalSize);
-        int centerPixelY = raster.pixelFor(0.5 - centerV / physicalSize);
+        int centerPixelX = raster.pixelFor(0.5 + centerU / outerCircleSize);
+        int centerPixelY = raster.pixelFor(0.5 - centerV / outerCircleSize);
         int radiusPixels = Math.max(1, (int) Math.round(group.radius() * pixelsPerBlock));
         int thickness = Math.max(MIN_RING_THICKNESS,
                 (int) Math.round(radiusPixels * RING_THICKNESS_FRACTION));
@@ -99,10 +100,10 @@ public final class SpellArrayRasterizer {
                 SpellSymbolOrientation.UP.frontY(),
                 group.radius() * 2.0,
                 group.radius() * 2.0,
-                0.5 + (centerU - group.radius()) / physicalSize,
-                0.5 + (centerU + group.radius()) / physicalSize,
-                0.5 - (centerV + group.radius()) / physicalSize,
-                0.5 - (centerV - group.radius()) / physicalSize,
+                0.5 + (centerU - group.radius()) / outerCircleSize,
+                0.5 + (centerU + group.radius()) / outerCircleSize,
+                0.5 - (centerV + group.radius()) / outerCircleSize,
+                0.5 - (centerV - group.radius()) / outerCircleSize,
                 toCellArray(ringCells),
                 infiniteMana()));
         preOrder.add(groupUuid);
@@ -111,10 +112,10 @@ public final class SpellArrayRasterizer {
             double childU = centerU + child.centerU();
             double childV = centerV + child.centerV();
             if (child instanceof SpellArrayLayout.PlacedGroup nested) {
-                writeGroup(raster, nested, childU, childV, physicalSize,
+                writeGroup(raster, nested, childU, childV, outerCircleSize,
                         pixelsPerBlock, resolver, glyphs, preOrder);
             } else if (child instanceof SpellArrayLayout.PlacedRune rune) {
-                writeRune(raster, rune, childU, childV, physicalSize,
+                writeRune(raster, rune, childU, childV, outerCircleSize,
                         pixelsPerBlock, resolver, glyphs, preOrder);
             }
         }
@@ -124,7 +125,7 @@ public final class SpellArrayRasterizer {
                                   SpellArrayLayout.PlacedRune rune,
                                   double centerU,
                                   double centerV,
-                                  int physicalSize,
+                                  double outerCircleSize,
                                   double pixelsPerBlock,
                                   TemplateResolver resolver,
                                   List<CanvasGlyph> glyphs,
@@ -185,10 +186,10 @@ public final class SpellArrayRasterizer {
                 rune.spec().orientation().frontY(),
                 size,
                 size,
-                0.5 + (centerU - size * 0.5) / physicalSize,
-                0.5 + (centerU + size * 0.5) / physicalSize,
-                0.5 - (centerV + size * 0.5) / physicalSize,
-                0.5 - (centerV - size * 0.5) / physicalSize,
+                0.5 + (centerU - size * 0.5) / outerCircleSize,
+                0.5 + (centerU + size * 0.5) / outerCircleSize,
+                0.5 - (centerV + size * 0.5) / outerCircleSize,
+                0.5 - (centerV - size * 0.5) / outerCircleSize,
                 toCellArray(cells),
                 infiniteMana()));
         preOrder.add(runeUuid);

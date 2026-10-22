@@ -1,7 +1,6 @@
 package com.astune.gyromancy.compile.operator;
 
 import com.astune.gyromancy.Gyromancy;
-import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.effect.InstantEffect;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.element.ManaElements;
@@ -29,7 +28,7 @@ import java.util.Map;
 public final class CrushSpellOp extends EntityEffectOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "crush");
-    private static final String FIRED_KEY_PREFIX = "__instant_fired/";
+    private static final int ALIVE_TICKS = 10;
     private static final double DIRECTION_EPSILON = 1.0E-8;
 
     public static final OpDefinition DEFINITION = new OpDefinition() {
@@ -99,12 +98,6 @@ public final class CrushSpellOp extends EntityEffectOp {
 
     @Override
     public RuntimeHandle activate(OpRuntimeContext context) {
-        String firedKey = FIRED_KEY_PREFIX + boundary.glyphUuid();
-        ArrayObject array = context.array();
-        if (array != null && Boolean.TRUE.equals(array.scratchData().get(firedKey))) {
-            return new RuntimeHandle(Map.of());
-        }
-
         float radius = scale(context);
         Vec3 normal = context.normalFor(boundary);
         double arrowResidual = upwardComponent(context, normal);
@@ -124,7 +117,12 @@ public final class CrushSpellOp extends EntityEffectOp {
             new InstantEffect(context.level(), emission.position(), radius, normal, payloads)
                     .executeOnce();
         }
-        return new RuntimeHandle(Map.of(firedKey, true));
+        return instantHandle(context);
+    }
+
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        return instantAlive(context, scratchData, ALIVE_TICKS);
     }
 
     @Override

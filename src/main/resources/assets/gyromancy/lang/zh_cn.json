@@ -199,13 +199,15 @@
   "screen.gyromancy.array_configurator.size_auto": "自动",
   "screen.gyromancy.array_configurator.add_rune": "添加符文",
   "screen.gyromancy.array_configurator.add_group": "添加子圆环",
+  "screen.gyromancy.array_configurator.group_selected": "包入新圆环",
+  "screen.gyromancy.array_configurator.dissolve_group": "解散圆环",
   "screen.gyromancy.array_configurator.move_up": "上移",
   "screen.gyromancy.array_configurator.move_down": "下移",
   "screen.gyromancy.array_configurator.remove": "删除",
   "screen.gyromancy.array_configurator.rotate": "旋转",
   "screen.gyromancy.array_configurator.size_minus": "缩小",
   "screen.gyromancy.array_configurator.size_plus": "放大",
-  "screen.gyromancy.array_configurator.hint": "选择节点后可调整大小与朝向",
+  "screen.gyromancy.array_configurator.hint": "Ctrl+点击多选符文或圆环；可调整大小与朝向",
   "message.gyromancy.array_configurator.empty": "请先配置至少一个符文（潜行右键打开菜单）",
   "message.gyromancy.array_configurator.failed": "无法生成法阵图案"
 }

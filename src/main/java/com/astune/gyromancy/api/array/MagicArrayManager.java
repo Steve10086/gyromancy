@@ -45,6 +45,10 @@ public class MagicArrayManager {
 
     // ── phrase5 array-object tracking ──
     private final Map<UUID, ArrayObject> activeArrays = new HashMap<>();
+    private final Map<UUID, Set<UUID>> glyphToArrays = new HashMap<>();
+    private final Map<UUID, Set<UUID>> arraysByRoot = new HashMap<>();
+    private final Map<UUID, Set<UUID>> arraysByCanvas = new HashMap<>();
+    private final Map<UUID, Set<UUID>> glyphsByCanvas = new HashMap<>();
     private final Map<UUID, UUID> glyphToArray = new HashMap<>(); // glyphUuid → arrayId
 
     public MagicArrayManager() {
@@ -117,6 +121,7 @@ public class MagicArrayManager {
             }
             assignParent(child, parent);
         }
+        sortDirectChildren();
     }
 
     // ═══════════════════ arrays ═══════════════════
@@ -173,13 +178,29 @@ public class MagicArrayManager {
     }
 
     public void registerGlyph(PositionedGlyph glyph) {
-        PositionedGlyph previous = glyphIndex.get(glyph.glyphUuid());
-        if (previous != null && previous.glyphId() != glyph.glyphId()) {
-            glyphIdIndex.remove(previous.glyphId());
-        }
-        glyphIndex.put(glyph.glyphUuid(), glyph);
-        glyphIdIndex.put(glyph.glyphId(), glyph.glyphUuid());
+        indexGlyph(glyph);
         rebuildHierarchyFromGeometry();
+    }
+
+    /** Registers a batch and rebuilds hierarchy only once. */
+    public void registerGlyphs(Collection<PositionedGlyph> glyphs) {
+        refreshGlyphs(glyphs);
+    }
+
+    /**
+     * Applies a batch of geometry updates, rebuilds the global hierarchy once,
+     * then updates only the active arrays that reference the changed glyphs.
+     */
+    public void refreshGlyphs(Collection<PositionedGlyph> glyphs) {
+        if (glyphs == null || glyphs.isEmpty()) return;
+        Map<UUID, PositionedGlyph> changed = new HashMap<>();
+        for (PositionedGlyph glyph : glyphs) {
+            indexGlyph(glyph);
+            changed.put(glyph.glyphUuid(), glyph);
+        }
+        if (changed.isEmpty()) return;
+        rebuildHierarchyFromGeometry();
+        refreshActiveArrays(changed);
     }
 
     /**
@@ -188,22 +209,46 @@ public class MagicArrayManager {
      * exact same normalized strokes.
      */
     public void refreshGlyph(PositionedGlyph glyph) {
-        registerGlyph(glyph);
-        for (Map.Entry<UUID, ArrayObject> entry : new ArrayList<>(activeArrays.entrySet())) {
-            ArrayObject array = entry.getValue();
-            boolean changed = array.rootCircleGlyph().glyphUuid().equals(glyph.glyphUuid())
-                    || array.boundGlyphs().stream()
-                    .anyMatch(bound -> bound.glyphUuid().equals(glyph.glyphUuid()));
-            if (!changed) continue;
+        refreshGlyphs(List.of(glyph));
+    }
 
-            PositionedGlyph root = array.rootCircleGlyph().glyphUuid().equals(glyph.glyphUuid())
-                    ? glyph : array.rootCircleGlyph();
+    private void indexGlyph(PositionedGlyph glyph) {
+        PositionedGlyph previous = glyphIndex.put(glyph.glyphUuid(), glyph);
+        if (previous != null && previous.glyphId() != glyph.glyphId()) {
+            glyphIdIndex.remove(previous.glyphId());
+        }
+        glyphIdIndex.put(glyph.glyphId(), glyph.glyphUuid());
+        if (previous != null) removeGlyphFromCanvasIndex(previous);
+        glyph.sourceCanvasId().ifPresent(canvasId -> glyphsByCanvas
+                .computeIfAbsent(canvasId, ignored -> new LinkedHashSet<>())
+                .add(glyph.glyphUuid()));
+    }
+
+    private void removeGlyphFromCanvasIndex(PositionedGlyph glyph) {
+        glyph.sourceCanvasId().ifPresent(canvasId -> {
+            Set<UUID> glyphs = glyphsByCanvas.get(canvasId);
+            if (glyphs == null) return;
+            glyphs.remove(glyph.glyphUuid());
+            if (glyphs.isEmpty()) glyphsByCanvas.remove(canvasId);
+        });
+    }
+
+    private void refreshActiveArrays(Map<UUID, PositionedGlyph> changed) {
+        Set<UUID> affectedArrays = new LinkedHashSet<>();
+        for (UUID glyphId : changed.keySet()) {
+            affectedArrays.addAll(glyphToArrays.getOrDefault(glyphId, Set.of()));
+        }
+        for (UUID arrayId : affectedArrays) {
+            ArrayObject array = activeArrays.get(arrayId);
+            if (array == null) continue;
+            PositionedGlyph root = changed.getOrDefault(
+                    array.rootCircleGlyph().glyphUuid(), array.rootCircleGlyph());
             List<PositionedGlyph> bound = array.boundGlyphs().stream()
-                    .map(existing -> existing.glyphUuid().equals(glyph.glyphUuid()) ? glyph : existing)
+                    .map(existing -> changed.getOrDefault(existing.glyphUuid(), existing))
                     .toList();
-            activeArrays.put(entry.getKey(), new ArrayObject(
-                    array.arrayId(), root, bound,
-                    array.compilationEffectEndTick(), array.scratchData()));
+            activeArrays.put(arrayId, new ArrayObject(
+                    array.arrayId(), root, bound, array.compilationEffectEndTick(),
+                    array.scratchData(), array.manaElements()));
         }
     }
 
@@ -234,7 +279,10 @@ public class MagicArrayManager {
         if (removed != null && removed.role() == SymbolRole.OUTER_CIRCLE) {
             claimedCircleCompilations.remove(removed.glyphUuid());
         }
-        if (removed != null) detachGlyph(removed);
+        if (removed != null) {
+            removeGlyphFromCanvasIndex(removed);
+            detachGlyph(removed);
+        }
         return removed;
     }
 
@@ -244,7 +292,10 @@ public class MagicArrayManager {
         if (glyph != null && glyph.role() == SymbolRole.OUTER_CIRCLE) {
             claimedCircleCompilations.remove(glyph.glyphUuid());
         }
-        if (glyph != null) detachGlyph(glyph);
+        if (glyph != null) {
+            removeGlyphFromCanvasIndex(glyph);
+            detachGlyph(glyph);
+        }
         return glyph;
     }
 
@@ -315,6 +366,10 @@ public class MagicArrayManager {
      * legacy saves. New-format saves replace this result with their explicit
      * parent relations after all glyphs have been restored.
      */
+    public void rebuildHierarchy() {
+        rebuildHierarchyFromGeometry();
+    }
+
     private void rebuildHierarchyFromGeometry() {
         parentCircleByGlyph.clear();
         directChildrenByCircle.clear();
@@ -323,6 +378,13 @@ public class MagicArrayManager {
                 .sorted(Comparator.comparingDouble(MagicArrayManager::boundsArea)
                         .thenComparingInt(PositionedGlyph::glyphId))
                 .forEach(this::claimUnparentedChildren);
+        sortDirectChildren();
+    }
+
+    private void sortDirectChildren() {
+        for (List<PositionedGlyph> children : directChildrenByCircle.values()) {
+            children.sort(Comparator.comparingInt(PositionedGlyph::glyphId));
+        }
     }
 
     private static double boundsArea(PositionedGlyph glyph) {
@@ -347,7 +409,6 @@ public class MagicArrayManager {
         if (children.stream().noneMatch(child -> child.glyphUuid().equals(glyph.glyphUuid()))) {
             children.add(glyph);
         }
-        directChildrenByCircle.get(parent.glyphUuid()).sort(Comparator.comparingInt(PositionedGlyph::glyphId));
     }
 
     private boolean wouldCreateParentCycle(UUID child, UUID parent) {
@@ -399,24 +460,71 @@ public class MagicArrayManager {
     public void registerArrayObj(ArrayObject arr) {
         claimedCircleCompilations.add(arr.rootCircleGlyph().glyphUuid());
         ArrayObject previous = activeArrays.put(arr.arrayId(), arr);
-        if (previous != null) {
-            for (PositionedGlyph pg : previous.allBoundGlyphs()) {
-                glyphToArray.remove(pg.glyphUuid(), arr.arrayId());
-            }
-        }
-        for (PositionedGlyph pg : arr.allBoundGlyphs()) {
-            glyphToArray.put(pg.glyphUuid(), arr.arrayId());
-        }
+        if (previous != null) removeArrayIndexes(previous);
+        addArrayIndexes(arr);
     }
 
     public void unregisterArrayObj(UUID arrayId) {
         ArrayObject arr = activeArrays.remove(arrayId);
         if (arr != null) {
-            for (PositionedGlyph pg : arr.allBoundGlyphs()) {
-                glyphToArray.remove(pg.glyphUuid(), arrayId);
-            }
+            removeArrayIndexes(arr);
             releaseCircleCompilation(arr.rootCircleGlyph().glyphUuid());
         }
+    }
+
+    private void addArrayIndexes(ArrayObject arr) {
+        UUID arrayId = arr.arrayId();
+        Set<UUID> rootIds = arraysByRoot.computeIfAbsent(
+                arr.rootCircleGlyph().glyphUuid(), ignored -> new LinkedHashSet<>());
+        rootIds.add(arrayId);
+
+        Set<UUID> glyphIds = new LinkedHashSet<>();
+        glyphIds.add(arr.rootCircleGlyph().glyphUuid());
+        for (PositionedGlyph glyph : arr.boundGlyphs()) {
+            glyphIds.add(glyph.glyphUuid());
+        }
+        for (UUID glyphId : glyphIds) {
+            glyphToArray.put(glyphId, arrayId);
+            glyphToArrays.computeIfAbsent(glyphId, ignored -> new LinkedHashSet<>())
+                    .add(arrayId);
+        }
+        for (PositionedGlyph glyph : arr.allBoundGlyphs()) {
+            glyph.sourceCanvasId().ifPresent(canvasId -> arraysByCanvas
+                    .computeIfAbsent(canvasId, ignored -> new LinkedHashSet<>())
+                    .add(arrayId));
+        }
+        arr.rootCircleGlyph().sourceCanvasId().ifPresent(canvasId -> arraysByCanvas
+                .computeIfAbsent(canvasId, ignored -> new LinkedHashSet<>())
+                .add(arrayId));
+    }
+
+    private void removeArrayIndexes(ArrayObject arr) {
+        UUID arrayId = arr.arrayId();
+        removeIndexValue(arraysByRoot, arr.rootCircleGlyph().glyphUuid(), arrayId);
+
+        Set<UUID> glyphIds = new LinkedHashSet<>();
+        glyphIds.add(arr.rootCircleGlyph().glyphUuid());
+        for (PositionedGlyph glyph : arr.boundGlyphs()) {
+            glyphIds.add(glyph.glyphUuid());
+        }
+        for (UUID glyphId : glyphIds) {
+            removeIndexValue(glyphToArrays, glyphId, arrayId);
+            if (arrayId.equals(glyphToArray.get(glyphId))) glyphToArray.remove(glyphId);
+        }
+        for (PositionedGlyph glyph : arr.allBoundGlyphs()) {
+            glyph.sourceCanvasId().ifPresent(canvasId ->
+                    removeIndexValue(arraysByCanvas, canvasId, arrayId));
+        }
+        arr.rootCircleGlyph().sourceCanvasId().ifPresent(canvasId ->
+                removeIndexValue(arraysByCanvas, canvasId, arrayId));
+    }
+
+    private static void removeIndexValue(Map<UUID, Set<UUID>> index,
+                                         UUID key, UUID value) {
+        Set<UUID> values = index.get(key);
+        if (values == null) return;
+        values.remove(value);
+        if (values.isEmpty()) index.remove(key);
     }
 
     public ArrayObject getArrayForGlyph(UUID glyphUuid) {
@@ -433,15 +541,20 @@ public class MagicArrayManager {
     }
 
     public List<ArrayObject> getArrayObjsForGlyph(UUID glyphUuid) {
-        return activeArrays.values().stream()
-                .filter(array -> array.allBoundGlyphs().stream()
-                        .anyMatch(glyph -> glyph.glyphUuid().equals(glyphUuid)))
+        Set<UUID> arrayIds = glyphToArrays.get(glyphUuid);
+        if (arrayIds == null || arrayIds.isEmpty()) return List.of();
+        return arrayIds.stream()
+                .map(activeArrays::get)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
     public List<ArrayObject> getArrayObjsForRoot(UUID rootGlyphUuid) {
-        return activeArrays.values().stream()
-                .filter(array -> array.rootCircleGlyph().glyphUuid().equals(rootGlyphUuid))
+        Set<UUID> arrayIds = arraysByRoot.get(rootGlyphUuid);
+        if (arrayIds == null || arrayIds.isEmpty()) return List.of();
+        return arrayIds.stream()
+                .map(activeArrays::get)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -451,18 +564,21 @@ public class MagicArrayManager {
      * interrupted save can preserve more than one runtime for the same glyph.
      */
     public List<ArrayObject> getArrayObjsForCanvas(UUID canvasId) {
-        return activeArrays.values().stream()
-                .filter(array -> array.allBoundGlyphs().stream()
-                        .anyMatch(glyph -> glyph.sourceCanvasId()
-                                .filter(canvasId::equals).isPresent()))
+        Set<UUID> arrayIds = arraysByCanvas.get(canvasId);
+        if (arrayIds == null || arrayIds.isEmpty()) return List.of();
+        return arrayIds.stream()
+                .map(activeArrays::get)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
     /** Finds registered world glyphs owned by a canvas without consulting its document cache. */
     public List<PositionedGlyph> getGlyphsForCanvas(UUID canvasId) {
-        return glyphIndex.values().stream()
-                .filter(glyph -> glyph.sourceCanvasId()
-                        .filter(canvasId::equals).isPresent())
+        Set<UUID> glyphIds = glyphsByCanvas.get(canvasId);
+        if (glyphIds == null || glyphIds.isEmpty()) return List.of();
+        return glyphIds.stream()
+                .map(glyphIndex::get)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -471,7 +587,7 @@ public class MagicArrayManager {
         if (existing != null) {
             activeArrays.put(arrayId, new ArrayObject(
                     existing.arrayId(), existing.rootCircleGlyph(), existing.boundGlyphs(),
-                    existing.compilationEffectEndTick(), data));
+                    existing.compilationEffectEndTick(), data, existing.manaElements()));
         }
     }
 

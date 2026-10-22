@@ -72,7 +72,12 @@ public final class LightSwordSpellOp extends EntityEffectOp {
         SummonParameters summon = summonParameters(context);
         new InstantEffect(context.level(), summon.position(), summon.size(), summon.facing(),
                 List.of(new SummonLightSwordOp(summon.size()))).executeOnce();
-        return new RuntimeHandle(Map.of());
+        return instantHandle(context);
+    }
+
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        return instantAlive(context, scratchData, LightSwordLogic.LIFETIME);
     }
 
     /** Captures the source array geometry once; later array movement cannot steer the sword. */

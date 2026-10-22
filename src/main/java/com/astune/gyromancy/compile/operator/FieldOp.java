@@ -94,6 +94,11 @@ public abstract class FieldOp extends EntityEffectOp {
         EmitResult.discardEmittedEntities(context.level(), scratchData);
     }
 
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        return anyEmittedEntityAlive(context, scratchData);
+    }
+
     /**
      * Creates the stationary field. Shapes, direction, element, and energy
      * are supplied by the concrete field entity/op rather than by momentum.

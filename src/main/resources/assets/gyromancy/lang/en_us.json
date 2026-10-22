@@ -199,13 +199,15 @@
   "screen.gyromancy.array_configurator.size_auto": "Auto",
   "screen.gyromancy.array_configurator.add_rune": "Add rune",
   "screen.gyromancy.array_configurator.add_group": "Add sub-circle",
+  "screen.gyromancy.array_configurator.group_selected": "Group selected",
+  "screen.gyromancy.array_configurator.dissolve_group": "Dissolve circle",
   "screen.gyromancy.array_configurator.move_up": "Move up",
   "screen.gyromancy.array_configurator.move_down": "Move down",
   "screen.gyromancy.array_configurator.remove": "Remove",
   "screen.gyromancy.array_configurator.rotate": "Rotate",
   "screen.gyromancy.array_configurator.size_minus": "Size -",
   "screen.gyromancy.array_configurator.size_plus": "Size +",
-  "screen.gyromancy.array_configurator.hint": "Select a node, then edit size or orientation",
+  "screen.gyromancy.array_configurator.hint": "Ctrl+click: multi-select runes/circles; edit size",
   "message.gyromancy.array_configurator.empty": "Configure at least one rune first (Shift + right-click)",
   "message.gyromancy.array_configurator.failed": "The array pattern could not be generated"
 }

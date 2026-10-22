@@ -4,6 +4,7 @@ import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.array.spell.SpellArrayConfig;
 import com.astune.gyromancy.array.spell.SpellArrayLayout;
 import com.astune.gyromancy.array.spell.SpellArrayNodeSpec;
+import com.astune.gyromancy.array.spell.SpellArrayTreeEdit;
 import com.astune.gyromancy.array.spell.SpellSymbolOrientation;
 import com.astune.gyromancy.client.ui.ScreenUiLayout;
 import com.astune.gyromancy.client.ui.UiKey;
@@ -38,6 +39,8 @@ public final class SpellArrayEditorScreen extends Screen {
     private static final UiKey<Button> ROOT_PLUS = UiKey.button("root_plus");
     private static final UiKey<Button> ADD_RUNE = UiKey.button("add_rune");
     private static final UiKey<Button> ADD_GROUP = UiKey.button("add_group");
+    private static final UiKey<Button> GROUP_SELECTED = UiKey.button("group_selected");
+    private static final UiKey<Button> DISSOLVE_GROUP = UiKey.button("dissolve_group");
     private static final UiKey<Button> MOVE_UP = UiKey.button("move_up");
     private static final UiKey<Button> MOVE_DOWN = UiKey.button("move_down");
     private static final UiKey<Button> REMOVE = UiKey.button("remove");
@@ -46,9 +49,19 @@ public final class SpellArrayEditorScreen extends Screen {
     private static final UiKey<Button> SIZE_PLUS = UiKey.button("size_plus");
     private static final UiKey<Button> DONE = UiKey.button("done");
 
-    private static final int ROW_HEIGHT = 12;
-    private static final int PICKER_ROW_HEIGHT = 12;
-    private static final int INDENT_PER_DEPTH = 8;
+    private static final int ROW_HEIGHT = UI_LAYOUT.intMetric("rowHeight");
+    private static final int PICKER_ROW_HEIGHT = UI_LAYOUT.intMetric("pickerRowHeight");
+    private static final int INDENT_PER_DEPTH = UI_LAYOUT.intMetric("indentPerDepth");
+    private static final int TREE_INSET_X = UI_LAYOUT.intMetric("treeInsetX");
+    private static final int TREE_INSET_Y = UI_LAYOUT.intMetric("treeInsetY");
+    private static final int ROW_TEXT_OFFSET_Y = UI_LAYOUT.intMetric("rowTextOffsetY");
+    private static final int PICKER_SWATCH_INSET = UI_LAYOUT.intMetric("pickerSwatchInset");
+    private static final int PICKER_SWATCH_SIZE = UI_LAYOUT.intMetric("pickerSwatchSize");
+    private static final int PICKER_TEXT_OFFSET_X = UI_LAYOUT.intMetric("pickerTextOffsetX");
+    private static final int BACKGROUND_COLOR =
+            UI_LAYOUT.color("background", 0xC0101018);
+    private static final int TREE_COLOR = UI_LAYOUT.color("tree.area", 0xC0101018);
+    private static final int PICKER_COLOR = UI_LAYOUT.color("picker.area", 0xE0181824);
 
     private final InteractionHand hand;
     private final int baseRevision;
@@ -58,7 +71,7 @@ public final class SpellArrayEditorScreen extends Screen {
 
     private double rootSize;
     private List<SpellArrayNodeSpec> rootChildren;
-    private List<Integer> selection = List.of();
+    private List<List<Integer>> selection = List.of();
     private int treeScroll;
     private int pickerScroll;
     private boolean pickerOpen;
@@ -95,6 +108,10 @@ public final class SpellArrayEditorScreen extends Screen {
         addRenderableWidget(ui.addButton(ADD_RUNE, button -> pickerOpen = true));
         addRenderableWidget(ui.addButton(ADD_GROUP,
                 button -> insertNode(new SpellArrayNodeSpec.Group(List.of()))));
+        addRenderableWidget(ui.addButton(GROUP_SELECTED,
+                button -> groupSelectedNodes()));
+        addRenderableWidget(ui.addButton(DISSOLVE_GROUP,
+                button -> dissolveSelectedGroup()));
         addRenderableWidget(ui.addButton(MOVE_UP, button -> moveSelected(-1)));
         addRenderableWidget(ui.addButton(MOVE_DOWN, button -> moveSelected(1)));
         addRenderableWidget(ui.addButton(REMOVE, button -> removeSelected()));
@@ -111,6 +128,14 @@ public final class SpellArrayEditorScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY,
+                                 float partialTick) {
+        UiRect background = ui.bounds("background");
+        graphics.fill(background.x(), background.y(),
+                background.right(), background.bottom(), BACKGROUND_COLOR);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         renderLabels(graphics);
@@ -124,34 +149,35 @@ public final class SpellArrayEditorScreen extends Screen {
     private void renderLabels(GuiGraphics graphics) {
         UiRect titleBounds = ui.bounds("title");
         graphics.drawCenteredString(font, title,
-                titleBounds.x() + titleBounds.width() / 2, titleBounds.y(), 0xFFFFFFFF);
+                titleBounds.x() + titleBounds.width() / 2, titleBounds.y(),
+                UI_LAYOUT.color("title", 0xFFFFFFFF));
 
         UiRect rootBounds = ui.bounds("root_size");
         graphics.drawCenteredString(font,
                 Component.translatable("screen.gyromancy.array_configurator.root_size",
                         formatSize(rootSize)),
-                rootBounds.x() + rootBounds.width() / 2, rootBounds.y(), 0xFFE8E8E8);
+                rootBounds.x() + rootBounds.width() / 2, rootBounds.y(),
+                UI_LAYOUT.color("root_size", 0xFFE8E8E8));
 
-        UiRect treeTitle = ui.bounds("tree.title");
-        graphics.drawString(font,
-                Component.translatable(pickerOpen
-                        ? "screen.gyromancy.array_configurator.picker_title"
-                        : "screen.gyromancy.array_configurator.tree_title"),
-                treeTitle.x(), treeTitle.y(), 0xFFBFBFBF);
+        String titleId = pickerOpen ? "picker.title" : "tree.title";
+        UiLayout.Element titleElement = UI_LAYOUT.element(titleId);
+        UiRect treeTitle = ui.bounds(titleId);
+        graphics.drawString(font, Component.translatable(titleElement.text()),
+                treeTitle.x(), treeTitle.y(), UI_LAYOUT.color(titleId, 0xFFBFBFBF));
 
+        UiLayout.Element hintElement = UI_LAYOUT.element("hint");
         UiRect hint = ui.bounds("hint");
-        graphics.drawString(font,
-                Component.translatable("screen.gyromancy.array_configurator.hint"),
-                hint.x(), hint.y(), 0xFF909090);
+        graphics.drawString(font, Component.translatable(hintElement.text()),
+                hint.x(), hint.y(), UI_LAYOUT.color("hint", 0xFF909090));
     }
 
     private void renderTree(GuiGraphics graphics) {
         graphics.fill(treeArea.x(), treeArea.y(),
-                treeArea.right(), treeArea.bottom(), 0xC0101018);
+                treeArea.right(), treeArea.bottom(), TREE_COLOR);
         if (rows.isEmpty()) {
             graphics.drawString(font,
                     Component.translatable("screen.gyromancy.array_configurator.no_nodes"),
-                    treeArea.x() + 4, treeArea.y() + 4, 0xFF808080);
+                    treeArea.x() + TREE_INSET_X, treeArea.y() + TREE_INSET_Y, 0xFF808080);
             return;
         }
         graphics.enableScissor(treeArea.x(), treeArea.y(),
@@ -162,20 +188,21 @@ public final class SpellArrayEditorScreen extends Screen {
             if (index >= rows.size()) break;
             Row row = rows.get(index);
             int y = treeArea.y() + line * ROW_HEIGHT;
-            boolean selected = row.path().equals(selection);
+            boolean selected = isSelected(row.path());
             if (selected) {
                 graphics.fill(treeArea.x(), y - 1,
                         treeArea.right(), y + ROW_HEIGHT - 2, 0x8040A0FF);
             }
-            int x = treeArea.x() + 3 + row.depth() * INDENT_PER_DEPTH;
-            graphics.drawString(font, rowLabel(row), x, y + 1, rowColor(row, selected), false);
+            int x = treeArea.x() + TREE_INSET_X + row.depth() * INDENT_PER_DEPTH;
+            graphics.drawString(font, rowLabel(row), x, y + ROW_TEXT_OFFSET_Y,
+                    rowColor(row, selected), false);
         }
         graphics.disableScissor();
     }
 
     private void renderPicker(GuiGraphics graphics) {
         graphics.fill(pickerArea.x(), pickerArea.y(),
-                pickerArea.right(), pickerArea.bottom(), 0xE0181824);
+                pickerArea.right(), pickerArea.bottom(), PICKER_COLOR);
         graphics.enableScissor(pickerArea.x(), pickerArea.y(),
                 pickerArea.right(), pickerArea.bottom());
         int visibleRows = visibleRows(pickerArea);
@@ -185,9 +212,13 @@ public final class SpellArrayEditorScreen extends Screen {
             Symbol symbol = pickerSymbols.get(index);
             int y = pickerArea.y() + line * PICKER_ROW_HEIGHT;
             int color = symbol.glyphColor() | 0xFF000000;
-            graphics.fill(pickerArea.x() + 2, y + 2, pickerArea.x() + 10, y + 10, color);
+            int swatchX = pickerArea.x() + PICKER_SWATCH_INSET;
+            int swatchY = y + PICKER_SWATCH_INSET;
+            graphics.fill(swatchX, swatchY,
+                    swatchX + PICKER_SWATCH_SIZE, swatchY + PICKER_SWATCH_SIZE, color);
             graphics.drawString(font, symbolName(symbol.id()),
-                    pickerArea.x() + 14, y + 2, 0xFFE8E8E8, false);
+                    pickerArea.x() + PICKER_TEXT_OFFSET_X, y + 2,
+                    0xFFE8E8E8, false);
         }
         graphics.disableScissor();
     }
@@ -237,7 +268,12 @@ public final class SpellArrayEditorScreen extends Screen {
         if (button == 0 && inside(treeArea, mouseX, mouseY)) {
             int index = treeScroll + (int) ((mouseY - treeArea.y()) / ROW_HEIGHT);
             if (index >= 0 && index < rows.size()) {
-                selection = rows.get(index).path();
+                List<Integer> path = rows.get(index).path();
+                if (hasControlDown()) {
+                    toggleSelection(path);
+                } else {
+                    selection = List.of(path);
+                }
                 updateButtons();
             }
             return true;
@@ -283,27 +319,29 @@ public final class SpellArrayEditorScreen extends Screen {
     }
 
     private void adjustSelectedSize(double direction) {
-        SpellArrayNodeSpec node = nodeAtOrNull(selection);
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        SpellArrayNodeSpec node = nodeAtOrNull(path);
         if (node instanceof SpellArrayNodeSpec.Rune rune) {
-            setNode(selection, rune.withSize(rune.size()
+            setNode(path, rune.withSize(rune.size()
                     + direction * SpellArrayNodeSpec.Rune.SIZE_STEP));
             afterEdit();
             return;
         }
         if (node instanceof SpellArrayNodeSpec.Group group) {
             double current = group.hasExplicitSize()
-                    ? group.size() : currentDerivedDiameter();
-            setNode(selection, group.withSize(current
+                    ? group.size() : currentDerivedDiameter(path);
+            setNode(path, group.withSize(current
                     + direction * SpellArrayNodeSpec.Group.SIZE_STEP));
             afterEdit();
         }
     }
 
     /** Diameter the layout currently gives the selected sub-circle while it is on auto. */
-    private double currentDerivedDiameter() {
+    private double currentDerivedDiameter(List<Integer> path) {
         SpellArrayLayout.PlacedNode node = SpellArrayLayout.compute(
                 new SpellArrayConfig(rootSize, rootChildren));
-        for (int index : selection) {
+        for (int index : path) {
             if (!(node instanceof SpellArrayLayout.PlacedGroup group)
                     || index < 0 || index >= group.children().size()) {
                 return 0.0;
@@ -315,61 +353,99 @@ public final class SpellArrayEditorScreen extends Screen {
     }
 
     private void rotateSelected() {
-        SpellArrayNodeSpec node = nodeAtOrNull(selection);
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        SpellArrayNodeSpec node = nodeAtOrNull(path);
         if (!(node instanceof SpellArrayNodeSpec.Rune rune)) return;
-        setNode(selection, rune.withOrientation(rune.orientation().next()));
+        setNode(path, rune.withOrientation(rune.orientation().next()));
         afterEdit();
     }
 
     private void insertNode(SpellArrayNodeSpec node) {
-        SpellArrayNodeSpec selected = nodeAtOrNull(selection);
+        List<Integer> targetPath = selection.isEmpty() ? null : selection.getLast();
+        SpellArrayNodeSpec selected = targetPath == null ? null : nodeAtOrNull(targetPath);
         if (selected == null) {
             List<SpellArrayNodeSpec> next = new ArrayList<>(rootChildren);
             next.add(node);
             rootChildren = List.copyOf(next);
-            selection = List.of(next.size() - 1);
+            selection = List.of(List.of(next.size() - 1));
         } else if (selected instanceof SpellArrayNodeSpec.Group group) {
             List<SpellArrayNodeSpec> next = new ArrayList<>(group.children());
             next.add(node);
-            setNode(selection, group.withChildren(next));
-            selection = appendedPath(selection, next.size() - 1);
+            setNode(targetPath, group.withChildren(next));
+            selection = List.of(appendedPath(targetPath, next.size() - 1));
         } else {
-            List<Integer> parentPath = selection.subList(0, selection.size() - 1);
-            List<SpellArrayNodeSpec> parentList = listAt(selection);
-            int index = selection.get(selection.size() - 1);
+            List<Integer> parentPath = parentPath(targetPath);
+            List<SpellArrayNodeSpec> parentList = listAt(targetPath);
+            int index = targetPath.getLast();
             List<SpellArrayNodeSpec> next = new ArrayList<>(parentList);
             next.add(index + 1, node);
             replaceList(parentPath, next);
-            selection = appendedPath(parentPath, index + 1);
+            selection = List.of(appendedPath(parentPath, index + 1));
         }
         afterEdit();
     }
 
     private void removeSelected() {
-        if (selection.isEmpty()) return;
-        List<Integer> parentPath = selection.subList(0, selection.size() - 1);
-        List<SpellArrayNodeSpec> parentList = listAt(selection);
-        int index = selection.get(selection.size() - 1);
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        List<Integer> parentPath = parentPath(path);
+        List<SpellArrayNodeSpec> parentList = listAt(path);
+        int index = path.getLast();
         List<SpellArrayNodeSpec> next = new ArrayList<>(parentList);
         next.remove(index);
         replaceList(parentPath, next);
-        selection = parentPath;
+        selection = parentPath.isEmpty() ? List.of() : List.of(parentPath);
         afterEdit();
     }
 
     private void moveSelected(int delta) {
-        if (selection.isEmpty()) return;
-        List<Integer> parentPath = selection.subList(0, selection.size() - 1);
-        List<SpellArrayNodeSpec> parentList = listAt(selection);
-        int index = selection.get(selection.size() - 1);
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        List<Integer> parentPath = parentPath(path);
+        List<SpellArrayNodeSpec> parentList = listAt(path);
+        int index = path.getLast();
         int target = index + delta;
         if (target < 0 || target >= parentList.size()) return;
         List<SpellArrayNodeSpec> next = new ArrayList<>(parentList);
         SpellArrayNodeSpec moved = next.remove(index);
         next.add(target, moved);
         replaceList(parentPath, next);
-        selection = appendedPath(parentPath, target);
+        selection = List.of(appendedPath(parentPath, target));
         afterEdit();
+    }
+
+    private void groupSelectedNodes() {
+        SpellArrayTreeEdit.groupNodes(rootChildren, selection).ifPresent(result -> {
+            rootChildren = result.roots();
+            selection = List.of(result.groupPath());
+            afterEdit();
+        });
+    }
+
+    private void dissolveSelectedGroup() {
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        SpellArrayTreeEdit.dissolveGroup(rootChildren, path).ifPresent(result -> {
+            rootChildren = result.roots();
+            selection = result.selection().isEmpty()
+                    ? List.of() : List.of(result.selection());
+            afterEdit();
+        });
+    }
+
+    private List<Integer> singleSelection() {
+        return selection.size() == 1 ? selection.getFirst() : null;
+    }
+
+    private boolean isSelected(List<Integer> path) {
+        return selection.contains(path);
+    }
+
+    private void toggleSelection(List<Integer> path) {
+        List<List<Integer>> next = new ArrayList<>(selection);
+        if (!next.remove(path)) next.add(path);
+        selection = List.copyOf(next);
     }
 
     private SpellArrayNodeSpec nodeAtOrNull(List<Integer> path) {
@@ -425,6 +501,8 @@ public final class SpellArrayEditorScreen extends Screen {
         rebuildRows();
         changed = true;
         updateButtons();
+        List<Integer> path = singleSelection();
+        if (path != null) ensureSelectionVisible(path);
     }
 
     private void rebuildRows() {
@@ -432,6 +510,25 @@ public final class SpellArrayEditorScreen extends Screen {
         collectRows(rootChildren, List.of(), 0);
         int maxScroll = Math.max(0, rows.size() - visibleRows(treeArea));
         treeScroll = Math.clamp(treeScroll, 0, maxScroll);
+    }
+
+    private void ensureSelectionVisible(List<Integer> path) {
+        int rowIndex = -1;
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).path().equals(path)) {
+                rowIndex = index;
+                break;
+            }
+        }
+        if (rowIndex < 0) return;
+        int visibleRows = visibleRows(treeArea);
+        if (rowIndex < treeScroll) {
+            treeScroll = rowIndex;
+        } else if (rowIndex >= treeScroll + visibleRows) {
+            treeScroll = rowIndex - visibleRows + 1;
+        }
+        treeScroll = Math.clamp(treeScroll, 0,
+                Math.max(0, rows.size() - visibleRows));
     }
 
     private void collectRows(List<SpellArrayNodeSpec> nodes, List<Integer> parentPath, int depth) {
@@ -446,8 +543,9 @@ public final class SpellArrayEditorScreen extends Screen {
     }
 
     private void updateButtons() {
-        SpellArrayNodeSpec selected = nodeAtOrNull(selection);
-        boolean hasSelection = !selection.isEmpty();
+        List<Integer> path = singleSelection();
+        SpellArrayNodeSpec selected = path == null ? null : nodeAtOrNull(path);
+        boolean hasSelection = path != null;
         Button moveUp = ui.require(MOVE_UP);
         Button moveDown = ui.require(MOVE_DOWN);
         Button remove = ui.require(REMOVE);
@@ -456,9 +554,13 @@ public final class SpellArrayEditorScreen extends Screen {
         Button sizePlus = ui.require(SIZE_PLUS);
         ui.require(ROOT_MINUS).active = rootSize > SpellArrayConfig.MIN_ROOT_SIZE;
         ui.require(ROOT_PLUS).active = rootSize < SpellArrayConfig.MAX_ROOT_SIZE;
-        moveUp.active = hasSelection && selection.getLast() > 0;
-        moveDown.active = hasSelection && selection.getLast()
-                < listAt(selection).size() - 1;
+        ui.require(GROUP_SELECTED).active =
+                SpellArrayTreeEdit.canGroupNodes(rootChildren, selection);
+        ui.require(DISSOLVE_GROUP).active =
+                selected instanceof SpellArrayNodeSpec.Group;
+        moveUp.active = hasSelection && path.getLast() > 0;
+        moveDown.active = hasSelection && path.getLast()
+                < listAt(path).size() - 1;
         remove.active = hasSelection;
         boolean runeSelected = selected instanceof SpellArrayNodeSpec.Rune;
         boolean groupSelected = selected instanceof SpellArrayNodeSpec.Group;
@@ -477,6 +579,10 @@ public final class SpellArrayEditorScreen extends Screen {
             sizeMinus.active = false;
             sizePlus.active = false;
         }
+    }
+
+    private static List<Integer> parentPath(List<Integer> path) {
+        return List.copyOf(path.subList(0, path.size() - 1));
     }
 
     private static List<Integer> appendedPath(List<Integer> path, int last) {

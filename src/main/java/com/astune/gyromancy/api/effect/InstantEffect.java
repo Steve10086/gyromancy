@@ -46,8 +46,7 @@ public final class InstantEffect implements MagicEffect {
     public void executeOnce() {
         if (executed) return;
         executed = true;
-        EntityTickContext ctx = EntityTickContext.forInstant(
-                this, runtimeData, position, bounds(), facing, (float) (radius * 2.0), 0.0);
+        EntityTickContext ctx = EntityTickContext.of(this, runtimeData);
         PayloadRunner.run(payload, ctx);
         finish();
     }
@@ -87,6 +86,16 @@ public final class InstantEffect implements MagicEffect {
     @Override
     public Vec3 position() {
         return position;
+    }
+
+    @Override
+    public Vec3 effectFacing() {
+        return facing;
+    }
+
+    @Override
+    public float effectSize() {
+        return (float) (radius * 2.0);
     }
 
     @Override

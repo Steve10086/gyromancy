@@ -1,5 +1,6 @@
 package com.astune.gyromancy.api.effect;
 
+import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -9,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The host contract shared by entity-backed magic effects and non-entity
@@ -57,6 +59,83 @@ public interface MagicEffect {
     }
 
     default void setXRot(float xRot) {
+    }
+
+    /**
+     * Unified orientation entry point used by payloads.
+     *
+     * <p>Entity-backed hosts keep the existing yaw/pitch primitive; free
+     * surfaces override this to update their own orientation frame without an
+     * intermediate yaw-then-pitch state.</p>
+     */
+    default void setEffectDirection(Vec3 direction) {
+        if (direction == null || direction.lengthSqr() < 1.0E-8) return;
+        Vec3 normalized = direction.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-normalized.x, normalized.z));
+        float pitch = (float) -Math.toDegrees(Math.asin(normalized.y));
+        setYRot(yaw);
+        setXRot(pitch);
+    }
+
+    /** The array this effect is bound to, when it was emitted by one. */
+    default @Nullable UUID boundArrayId() {
+        return null;
+    }
+
+    /** Current world frame of {@link #boundArrayId()}; hosts resolve it once. */
+    default @Nullable SurfaceFrame currentArrayFrame() {
+        return null;
+    }
+
+    /** Direction this effect currently faces. */
+    default Vec3 effectFacing() {
+        Entity entity = entity();
+        return entity == null ? Vec3.ZERO : entity.getLookAngle();
+    }
+
+    /** Velocity observed by payloads for this tick. */
+    default Vec3 effectVelocity() {
+        return getDeltaMovement();
+    }
+
+    /** Acceleration contributed by the host for this tick. */
+    default Vec3 effectAcceleration() {
+        return Vec3.ZERO;
+    }
+
+    /** Activation owner (array or entity) used by payloads such as FollowingOp. */
+    default Object effectParent() {
+        return null;
+    }
+
+    default boolean isFullyGrown() {
+        return true;
+    }
+
+    default boolean hasImpact() {
+        return false;
+    }
+
+    default boolean hasBlockImpact() {
+        return false;
+    }
+
+    default float effectSize() {
+        return 1.0F;
+    }
+
+    default float targetEffectSize() {
+        return effectSize();
+    }
+
+    default double averageElementLevel() {
+        return 0.0;
+    }
+
+    default void setTargetVolume(double volume) {
+    }
+
+    default void setAverageElementLevel(double level) {
     }
 
     default RandomSource getRandom() {

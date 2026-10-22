@@ -6,7 +6,7 @@ import com.astune.gyromancy.array.compile.OpDefinitionRegistry;
 import com.astune.gyromancy.compile.operator.CrushSpellOp;
 import com.astune.gyromancy.compile.operator.LightSwordSpellOp;
 import com.astune.gyromancy.entity.projectile.LightSwordBlockDamage;
-import com.astune.gyromancy.compile.operator.LoopOp;
+import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.compile.operator.TriggerOp;
 import com.astune.gyromancy.element.ElementChunkEventHandler;
 import com.astune.gyromancy.element.ElementTickProcessor;
@@ -76,7 +76,7 @@ public class Gyromancy {
         NeoForge.EVENT_BUS.<ServerTickEvent.Pre>addListener(
                 TriggerOp::onServerTick);
         NeoForge.EVENT_BUS.<ServerTickEvent.Post>addListener(
-                LoopOp::onServerTick);
+                ArrayEffectLifecycle::onServerTick);
 
         // Chunk lifecycle for element tracking
         NeoForge.EVENT_BUS.<ChunkEvent.Load>addListener(

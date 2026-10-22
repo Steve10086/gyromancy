@@ -27,7 +27,7 @@ import java.util.List;
 
 /** Aggregates placements supplied by direct arrows and compiled position groups. */
 @RegisteredOp
-public final class PlacementEmitOp extends EmitOp {
+public final class PlacementEmitOp extends EmitOp implements EntityPayloadContributor {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "placement_emit");
     private static final ResourceLocation ENTRY_SYMBOL =
@@ -51,6 +51,7 @@ public final class PlacementEmitOp extends EmitOp {
             return List.of(
                     OpInputMatcher.rune("arrow"),
                     OpInputMatcher.rune("arrow_up"),
+                    OpInputMatcher.rune("loop"),
                     OpInputMatcher.op(PositionOp.class),
                     OpInputMatcher.rawGroup(SymbolRole.OUTER_CIRCLE));
         }
@@ -74,26 +75,51 @@ public final class PlacementEmitOp extends EmitOp {
             }
 
             List<OpInput> resolvedInputs = new ArrayList<>();
+            boolean dynamic = false;
             for (OpInput input : inputs) {
                 if (input instanceof OpInput.RawGroup
                         || input instanceof OpInput.Op op
                         && op.operator() instanceof PositionOp) continue;
+                if (input instanceof OpInput.Rune rune
+                        && "loop".equals(rune.symbolName())) {
+                    dynamic = true;
+                }
                 resolvedInputs.add(input);
             }
             resolvedInputs.addAll(((CompileResult.Success<List<OpInput.Op>>) compiledPositions).value());
             return new CompileResult.Success<>(new PlacementEmitOp(
-                    boundary, matchedInputs, resolvedInputs));
+                    boundary, matchedInputs, resolvedInputs, dynamic));
         }
     };
 
+    private final boolean dynamic;
+
     private PlacementEmitOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                            List<OpInput> inputs) {
+                            List<OpInput> inputs, boolean dynamic) {
         super(ID, boundary, matchedInputs, inputs);
+        this.dynamic = dynamic;
+    }
+
+    /** Whether the placement continuously tracks the source array facing. */
+    public boolean dynamic() {
+        return dynamic;
     }
 
     @Override
     public PlacementEmitOp copyWithInputs(List<OpInput> inputs) {
-        return new PlacementEmitOp(boundary(), matchedInputs(), inputs);
+        boolean dynamic = inputs.stream()
+                .filter(OpInput.Rune.class::isInstance)
+                .map(OpInput.Rune.class::cast)
+                .anyMatch(rune -> "loop".equals(rune.symbolName()));
+        return new PlacementEmitOp(boundary(), matchedInputs(), inputs, dynamic);
+    }
+
+    @Override
+    public void contributeEntityPayloads(List<EntityPayload> payloads,
+                                         OpRuntimeContext context) {
+        if (dynamic) {
+            payloads.add(new PlacementDirectionPayload());
+        }
     }
 
     @Override

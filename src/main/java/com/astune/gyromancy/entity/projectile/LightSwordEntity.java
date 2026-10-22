@@ -114,6 +114,12 @@ public final class LightSwordEntity extends Entity {
     }
 
     @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        double range = Math.max(1.0, swordSize() * 10.0) * 64.0 * getViewScale();
+        return distance < range * range;
+    }
+
+    @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
         super.onSyncedDataUpdated(accessor);
         if (SIZE.equals(accessor)) refreshDimensions();

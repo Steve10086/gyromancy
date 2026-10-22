@@ -17,7 +17,7 @@ import com.astune.gyromancy.array.compile.StaticCompiler;
 import com.astune.gyromancy.array.compile.StaticResolveContext;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.compile.operator.PersistentOp;
-import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
+import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModSymbols;
 import com.astune.gyromancy.symbol.FloodFillExtractor.ExtractedGlyph;
@@ -33,17 +33,88 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /** Incremental recognition and compilation boundary for placed canvases. */
 public final class CanvasCompileService {
     static final int WAND_MATERIAL_ALPHA = 0x80;
+    private static final int PROJECTION_SYNC_INTERVAL_TICKS = 4;
+    private static final Map<ServerLevel, Set<CanvasEntity>> PENDING_PROJECTION_GEOMETRY =
+            new WeakHashMap<>();
 
     private CanvasCompileService() {}
+
+    /** Marks a moving projection for one coalesced geometry refresh this tick. */
+    public static void markProjectionGeometryDirty(CanvasEntity canvas) {
+        if (canvas == null || !(canvas.level() instanceof ServerLevel level)) return;
+        PENDING_PROJECTION_GEOMETRY
+                .computeIfAbsent(level, ignored -> new LinkedHashSet<>())
+                .add(canvas);
+    }
+
+    /**
+     * Rebuilds every dirty projection and the global glyph hierarchy exactly
+     * once, then deactivates only roots which became parented during this pass.
+     */
+    public static void flushProjectionGeometry(ServerLevel level) {
+        Set<CanvasEntity> dirty = PENDING_PROJECTION_GEOMETRY.remove(level);
+        if (dirty == null || dirty.isEmpty()) return;
+
+        MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
+        Map<UUID, UUID> previousParents = new HashMap<>();
+        for (ArrayObject array : manager.getAllArrayObjs()) {
+            PositionedGlyph root = array.rootCircleGlyph();
+            PositionedGlyph parent = manager.parentCircle(root);
+            previousParents.put(root.glyphUuid(),
+                    parent == null ? null : parent.glyphUuid());
+        }
+
+        List<PositionedGlyph> refreshed = new ArrayList<>();
+        for (CanvasEntity canvas : dirty) {
+            if (canvas.level() != level || canvas.isRemoved()) continue;
+            refreshed.addAll(refreshedGlyphs(manager, canvas));
+        }
+        if (refreshed.isEmpty()) return;
+
+        manager.refreshGlyphs(refreshed);
+
+        Set<UUID> newlyParented = new LinkedHashSet<>();
+        for (ArrayObject array : manager.getAllArrayObjs()) {
+            UUID rootId = array.rootCircleGlyph().glyphUuid();
+            if (manager.parentCircle(array.rootCircleGlyph()) != null
+                    && previousParents.get(rootId) == null) {
+                newlyParented.add(rootId);
+            }
+        }
+        for (UUID rootId : newlyParented) {
+            ArrayEffectLifecycle.deactivateForRootGlyph(level, rootId);
+        }
+
+        if (level.getGameTime() % PROJECTION_SYNC_INTERVAL_TICKS == 0) {
+            List<CanvasEntity> syncable = dirty.stream()
+                    .filter(canvas -> canvas.level() == level && !canvas.isRemoved())
+                    .toList();
+            MagicArrayDetector.syncProjectionGeometry(level, syncable);
+        }
+    }
+
+    private static List<PositionedGlyph> refreshedGlyphs(MagicArrayManager manager,
+                                                         CanvasEntity canvas) {
+        List<PositionedGlyph> glyphs = new ArrayList<>(canvas.document().glyphs().size());
+        for (CanvasGlyph local : canvas.document().glyphs()) {
+            PositionedGlyph existing = manager.getGlyph(local.glyphUuid());
+            int glyphId = existing == null ? manager.nextGlyphId() : existing.glyphId();
+            glyphs.add(canvas.worldGlyph(local, glyphId));
+        }
+        return glyphs;
+    }
 
     /**
      * Runs the same glyph recognition, hierarchy construction, and array
@@ -353,14 +424,19 @@ public final class CanvasCompileService {
     public static void onPlaced(ServerLevel level, CanvasEntity canvas) {
         MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
         List<PositionedGlyph> newlyRegistered = new ArrayList<>();
+        List<PositionedGlyph> registered = new ArrayList<>();
         List<CanvasGlyph> orderedGlyphs = MagicArrayDetector.circlesLast(
                 canvas.document().glyphs(),
                 glyph -> glyph.role() == SymbolRole.OUTER_CIRCLE);
         for (CanvasGlyph glyph : orderedGlyphs) {
             boolean isNew = manager.getGlyph(glyph.glyphUuid()) == null;
-            PositionedGlyph world = registerGlyph(level, canvas, glyph);
+            PositionedGlyph existing = manager.getGlyph(glyph.glyphUuid());
+            int glyphId = existing == null ? manager.nextGlyphId() : existing.glyphId();
+            PositionedGlyph world = canvas.worldGlyph(glyph, glyphId);
+            registered.add(world);
             if (isNew) newlyRegistered.add(world);
         }
+        manager.registerGlyphs(registered);
 
         for (PositionedGlyph world : newlyRegistered) {
             deactivateAncestorArrays(level, manager, world);
@@ -409,11 +485,7 @@ public final class CanvasCompileService {
 
     private static void refreshRetainedGlyphGeometry(ServerLevel level, CanvasEntity canvas) {
         MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
-        for (CanvasGlyph local : canvas.document().glyphs()) {
-            PositionedGlyph existing = manager.getGlyph(local.glyphUuid());
-            int glyphId = existing == null ? manager.nextGlyphId() : existing.glyphId();
-            manager.refreshGlyph(canvas.worldGlyph(local, glyphId));
-        }
+        manager.refreshGlyphs(refreshedGlyphs(manager, canvas));
         ArrayEffectLifecycle.deactivateParentedRootArrays(level);
     }
 
@@ -424,7 +496,7 @@ public final class CanvasCompileService {
      */
     public static void refreshWorldGeometry(ServerLevel level, CanvasEntity canvas) {
         refreshRetainedGlyphGeometry(level, canvas);
-        if (canvas instanceof ProjectionCanvasEntity) {
+        if (canvas instanceof ProjectionSurfaceEntity) {
             MagicArrayDetector.syncProjectionGeometry(level, canvas);
         } else {
             MagicArrayDetector.syncWorldState(level);

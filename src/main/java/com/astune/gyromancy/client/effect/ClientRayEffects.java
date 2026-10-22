@@ -4,8 +4,8 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.client.compat.iris.IrisRenderBridge;
 import com.lowdragmc.lowdraglib2.client.shader.HDRTarget;
-import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
-import com.astune.gyromancy.client.canvas.ProjectionCanvasRenderPose;
+import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
+import com.astune.gyromancy.client.canvas.ProjectionFrameProvider;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -515,8 +515,8 @@ public final class ClientRayEffects {
     private static EffectGeometry renderGeometry(Effect effect, float partialTick) {
         if (effect.sourceEntityId >= 0 && Minecraft.getInstance().level != null
                 && Minecraft.getInstance().level.getEntity(effect.sourceEntityId)
-                instanceof ProjectionCanvasEntity projection) {
-            SurfaceFrame frame = ProjectionCanvasRenderPose.frame(projection, partialTick);
+                instanceof ProjectionSurfaceEntity projection) {
+            SurfaceFrame frame = ProjectionFrameProvider.frame(projection, partialTick);
             double entranceScale = projection.renderEntranceScale(partialTick);
             return projectionGeometry(
                     frame,

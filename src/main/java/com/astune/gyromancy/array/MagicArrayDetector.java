@@ -10,7 +10,7 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.api.symbol.SymbolMatch;
 import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.canvas.CanvasEntity;
-import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
+import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModSymbols;
 import com.astune.gyromancy.symbol.FloodFillExtractor.ExtractedGlyph;
@@ -45,6 +45,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -512,6 +513,27 @@ public final class MagicArrayDetector {
                 canvas, new SyncArrayPacket(arrays, false));
     }
 
+    /** Batches moving projection geometry into one packet for all viewers. */
+    public static void syncProjectionGeometry(ServerLevel level,
+                                              Collection<CanvasEntity> canvases) {
+        MagicArrayManager mgr = level.getData(ModAttachments.ARRAY_MANAGER);
+        Set<UUID> seen = new HashSet<>();
+        List<SyncArrayPacket.ArrayData> arrays = new ArrayList<>();
+        long gameTime = level.getGameTime();
+        for (CanvasEntity canvas : canvases) {
+            for (ArrayObject array : mgr.getArrayObjsForCanvas(canvas.getUUID())) {
+                if (!seen.add(array.arrayId())
+                        || array.remainingCompilationEffectTicks(gameTime) <= 0) {
+                    continue;
+                }
+                SyncArrayPacket.ArrayData data = arrayData(level, array);
+                if (data != null) arrays.add(data);
+            }
+        }
+        if (arrays.isEmpty()) return;
+        PacketDistributor.sendToAllPlayers(new SyncArrayPacket(arrays, false));
+    }
+
     private static SyncArrayPacket buildArrayPacket(ServerLevel level) {
         MagicArrayManager mgr = level.getData(ModAttachments.ARRAY_MANAGER);
         List<SyncArrayPacket.ArrayData> arrays = new ArrayList<>();
@@ -604,7 +626,7 @@ public final class MagicArrayDetector {
                 canvas.surfaceFrame().axisAlignedDirection()
                         .orElseGet(() -> Direction.getNearest(canvas.surfaceNormal())),
                 sourceU, sourceV, width, height, mask,
-                canvas instanceof ProjectionCanvasEntity
+                canvas instanceof ProjectionSurfaceEntity
                         ? canvas.getId() : -1);
     }
 

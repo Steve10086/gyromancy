@@ -7,7 +7,6 @@ import com.astune.gyromancy.api.field.FieldDirection;
 import com.astune.gyromancy.api.field.MagicFieldShape;
 import com.astune.gyromancy.api.field.ShapeOrientation;
 import com.astune.gyromancy.compile.operator.EntityPayload;
-import com.astune.gyromancy.compile.operator.EntityTickContext;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.entity.MagicEntity;
 import com.astune.gyromancy.entity.ball.MagicBallEntity;
@@ -31,7 +30,6 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -66,7 +64,6 @@ public abstract class MagicFieldEntity extends MagicEntity {
     private double averageEnergy;
     private double averageConcentration;
     private Vec3 anchoredPosition;
-    private UUID boundArrayId;
 
     protected MagicFieldEntity(EntityType<?> type, Level level, MagicFieldShape shape,
                                FieldDirection direction, ElementType targetElement, double energy) {
@@ -166,23 +163,32 @@ public abstract class MagicFieldEntity extends MagicEntity {
         return positions;
     }
 
-    /** Binds this field to an array, replacing the old field of this exact class. */
-    public final void bindToArray(UUID arrayId) {
-        boundArrayId = Objects.requireNonNull(arrayId, "arrayId");
-        if (level() instanceof ServerLevel serverLevel) {
-            MagicArrayManager manager = serverLevel.getData(ModAttachments.ARRAY_MANAGER);
-            ArrayObject array = manager.getArrayObj(arrayId);
-            if (array != null) {
-                replaceExistingArrayField(serverLevel, manager, array);
-                setParentIfAbsent(array);
-            }
-        }
-        bindPayloadToArray(arrayId);
+    /** Replaces the old field of this exact class when bound to an array. */
+    @Override
+    protected void onBoundToArray(ServerLevel serverLevel, ArrayObject array) {
+        MagicArrayManager manager = serverLevel.getData(ModAttachments.ARRAY_MANAGER);
+        replaceExistingArrayField(serverLevel, manager, array);
     }
 
-    /** The owning array, if this field was emitted by one. */
-    public final UUID boundArrayId() {
-        return boundArrayId;
+    @Override
+    public Vec3 effectFacing() {
+        return direction().vector();
+    }
+
+    @Override
+    public Vec3 effectVelocity() {
+        return Vec3.ZERO;
+    }
+
+    @Override
+    public float effectSize() {
+        return (float) Math.max(fieldBounds().getXsize(),
+                Math.max(fieldBounds().getYsize(), fieldBounds().getZsize()));
+    }
+
+    @Override
+    public double averageElementLevel() {
+        return averageConcentration();
     }
 
     /** Once the first tick fixes its anchor, direct teleports are ignored too. */
@@ -225,11 +231,6 @@ public abstract class MagicFieldEntity extends MagicEntity {
         // Payloads may not turn a field into a moving entity.
         velocityThisTick = Vec3.ZERO;
         setDeltaMovement(Vec3.ZERO);
-    }
-
-    @Override
-    protected final EntityTickContext payloadContext(Map<String, Object> runtimeData) {
-        return EntityTickContext.from(this, runtimeData);
     }
 
     @Override

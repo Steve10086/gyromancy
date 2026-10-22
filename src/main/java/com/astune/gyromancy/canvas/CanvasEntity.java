@@ -273,6 +273,11 @@ public class CanvasEntity extends BlockAttachedEntity {
         return document;
     }
 
+    /** Client texture/material used to draw this canvas surface. */
+    public CanvasTextureMode textureMode() {
+        return CanvasTextureMode.SOURCE;
+    }
+
     public int revision() {
         return revision;
     }

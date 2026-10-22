@@ -1,12 +1,11 @@
 package com.astune.gyromancy.client.effect;
 
 import com.astune.gyromancy.Gyromancy;
-import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.client.canvas.CanvasClientState;
-import com.astune.gyromancy.client.canvas.ProjectionCanvasRenderPose;
+import com.astune.gyromancy.client.canvas.ProjectionFrameProvider;
 import com.astune.gyromancy.client.compat.iris.IrisRenderBridge;
 import com.lowdragmc.lowdraglib2.client.shader.HDRTarget;
-import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
+import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -73,17 +72,16 @@ public final class WandProjectionGlowRenderer {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         for (Entity entity : minecraft.level.entitiesForRendering()) {
-            if (!(entity instanceof ProjectionCanvasEntity projection)) continue;
+            if (!(entity instanceof ProjectionSurfaceEntity projection)) continue;
 
-            CanvasDocument document = CanvasClientState.document(projection.getId());
             ResourceLocation texture = CanvasClientState.textureLocation(projection);
-            if (document != null && texture != null) {
+            if (texture != null) {
                 render(projection, texture, partialTick, irisTarget);
             }
         }
     }
 
-    private static void render(ProjectionCanvasEntity projection,
+    private static void render(ProjectionSurfaceEntity projection,
                                ResourceLocation texture,
                                float partialTick,
                                IrisRenderBridge.Target irisTarget) {
@@ -97,8 +95,9 @@ public final class WandProjectionGlowRenderer {
             return;
         }
 
-        var frame = ProjectionCanvasRenderPose.frame(projection, partialTick);
+        var frame = ProjectionFrameProvider.frame(projection, partialTick);
         float entranceScale = projection.renderEntranceScale(partialTick);
+        boolean alphaMaskMaterial = projection.textureMode().alphaMask();
         Vec3 offset = frame.normal().scale(com.astune.gyromancy.canvas.CanvasEntity.DEPTH * 0.501F);
         Vec3 center = frame.origin().add(offset);
         Vec3 halfU = frame.axisU().scale(projection.worldWidth() * 0.5 * entranceScale);
@@ -106,10 +105,14 @@ public final class WandProjectionGlowRenderer {
 
         BufferBuilder builder = RenderSystem.renderThreadTesselator()
                 .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        addVertex(builder, center.add(halfU).subtract(halfV), 0.0F, 1.0F);
-        addVertex(builder, center.subtract(halfU).subtract(halfV), 1.0F, 1.0F);
-        addVertex(builder, center.subtract(halfU).add(halfV), 1.0F, 0.0F);
-        addVertex(builder, center.add(halfU).add(halfV), 0.0F, 0.0F);
+        addVertex(builder, center.add(halfU).subtract(halfV), 0.0F, 1.0F,
+                alphaMaskMaterial);
+        addVertex(builder, center.subtract(halfU).subtract(halfV), 1.0F, 1.0F,
+                alphaMaskMaterial);
+        addVertex(builder, center.subtract(halfU).add(halfV), 1.0F, 0.0F,
+                alphaMaskMaterial);
+        addVertex(builder, center.add(halfU).add(halfV), 0.0F, 0.0F,
+                alphaMaskMaterial);
 
         MeshData mesh = builder.buildOrThrow();
         if (vertexArray == null) vertexArray = VertexArray.create();
@@ -175,9 +178,13 @@ public final class WandProjectionGlowRenderer {
         return irisOutputFbo;
     }
 
-    private static void addVertex(BufferBuilder builder, Vec3 position, float u, float v) {
+    private static void addVertex(BufferBuilder builder, Vec3 position, float u, float v,
+                                  boolean alphaMaskMaterial) {
         builder.addVertex((float) position.x, (float) position.y, (float) position.z)
                 .setUv(u, v)
-                .setColor(255, 255, 255, 255);
+                .setColor(alphaMaskMaterial ? 0 : 255,
+                        alphaMaskMaterial ? 0 : 255,
+                        alphaMaskMaterial ? 0 : 255,
+                        255);
     }
 }

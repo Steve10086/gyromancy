@@ -3,6 +3,10 @@ package com.astune.gyromancy.compile.operator;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
+import com.astune.gyromancy.api.element.ElementType;
+import com.astune.gyromancy.api.element.ManaElements;
+import com.astune.gyromancy.api.symbol.PositionedGlyph;
+import com.astune.gyromancy.array.compile.ArrayManaCost;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.LocalCompileContext;
 import com.astune.gyromancy.array.compile.LocalCompileResult;
@@ -11,36 +15,31 @@ import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
-import com.astune.gyromancy.array.runtime.OpRuntimeFailure;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
+import com.astune.gyromancy.array.runtime.OpRuntimeFailure;
 import com.astune.gyromancy.array.runtime.RuntimeHandle;
-import com.astune.gyromancy.array.runtime.emit.EmitResult;
-import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import com.mojang.serialization.Codec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
-/**
- * Re-activates a persistent child effect either on lifecycle loss or, when
- * attached as an entity payload, on a fixed interval.
- */
 @RegisteredOp
 public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         EntityPayloadContributor {
-    private static final int CHECK_INTERVAL = 5;
-    private static final int PAYLOAD_INTERVAL = 5;
-    private static final Map<ServerLevel, Set<LoopOp>> ACTIVE = new WeakHashMap<>();
+    private static final int MIN_INTERVAL = 5;
+    private static final int MAX_INTERVAL = 40;
+    private static final int FULL_CHECK_INTERVAL = 5;
+    private static final String RUNTIME_KEY = "__loop_runtime";
     private static final List<OpInputMatcher> CHILD_MATCHERS =
             List.of(OpInputMatcher.op(PersistentOp.class));
 
@@ -90,10 +89,8 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     private final OpInput childInput;
     private PositionedGlyph referenceRootGlyph;
     private UUID boundArrayId;
-    private Set<String> childScratchKeys = Set.of();
     private boolean assignedAsEntityPayload;
-    private PersistentOp activeChild;
-    private OpRuntimeContext activeChildContext;
+    private LoopRuntime payloadRuntime;
 
     /** Payload-only instance created when an entity is loaded from NBT. */
     private LoopOp() {
@@ -174,93 +171,155 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     }
 
     @Override
+    public RuntimeHandle activate(OpRuntimeContext context) {
+        if (context != null && referenceRootGlyph == null && context.arrayRootGlyph() != null) {
+            referenceRootGlyph = context.arrayRootGlyph();
+        }
+        PersistentOp child = child(context);
+        if (child == null) return new RuntimeHandle(Map.of());
+
+        LoopRuntime runtime = new LoopRuntime(child,
+                concurrentCap(context == null ? null : context.array(), child));
+        runtime.nextFireTick = gameTime(context);
+        RuntimeHandle first = fire(context, runtime);
+        Map<String, Object> scratch = new HashMap<>();
+        if (first != null) scratch.putAll(first.scratchData());
+        scratch.put(RUNTIME_KEY, runtime);
+        runtime.nextFireTick = gameTime(context) + intervalTicks(context, runtime);
+        return new RuntimeHandle(scratch);
+    }
+
+    @Override
+    public void tick(OpRuntimeContext context, Map<String, Object> scratchData) {
+        if (assignedAsEntityPayload) return;
+        LoopRuntime runtime = runtime(scratchData);
+        if (runtime == null) return;
+        tickRuntime(context, runtime);
+    }
+
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        LoopRuntime runtime = runtime(scratchData);
+        return runtime != null && !runtime.runs.isEmpty();
+    }
+
+    @Override
+    public void deactivate(OpRuntimeContext context, Map<String, Object> scratchData) {
+        LoopRuntime runtime = runtime(scratchData);
+        if (runtime == null) runtime = payloadRuntime;
+        if (runtime != null) deactivateRuns(context, runtime);
+        payloadRuntime = null;
+    }
+
+    @Override
     public void onEntityTick(EntityTickContext ctx) {
-        if (ctx.isClientSide() || boundArrayId == null
-                || childInput == null) return;
+        if (ctx.isClientSide() || boundArrayId == null || childInput == null) return;
         if (!(ctx.level() instanceof ServerLevel level)) return;
 
         ArrayObject array = level.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(boundArrayId);
         if (array == null) return;
 
-        if (ctx.tickCount() % PAYLOAD_INTERVAL != 0) return;
-        triggerFromEntity(level, ctx, array);
-    }
-
-    @Override
-    public RuntimeHandle activate(OpRuntimeContext context) {
-        if (context != null && referenceRootGlyph == null && context.arrayRootGlyph() != null) {
-            referenceRootGlyph = context.arrayRootGlyph();
+        PersistentOp child = child(null);
+        if (child == null) return;
+        if (payloadRuntime == null) {
+            payloadRuntime = new LoopRuntime(child, concurrentCap(array, child));
+            payloadRuntime.nextFireTick = level.getGameTime();
         }
-        RuntimeHandle handle = activateChild(context);
-        if (!assignedAsEntityPayload) register(context.level(), this);
-        return handle;
-    }
-
-    @Override
-    public void deactivate(OpRuntimeContext context, Map<String, Object> scratchData) {
-        unregister(context.level(), this);
-        if (activeChild != null) {
-            OpRuntimeContext runtime = activeChildContext == null
-                    ? childContext(context).forOp(activeChild) : activeChildContext;
-            activeChild.deactivate(runtime, scratchData);
-            activeChild = null;
-            activeChildContext = null;
-            return;
-        }
-        if (childInput == null) return;
-        if (childInput instanceof OpInput.Op child
-                && child.operator() instanceof PersistentOp persistent) {
-            persistent.deactivate(childContext(context).forOp(persistent), scratchData);
-        }
-    }
-
-    /** Called from the common server tick after entity effects have ticked. */
-    public static void onServerTick(ServerTickEvent.Post event) {
-        for (ServerLevel level : event.getServer().getAllLevels()) {
-            if (level.getGameTime() % CHECK_INTERVAL != 0) continue;
-            Set<LoopOp> loops = ACTIVE.get(level);
-            if (loops == null || loops.isEmpty()) continue;
-            for (LoopOp loop : List.copyOf(loops)) {
-                if (!loop.assignedAsEntityPayload) loop.checkAndRestart(level);
-            }
-        }
-    }
-
-    /** Re-activates the child directly for the entity that owns this payload. */
-    private void triggerFromEntity(ServerLevel level, EntityTickContext ctx, ArrayObject array) {
-        if (childInput == null) return;
 
         Vec3 emissionNormal = ctx.arrayFrame() == null
-                ? array.rootCircleGlyph().surface().normal()
-                : ctx.arrayFrame().normal();
+                ? array.rootCircleGlyph().surface().normal() : ctx.arrayFrame().normal();
         PositionedGlyph rootGlyph = referenceRootGlyph != null
                 ? referenceRootGlyph : array.rootCircleGlyph();
         OpRuntimeContext context = new OpRuntimeContext(
                 level, this, ctx.position(), emissionNormal)
                 .withArray(array, rootGlyph)
                 .withParent(ctx.owner());
-        RuntimeHandle handle = activateChild(context);
-        if (boundArrayId != null) {
-            ArrayEffectLifecycle.bindEmittedEntities(level, boundArrayId, handle.scratchData());
+        tickRuntime(context, payloadRuntime);
+    }
+
+    @Override
+    public void onOwnerRemoved(Level level) {
+        if (payloadRuntime == null) return;
+        OpRuntimeContext context = level instanceof ServerLevel serverLevel
+                ? new OpRuntimeContext(serverLevel, this) : null;
+        deactivateRuns(context, payloadRuntime);
+        payloadRuntime = null;
+    }
+
+    private void tickRuntime(OpRuntimeContext context, LoopRuntime runtime) {
+        long now = gameTime(context);
+        ArrayObject array = context != null ? context.array() : null;
+        if (array == null && context != null && context.level() != null && boundArrayId != null) {
+            array = context.level().getData(ModAttachments.ARRAY_MANAGER)
+                    .getArrayObj(boundArrayId);
+        }
+
+        for (ActiveRun run : List.copyOf(runtime.runs)) {
+            run.op.tick(run.context, run.scratch);
+            bindRun(array, run);
+        }
+
+        boolean wasFull = runtime.runs.size() >= runtime.cap;
+        if (now - runtime.lastFullCheckTick >= FULL_CHECK_INTERVAL) {
+            runtime.lastFullCheckTick = now;
+            reapDead(context, runtime);
+            if (wasFull && runtime.runs.size() < runtime.cap) {
+                runtime.nextFireTick = now + intervalTicks(context, runtime);
+            }
+        }
+
+        if (runtime.runs.size() < runtime.cap && now >= runtime.nextFireTick) {
+            fire(context, runtime);
+            runtime.nextFireTick = now + intervalTicks(context, runtime);
         }
     }
 
-    private RuntimeHandle activateChild(OpRuntimeContext context) {
-        if (childInput == null) return new RuntimeHandle(Map.of());
+    private RuntimeHandle fire(OpRuntimeContext context, LoopRuntime runtime) {
+        if (context == null || runtime.child == null) return null;
+        OpRuntimeContext childContext = childContext(context).forOp(runtime.child);
+        RuntimeHandle handle = runtime.child.activate(childContext);
+        ActiveRun run = new ActiveRun(runtime.child, childContext,
+                new HashMap<>(handle.scratchData()), gameTime(context));
+        runtime.runs.add(run);
+        bindRun(context == null ? null : context.array(), run);
+        return handle;
+    }
+
+    private void reapDead(OpRuntimeContext context, LoopRuntime runtime) {
+        for (ActiveRun run : List.copyOf(runtime.runs)) {
+            if (run.op.isAlive(run.context, run.scratch)) continue;
+            run.op.deactivate(run.context, run.scratch);
+            runtime.runs.remove(run);
+        }
+    }
+
+    private void deactivateRuns(OpRuntimeContext context, LoopRuntime runtime) {
+        for (ActiveRun run : List.copyOf(runtime.runs)) {
+            run.op.deactivate(run.context, run.scratch);
+        }
+        runtime.runs.clear();
+    }
+
+    private void bindRun(ArrayObject array, ActiveRun run) {
+        if (array == null || !(run.context.level() instanceof ServerLevel level)) return;
+        ArrayEffectLifecycle.bindEmittedEntities(level, array.arrayId(), run.scratch);
+    }
+
+    private LoopRuntime runtime(Map<String, Object> scratchData) {
+        Object value = scratchData == null ? null : scratchData.get(RUNTIME_KEY);
+        return value instanceof LoopRuntime runtime ? runtime : null;
+    }
+
+    private PersistentOp child(OpRuntimeContext context) {
         if (!(childInput instanceof OpInput.Op child)
                 || !(child.operator() instanceof PersistentOp persistent)) {
-            childScratchKeys = Set.of();
-            OpRuntimeFailure.terminate(childContext(context), this,
-                    OpRuntimeFailure.Kind.RUNTIME_ERROR,
-                    "Loop requires a PersistentOp after static compilation");
-            return new RuntimeHandle(Map.of());
+            if (context != null) {
+                OpRuntimeFailure.terminate(context, this, OpRuntimeFailure.Kind.RUNTIME_ERROR,
+                        "Loop requires a PersistentOp after static compilation");
+            }
+            return null;
         }
-        OpRuntimeContext persistentContext = childContext(context).forOp(persistent);
-        RuntimeHandle handle = persistent.activate(persistentContext);
-        activeChild = persistent;
-        activeChildContext = persistentContext;
-        childScratchKeys = Set.copyOf(handle.scratchData().keySet());
-        return handle;
+        return persistent;
     }
 
     private OpRuntimeContext childContext(OpRuntimeContext context) {
@@ -284,51 +343,63 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         return childContext.withArray(array, rootGlyph);
     }
 
-    private void checkAndRestart(ServerLevel level) {
-        MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
-        ArrayObject array = boundArrayId == null
-                ? manager.getArrayForGlyph(boundary.glyphUuid())
-                : manager.getArrayObj(boundArrayId);
-        if (array == null || hasLiveChildEffect(level, array.scratchData())) return;
-
-        Set<String> oldChildScratchKeys = childScratchKeys;
-        RuntimeHandle handle = activateChild(new OpRuntimeContext(level, this));
-        Map<String, Object> updated = new HashMap<>(array.scratchData());
-        for (String key : oldChildScratchKeys) updated.remove(key);
-        updated.putAll(handle.scratchData());
-        manager.setArrayScratchData(array.arrayId(), updated);
-        ArrayEffectLifecycle.bindEmittedEntities(level, array.arrayId(), handle.scratchData());
+    private int intervalTicks(OpRuntimeContext context, LoopRuntime runtime) {
+        double loopSize = glyphSize(boundary);
+        double childSize = glyphSize(runtime.child == null ? null : runtime.child.boundary());
+        int maxInterval = maxIntervalTicks(loopSize, childSize);
+        RandomSource random = context != null && context.level() != null
+                ? context.level().getRandom() : RandomSource.create();
+        return MIN_INTERVAL + random.nextInt(maxInterval - MIN_INTERVAL + 1);
     }
 
-    private boolean hasLiveChildEffect(ServerLevel level, Map<String, Object> scratchData) {
-        for (String key : childScratchKeys) {
-            Object value = scratchData.get(key);
-            if (value instanceof ArrayObject.EntityRef ref && isAlive(level, ref)) return true;
-            if (EmitResult.EMISSIONS_KEY.equals(key) && value instanceof List<?> emissions) {
-                for (Object emission : emissions) {
-                    if (emission instanceof com.astune.gyromancy.array.runtime.emit.EmittedObject emitted
-                            && emitted.ref() instanceof ArrayObject.EntityRef ref
-                            && isAlive(level, ref)) return true;
-                }
-            }
+    static int maxIntervalTicks(double loopSize, double childSize) {
+        double gap = loopSize <= 1.0E-9 || childSize <= 1.0E-9 ? 0.0
+                : Math.clamp((loopSize - childSize) / loopSize, 0.0, 1.0);
+        return (int) Math.clamp(Math.round(MAX_INTERVAL
+                - (MAX_INTERVAL - MIN_INTERVAL) * gap), MIN_INTERVAL, MAX_INTERVAL);
+    }
+
+    private static double glyphSize(PositionedGlyph glyph) {
+        if (glyph == null) return 0.0;
+        return Math.sqrt(Math.max(0.0, glyph.length() * glyph.width()));
+    }
+
+    private static long gameTime(OpRuntimeContext context) {
+        return context == null || context.level() == null ? 0L : context.level().getGameTime();
+    }
+
+    private static int concurrentCap(ArrayObject array, PersistentOp child) {
+        return array == null ? 2 : concurrentCap(array.manaElements(), child);
+    }
+
+    static int concurrentCap(ManaElements available, PersistentOp child) {
+        ManaElements cost = ArrayManaCost.collect(child);
+        double ratio = Double.POSITIVE_INFINITY;
+        for (ElementType type : ElementType.values()) {
+            double required = cost.at(type);
+            if (required <= 0.0) continue;
+            ratio = Math.min(ratio, available.at(type) / required);
         }
-        return false;
+        if (!Double.isFinite(ratio)) return 2;
+        long n = (long) Math.floor(Math.max(0.0, ratio));
+        if (n > Integer.MAX_VALUE / 2L) return Integer.MAX_VALUE;
+        long cap = Math.max(1L, n * 2L);
+        return (int) Math.clamp(cap, 1L, Integer.MAX_VALUE);
     }
 
-    private static boolean isAlive(ServerLevel level, ArrayObject.EntityRef ref) {
-        return ref.resolve(level) instanceof net.minecraft.world.entity.Entity entity
-                && entity.isAlive();
+    private static final class LoopRuntime {
+        private final PersistentOp child;
+        private final int cap;
+        private final List<ActiveRun> runs = new ArrayList<>();
+        private long nextFireTick;
+        private long lastFullCheckTick = -FULL_CHECK_INTERVAL;
+
+        private LoopRuntime(PersistentOp child, int cap) {
+            this.child = child;
+            this.cap = cap;
+        }
     }
 
-    private static void register(ServerLevel level, LoopOp loop) {
-        ACTIVE.computeIfAbsent(level, ignored -> java.util.Collections.newSetFromMap(
-                new java.util.IdentityHashMap<>())).add(loop);
-    }
-
-    private static void unregister(ServerLevel level, LoopOp loop) {
-        Set<LoopOp> loops = ACTIVE.get(level);
-        if (loops == null) return;
-        loops.remove(loop);
-        if (loops.isEmpty()) ACTIVE.remove(level);
-    }
+    private record ActiveRun(PersistentOp op, OpRuntimeContext context,
+                             Map<String, Object> scratch, long startTick) {}
 }

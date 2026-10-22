@@ -205,6 +205,11 @@ public final class WirelessOp implements PersistentOp, DynamicStructure {
         cancelDependents(context.level(), dependents);
     }
 
+    @Override
+    public boolean isAlive(OpRuntimeContext context, Map<String, Object> scratchData) {
+        return false;
+    }
+
     /**
      * Cancels every active array which resolved this key. Dependents are never
      * recompiled from a source change, so the array must be rebuilt by a new

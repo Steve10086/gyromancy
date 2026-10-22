@@ -1,17 +1,22 @@
 package com.astune.gyromancy.compile.operator;
 
+import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.array.runtime.RuntimeHandle;
+import com.astune.gyromancy.array.runtime.emit.EmitResult;
+import com.astune.gyromancy.array.runtime.emit.EmittedObject;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
     protected static final int ELEMENT_EXCHANGE_INTERVAL = 10;
@@ -119,6 +124,42 @@ public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
 
     public float scale(OpRuntimeContext context) {
         return scaleFor(context == null ? boundary : context.liveGlyph(boundary));
+    }
+
+    protected static final String INSTANT_START_TICK_KEY = "__instant_start_tick";
+
+    protected static RuntimeHandle instantHandle(OpRuntimeContext context) {
+        long startTick = context == null || context.level() == null
+                ? 0L : context.level().getGameTime();
+        return new RuntimeHandle(Map.of(INSTANT_START_TICK_KEY, startTick));
+    }
+
+    static boolean instantAlive(long startTick, long gameTime, int lifetimeTicks) {
+        return lifetimeTicks >= 0 && gameTime >= startTick
+                && gameTime - startTick < lifetimeTicks;
+    }
+
+    protected static boolean instantAlive(OpRuntimeContext context,
+                                          Map<String, Object> scratchData,
+                                          int lifetimeTicks) {
+        if (context == null || context.level() == null || lifetimeTicks < 0
+                || scratchData == null) return false;
+        Object value = scratchData.get(INSTANT_START_TICK_KEY);
+        if (!(value instanceof Number number)) return false;
+        return instantAlive(number.longValue(), context.level().getGameTime(), lifetimeTicks);
+    }
+
+    protected static boolean anyEmittedEntityAlive(OpRuntimeContext context,
+                                                   Map<String, Object> scratchData) {
+        if (context == null || context.level() == null || scratchData == null) return false;
+        for (EmittedObject object : EmitResult.emissions(scratchData)) {
+            if (object.ref() instanceof ArrayObject.EntityRef ref
+                    && ref.resolve(context.level()) instanceof Entity entity
+                    && entity.isAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

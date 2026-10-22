@@ -4,7 +4,6 @@ import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.network.MagicBallStateEventPacket;
 import com.astune.gyromancy.compile.operator.EntityPayload;
-import com.astune.gyromancy.compile.operator.EntityTickContext;
 import com.astune.gyromancy.compile.operator.ElementVolumeOp;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.entity.MagicEntity;
@@ -29,7 +28,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public abstract class MagicBallEntity extends MagicEntity {
@@ -45,7 +43,6 @@ public abstract class MagicBallEntity extends MagicEntity {
     public static final double DEFAULT_MAX_DISTANCE = 128.0;
     private static final double DENSITY_SEARCH_HALF_SIZE = 2.5;
     private static final double MAX_NEARBY_PROJECTILE_VOLUME = 110;
-    private UUID boundArrayId;
     private ArrayRelativePosition arrayRelativePosition;
     private Vec3 parentRelativePosition;
     private SurfaceFrame creationArraySurface;
@@ -237,8 +234,38 @@ public abstract class MagicBallEntity extends MagicEntity {
     }
 
     @Override
-    protected EntityTickContext payloadContext(Map<String, Object> runtimeData) {
-        return EntityTickContext.from(this, runtimeData, payloadAcceleration());
+    public Vec3 effectVelocity() {
+        return velocityThisTick();
+    }
+
+    @Override
+    public Vec3 effectAcceleration() {
+        return payloadAcceleration();
+    }
+
+    @Override
+    public boolean hasImpact() {
+        return hasImpactThisTick();
+    }
+
+    @Override
+    public boolean hasBlockImpact() {
+        return hasBlockImpactThisTick();
+    }
+
+    @Override
+    public float effectSize() {
+        return getBallSize();
+    }
+
+    @Override
+    public float targetEffectSize() {
+        return getTargetBallSize();
+    }
+
+    @Override
+    public double averageElementLevel() {
+        return getAverageElementLevel();
     }
 
     @Override
@@ -511,21 +538,9 @@ public abstract class MagicBallEntity extends MagicEntity {
         return totalVolume > MAX_NEARBY_PROJECTILE_VOLUME;
     }
 
-    public void bindToArray(UUID arrayId) {
-        this.boundArrayId = arrayId;
-        if (level() instanceof ServerLevel serverLevel) {
-            ArrayObject array = serverLevel.getData(ModAttachments.ARRAY_MANAGER)
-                    .getArrayObj(arrayId);
-            if (array != null) setParentIfAbsent(array);
-        }
+    @Override
+    protected void onBoundToArray(ServerLevel serverLevel, ArrayObject array) {
         captureArrayRelativePosition();
-        bindPayloadToArray(arrayId);
-    }
-
-    public SurfaceFrame currentArrayFrame() {
-        if (!(level() instanceof ServerLevel serverLevel) || boundArrayId == null) return null;
-        ArrayObject array = serverLevel.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(boundArrayId);
-        return array == null ? null : array.rootCircleGlyph().surface();
     }
 
     private void updateArrayRelativePosition() {
@@ -681,6 +696,13 @@ public abstract class MagicBallEntity extends MagicEntity {
     public @NotNull EntityDimensions getDimensions(@NotNull Pose pose) {
         float size = getBallSize();
         return EntityDimensions.scalable(size, size);
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        double size = Math.max(getBallSize(), getTargetBallSize());
+        double range = Math.max(1.0, size * 10.0) * 64.0 * getViewScale();
+        return distance < range * range;
     }
 
     @Override

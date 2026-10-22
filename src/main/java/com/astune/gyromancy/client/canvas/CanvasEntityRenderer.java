@@ -4,7 +4,7 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.canvas.CanvasEntity;
 import com.astune.gyromancy.canvas.CanvasScrollGeometry;
 import com.astune.gyromancy.canvas.CanvasDocument;
-import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
+import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -31,7 +31,7 @@ public final class CanvasEntityRenderer extends EntityRenderer<CanvasEntity> {
     @Override
     public void render(CanvasEntity entity, float yaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        if (entity instanceof ProjectionCanvasEntity) {
+        if (entity instanceof ProjectionSurfaceEntity) {
             super.render(entity, yaw, partialTick, poseStack, buffers, packedLight);
             return;
         }

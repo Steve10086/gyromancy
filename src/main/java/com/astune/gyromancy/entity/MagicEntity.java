@@ -2,9 +2,8 @@ package com.astune.gyromancy.entity;
 
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.effect.MagicEffect;
+import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.compile.operator.EntityPayload;
-import com.astune.gyromancy.compile.operator.EntityTickContext;
-import com.astune.gyromancy.compile.operator.PayloadRunner;
 import com.astune.gyromancy.registry.ModAttachments;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -40,8 +39,7 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
     private static final String PAYLOAD_KEY = "Payload";
 
     private final Map<String, Object> runtimeData = new HashMap<>();
-    private List<EntityPayload> payload = new ArrayList<>();
-    private boolean payloadInitialized;
+    private final EntityPayloadHost payloadHost = new EntityPayloadHost();
     private Object parent;
     private boolean parentAssigned;
     private boolean parentBindingAllowed = true;
@@ -50,6 +48,7 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
     private String savedParentType;
     private UUID savedParentArrayId;
     private UUID savedParentEntityId;
+    protected UUID boundArrayId;
     protected Vec3 velocityThisTick = Vec3.ZERO;
     private double gravity;
 
@@ -98,9 +97,8 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         return velocityThisTick;
     }
     public void setPayload(List<? extends EntityPayload> payload) {
-        this.payload = new ArrayList<>(EntityPayload.orderedByTickPhase(payload));
-        payloadInitialized = true;
-        entityData.set(DATA_PAYLOAD, payloadTag(this.payload));
+        payloadHost.setPayload(payload);
+        entityData.set(DATA_PAYLOAD, payloadTag(payloadHost.payload()));
     }
 
     /**
@@ -130,7 +128,7 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         }
 
         initializeDefaultPayload();
-        if (!target.acceptFusionPayloadState(payload, runtimeData, position())) return false;
+        if (!target.acceptFusionPayloadState(payloadHost.payload(), runtimeData, position())) return false;
 
         target.parent = parent;
         target.parentAssigned = parentAssigned;
@@ -220,6 +218,38 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         return value;
     }
 
+    @Override
+    public final UUID boundArrayId() {
+        return boundArrayId;
+    }
+
+    /** Binds this effect to the array that emitted it. */
+    public void bindToArray(UUID arrayId) {
+        this.boundArrayId = arrayId;
+        if (level() instanceof ServerLevel serverLevel) {
+            ArrayObject array = serverLevel.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(arrayId);
+            if (array != null) {
+                setParentIfAbsent(array);
+                onBoundToArray(serverLevel, array);
+            }
+        }
+        bindPayloadToArray(arrayId);
+    }
+
+    /** Subclass hook after the bound array parent has been resolved. */
+    protected void onBoundToArray(ServerLevel level, ArrayObject array) {
+    }
+
+    @Override
+    public SurfaceFrame currentArrayFrame() {
+        return ArrayFrameAccess.current(level(), boundArrayId);
+    }
+
+    @Override
+    public Object effectParent() {
+        return parent();
+    }
+
     /** Returns the array or entity that owns this effect's current activation. */
     public final Object parent() {
         if (!parentBindingAllowed) return null;
@@ -284,8 +314,6 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         if (array != null) setParent(array);
     }
 
-    protected abstract EntityTickContext payloadContext(Map<String, Object> runtimeData);
-
     @Override
     protected void readAdditionalSaveData(@NotNull CompoundTag tag) {
         if (tag.contains("ParentBindingAllowed")) {
@@ -315,13 +343,12 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
         }
         tag.putDouble("Gravity", gravity);
         initializeDefaultPayload();
-        tag.put(PAYLOAD_KEY, EntityPayload.savePayloadList(payload));
+        payloadHost.save(tag, PAYLOAD_KEY);
     }
 
     private void tickPayloads() {
         initializeDefaultPayload();
-        EntityTickContext ctx = payloadContext(runtimeData);
-        PayloadRunner.run(payload, ctx);
+        payloadHost.tick(this, runtimeData);
         if (isAlive() && !level().isClientSide) syncDirtyClientPayloadStates();
     }
 
@@ -344,17 +371,13 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
     @Override
     public void remove(RemovalReason reason) {
         initializeDefaultPayload();
-        payload.forEach(op -> op.onOwnerRemoved(level(), this));
+        payloadHost.onOwnerRemoved(level(), this);
         super.remove(reason);
     }
 
     public void bindPayloadToArray(UUID arrayId) {
         initializeDefaultPayload();
-        if (level() instanceof ServerLevel server) {
-            payload.forEach(op -> op.bindToArray(server, arrayId));
-        } else {
-            payload.forEach(op -> op.bindToArray(arrayId));
-        }
+        payloadHost.bindToArray(level(), arrayId);
     }
 
     private static CompoundTag payloadTag(List<? extends EntityPayload> payload) {
@@ -364,21 +387,20 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
     }
 
     private void loadSyncedPayload() {
-        payload = new ArrayList<>(EntityPayload.orderedByTickPhase(
-                EntityPayload.loadPayloadList(entityData.get(DATA_PAYLOAD), PAYLOAD_KEY, defaultPayload())));
-        payloadInitialized = true;
+        payloadHost.setPayload(EntityPayload.loadPayloadList(
+                entityData.get(DATA_PAYLOAD), PAYLOAD_KEY, defaultPayload()));
         loadSyncedPayloadStates();
     }
 
     private void initializeDefaultPayload() {
-        if (payloadInitialized) return;
-        payload = new ArrayList<>(EntityPayload.orderedByTickPhase(defaultPayload()));
-        payloadInitialized = true;
-        entityData.set(DATA_PAYLOAD, payloadTag(payload));
+        if (payloadHost.initialize(defaultPayload())) {
+            entityData.set(DATA_PAYLOAD, payloadTag(payloadHost.payload()));
+        }
     }
 
     private void loadSyncedPayloadStates() {
         CompoundTag states = entityData.get(DATA_PAYLOAD_STATES);
+        List<EntityPayload> payload = payloadHost.payload();
         for (int i = 0; i < payload.size(); i++) {
             String key = Integer.toString(i);
             payload.get(i).loadClientState(level(), states.contains(key, Tag.TAG_COMPOUND)
@@ -388,6 +410,7 @@ public abstract class MagicEntity extends Entity implements MagicEffect {
     }
 
     private void syncDirtyClientPayloadStates() {
+        List<EntityPayload> payload = payloadHost.payload();
         boolean dirty = false;
         for (EntityPayload op : payload) {
             if (op.hasClientState() && op.consumeClientStateDirty()) dirty = true;

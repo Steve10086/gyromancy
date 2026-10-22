@@ -1,8 +1,10 @@
 package com.astune.gyromancy.client.canvas;
 
+import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasEntity;
 import com.astune.gyromancy.entity.projection.ProjectionCanvasEntity;
+import com.astune.gyromancy.entity.projection.WandProjectionEntity;
 import com.astune.gyromancy.network.CanvasSnapshotPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -15,6 +17,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Client-only cache for entity rasters, which are too large for synched data. */
 public final class CanvasClientState {
+    private static final ResourceLocation DEBUG_ARRAY_MATERIAL =
+            ResourceLocation.fromNamespaceAndPath(
+                    Gyromancy.MODID, "textures/array/debug_array.png");
     private static final Map<Integer, Snapshot> SNAPSHOTS = new ConcurrentHashMap<>();
 
     private CanvasClientState() {}
@@ -55,9 +60,17 @@ public final class CanvasClientState {
     }
 
     public static ResourceLocation textureLocation(CanvasEntity entity) {
+        if (entity instanceof WandProjectionEntity projection
+                && projection.usesDebugArrayMaterial()) {
+            return DEBUG_ARRAY_MATERIAL;
+        }
+        if (entity instanceof ProjectionCanvasEntity projection
+                && projection.usesAlphaMaskMaterial()) {
+            return DEBUG_ARRAY_MATERIAL;
+        }
         Snapshot snapshot = SNAPSHOTS.get(entity.getId());
         return snapshot == null ? null : snapshot.textureLocation(
-                entity instanceof ProjectionCanvasEntity);
+                entity.textureMode().transparent());
     }
 
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
@@ -94,6 +107,7 @@ public final class CanvasClientState {
         private final int revision;
         private final CanvasDocument document;
         private CanvasDynamicTexture texture;
+        private boolean transparentTexture;
 
         private Snapshot(int entityId, int revision, CanvasDocument document) {
             this.entityId = entityId;
@@ -102,18 +116,22 @@ public final class CanvasClientState {
         }
 
         private ResourceLocation textureLocation(boolean transparent) {
-            if (texture == null) {
-                texture = transparent
-                        ? CanvasDynamicTexture.createOverlay(
-                                "entity/" + entityId,
-                                document.resolutionWidth(),
-                                document.resolutionHeight(),
-                                document.colors(),
-                                true)
-                        : CanvasDynamicTexture.create(
-                                "entity/" + entityId,
-                                document,
-                                true);
+            if (texture == null || transparentTexture != transparent) {
+                if (texture != null) texture.close();
+                if (transparent) {
+                    texture = CanvasDynamicTexture.createOverlay(
+                            "entity/" + entityId,
+                            document.resolutionWidth(),
+                            document.resolutionHeight(),
+                            document.colors(),
+                            true);
+                } else {
+                    texture = CanvasDynamicTexture.create(
+                            "entity/" + entityId,
+                            document,
+                            true);
+                }
+                transparentTexture = transparent;
             }
             return texture.location();
         }

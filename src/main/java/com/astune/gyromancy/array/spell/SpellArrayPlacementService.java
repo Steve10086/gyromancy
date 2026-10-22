@@ -1,26 +1,22 @@
 package com.astune.gyromancy.array.spell;
 
 import com.astune.gyromancy.Gyromancy;
-import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
-import com.astune.gyromancy.array.MagicArrayDetector;
+import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
-import com.astune.gyromancy.canvas.CanvasEntity;
+import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasGlyph;
 import com.astune.gyromancy.entity.projection.WandProjectionEntity;
-import com.astune.gyromancy.entity.projection.WandProjectionPose;
 import com.astune.gyromancy.item.ArrayConfiguratorItem;
 import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModDataComponents;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -53,13 +49,15 @@ public final class SpellArrayPlacementService {
             return false;
         }
 
-        SpellArrayRasterizer.Result result;
+        SpellArrayModel model;
+        CanvasDocument projectionDocument;
         try {
-            result = SpellArrayRasterizer.rasterize(
+            model = SpellArrayModel.create(
                     config, id -> GyromancyRegistries.SYMBOL.get(id));
+            projectionDocument = toProjectionDocument(model);
         } catch (RuntimeException exception) {
             Gyromancy.LOGGER.error(
-                    "[ArrayConfigurator] Could not rasterize the configured array", exception);
+                    "[ArrayConfigurator] Could not build the configured array model", exception);
             player.displayClientMessage(
                     Component.translatable("message.gyromancy.array_configurator.failed"), true);
             return false;
@@ -69,25 +67,60 @@ public final class SpellArrayPlacementService {
         // behind, matching the wand's ownership cleanup.
         discardOwned(level, player.getUUID());
 
-        boolean mirror = WandProjectionPose.mirrorForHand(player.getMainArm(), hand);
-        Vec3 view = player.getViewVector(1.0F).normalize();
-        Vec3 center = WandProjectionPose.targetCenter(
-                player.getEyePosition(), view, PLACEMENT_DISTANCE, player.getYRot(), mirror);
+        WandProjectionEntity projection = WandProjectionEntity.createFor(
+                level, player, hand, PLACEMENT_DISTANCE, projectionDocument);
+        projection.setProjectionSize((float) model.outerCircleSize());
+        projection.setDebugArrayMaterial(true);
 
-        WandProjectionEntity projection = WandProjectionEntity.create(
-                level, center, Direction.getNearest(view), result.document(), player.getUUID(),
-                view,
-                player.getYRot() + 180.0F, player.getXRot(),
-                (float) PLACEMENT_DISTANCE, mirror);
+        // Claim the glyph ids in the authored pre-order before the projection
+        // enters the level. CanvasCompileService.onPlaced keeps the ids of
+        // already registered glyphs, so the single placement activation already
+        // sees the configured sequence and no post-placement rebuild is needed.
+        List<UUID> preRegistered = preRegisterConfiguredOrder(
+                level, projection, model.preOrderGlyphs());
         if (!level.addFreshEntity(projection)) {
+            MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
+            preRegistered.forEach(manager::unregisterGlyph);
             Gyromancy.LOGGER.warn("[ArrayConfigurator] Failed to add projection entity for {}",
                     player.getScoreboardName());
             return false;
         }
 
-        applyConfiguredOrder(level, projection, result);
-        projection.sendSnapshot(player, false);
         return true;
+    }
+
+    /**
+     * Bridges model geometry into the existing projection entity contract.
+     * The 16x16 raster is an empty placeholder; the spell is defined by glyph
+     * geometry and is neither generated from nor sent as canvas pixels.
+     */
+    private static CanvasDocument toProjectionDocument(SpellArrayModel model) {
+        int physicalSize = (int) Math.clamp(
+                (long) Math.ceil(model.outerCircleSize() - 1.0E-6), 1,
+                CanvasDocument.MAX_PHYSICAL_SIZE);
+        List<CanvasGlyph> glyphs = model.glyphs().stream()
+                .map(SpellArrayPlacementService::canvasGlyph)
+                .toList();
+        return CanvasDocument.blank(physicalSize, physicalSize)
+                .withCompileCache(glyphs, List.of());
+    }
+
+    private static CanvasGlyph canvasGlyph(SpellArrayModel.Glyph glyph) {
+        return new CanvasGlyph(
+                glyph.uuid(),
+                glyph.symbolId(),
+                1.0F,
+                glyph.role(),
+                glyph.frontX(),
+                glyph.frontY(),
+                glyph.length(),
+                glyph.width(),
+                glyph.minX(),
+                glyph.maxX(),
+                glyph.minY(),
+                glyph.maxY(),
+                new int[0],
+                glyph.manaElements());
     }
 
     /** Removes every projection owned by the player when the item is released. */
@@ -108,39 +141,44 @@ public final class SpellArrayPlacementService {
     }
 
     /**
-     * The placement pipeline registers runes before circles and assigns glyph
-     * ids in that order. Re-registering the glyphs with fresh ids in configured
-     * pre-order restores the authored sequence order, then the arrays are
-     * rebuilt from scratch.
+     * Registers the configured glyphs with fresh ids in authored pre-order
+     * before the projection entity enters the level. The placement pipeline
+     * would otherwise register runes before circles and assign glyph ids in
+     * that order, which does not match the authored sequence.
+     *
+     * <p>Returns the registered glyph UUIDs so a failed placement can undo the
+     * claims.
      */
-    private static void applyConfiguredOrder(ServerLevel level,
-                                             CanvasEntity canvas,
-                                             SpellArrayRasterizer.Result result) {
+    private static List<UUID> preRegisterConfiguredOrder(
+            ServerLevel level, WandProjectionEntity projection,
+            List<UUID> preOrderGlyphs) {
         MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
-
         Map<UUID, CanvasGlyph> glyphsById = new HashMap<>();
-        for (CanvasGlyph glyph : canvas.document().glyphs()) {
+        for (CanvasGlyph glyph : projection.document().glyphs()) {
             glyphsById.put(glyph.glyphUuid(), glyph);
         }
-        List<CanvasGlyph> ordered = new ArrayList<>(result.preOrderGlyphs().size());
-        for (UUID uuid : result.preOrderGlyphs()) {
+
+        List<UUID> registered = new ArrayList<>(preOrderGlyphs.size());
+        List<PositionedGlyph> positioned = new ArrayList<>(preOrderGlyphs.size());
+        for (UUID uuid : preOrderGlyphs) {
             CanvasGlyph glyph = glyphsById.get(uuid);
-            if (glyph != null) ordered.add(glyph);
+            if (glyph == null) continue;
+            PositionedGlyph world = projection.worldGlyph(glyph, manager.nextGlyphId());
+            manager.refreshGlyph(world);
+            positioned.add(world);
+            registered.add(uuid);
         }
 
-        List<Integer> glyphIds = new ArrayList<>(ordered.size());
-        for (int index = 0; index < ordered.size(); index++) {
-            glyphIds.add(manager.nextGlyphId());
+        // Mirrors the placement pipeline: a glyph registered inside an existing
+        // circle tears down the arrays rooted at its ancestors before the new
+        // projection is compiled.
+        for (PositionedGlyph world : positioned) {
+            PositionedGlyph parent = manager.parentCircle(world);
+            while (parent != null) {
+                ArrayEffectLifecycle.deactivateForRootGlyph(level, parent.glyphUuid());
+                parent = manager.parentCircle(parent);
+            }
         }
-        for (int index = 0; index < ordered.size(); index++) {
-            manager.refreshGlyph(canvas.worldGlyph(ordered.get(index), glyphIds.get(index)));
-        }
-
-        for (ArrayObject array : manager.getArrayObjsForCanvas(canvas.getUUID())) {
-            ArrayEffectLifecycle.deactivate(level, array);
-        }
-        ArrayEffectLifecycle.compileCirclesSmallestFirst(
-                level, manager.getGlyphsForCanvas(canvas.getUUID()));
-        MagicArrayDetector.syncWorldState(level);
+        return List.copyOf(registered);
     }
 }

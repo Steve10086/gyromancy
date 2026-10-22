@@ -1,6 +1,7 @@
 package com.astune.gyromancy.entity.projection;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.canvas.CanvasDocument;
@@ -12,7 +13,6 @@ import com.astune.gyromancy.registry.ModDataComponents;
 import com.astune.gyromancy.symbol.SymbolMana;
 import com.astune.gyromancy.wand.WandLayout;
 import com.astune.gyromancy.wand.WandSlotSnapshots;
-import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,7 +20,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
@@ -46,8 +45,6 @@ public final class WandProjectionService {
         discardOwned(serverLevel, player.getUUID());
         PENDING_SECOND_PLANES.remove(player.getUUID());
 
-        Vec3 view = player.getViewVector(1.0F).normalize();
-        Direction facing = Direction.getNearest(view);
         WandSlotSnapshots snapshots = wand.getOrDefault(
                 ModDataComponents.WAND_SLOT_SNAPSHOTS.get(), WandSlotSnapshots.EMPTY)
                 .withSize(layout.slotCount());
@@ -71,7 +68,7 @@ public final class WandProjectionService {
             CanvasDocument document = cachedDocument.get();
             projectedGlyphs += document.glyphs().size();
             if (spawnProjection(serverLevel, player, layout, hand, slot,
-                    view, facing, document, manaId)) {
+                    document, manaId)) {
                 spawnedSlots++;
             }
         }
@@ -107,10 +104,8 @@ public final class WandProjectionService {
                     .get(1).document();
             if (document.isEmpty()) continue;
 
-            Vec3 view = player.getViewVector(1.0F).normalize();
-            Direction facing = Direction.getNearest(view);
             if (spawnProjection(pending.level(), player, pending.layout(), pending.hand(),
-                    1, view, facing, document.get(), pending.manaId())) {
+                    1, document.get(), pending.manaId())) {
                 Gyromancy.LOGGER.debug("[Wand] Delayed second projection spawned for {}",
                         player.getScoreboardName());
             }
@@ -139,17 +134,10 @@ public final class WandProjectionService {
 
     private static boolean spawnProjection(ServerLevel level, Player player,
                                             WandLayout layout, InteractionHand hand,
-                                            int slot, Vec3 view, Direction facing,
-                                            CanvasDocument document, int manaId) {
-        Vec3 center = WandProjectionPose.targetCenter(
-                player.getEyePosition(), view, layout.slotOffset(slot), player.getYRot(),
-                WandProjectionPose.mirrorForHand(player.getMainArm(), hand));
-        WandProjectionEntity projection = WandProjectionEntity.create(
-                level, center, facing, copyForProjection(document, manaId), player.getUUID(),
-                view,
-                player.getYRot() + 180.0F, player.getXRot(),
-                (float) layout.slotOffset(slot),
-                WandProjectionPose.mirrorForHand(player.getMainArm(), hand));
+                                            int slot, CanvasDocument document, int manaId) {
+        WandProjectionEntity projection = WandProjectionEntity.createFor(
+                level, player, hand, layout.slotOffset(slot),
+                copyForProjection(document, manaId));
         if (!level.addFreshEntity(projection)) {
             Gyromancy.LOGGER.warn("[Wand] Failed to add projection entity for player {}",
                     player.getScoreboardName());
@@ -227,7 +215,7 @@ public final class WandProjectionService {
             glyphs.add(new CanvasGlyph(UUID.randomUUID(), glyph.symbolId(), glyph.confidence(),
                     glyph.role(), glyph.frontX(), glyph.frontY(), glyph.length(), glyph.width(),
                     glyph.minX(), glyph.maxX(), glyph.minY(), glyph.maxY(), cells,
-                    SymbolMana.solveCanvasGlyph(effects, cells, source.manaPixelArea())));
+                    projectedMana(glyph, cells, effects, source.manaPixelArea())));
         }
         return new CanvasDocument(source.physicalWidth(), source.physicalHeight(),
                 source.resolutionScale(), colors, effects, List.copyOf(glyphs), List.of());
@@ -265,8 +253,10 @@ public final class WandProjectionService {
         int[] colors = new int[sourceColors.length];
         int[] effects = new int[sourceEffects.length];
 
-        List<CanvasGlyph> mapped = source.glyphs().stream()
+        List<CanvasGlyph> selectedSources = source.glyphs().stream()
                 .filter(glyph -> selectedGlyphIds.contains(glyph.glyphUuid()))
+                .toList();
+        List<CanvasGlyph> mapped = selectedSources.stream()
                 .map(glyph -> new CanvasGlyph(
                         UUID.randomUUID(),
                         glyph.symbolId(),
@@ -285,17 +275,33 @@ public final class WandProjectionService {
                 .toList();
 
         List<CanvasGlyph> glyphs = new ArrayList<>(mapped.size());
-        for (CanvasGlyph glyph : mapped) {
+        for (int index = 0; index < mapped.size(); index++) {
+            CanvasGlyph glyph = mapped.get(index);
+            CanvasGlyph sourceGlyph = selectedSources.get(index);
             int[] cells = glyph.cells();
             for (int cell : cells) {
                 if (cell >= 0 && cell < effects.length) effects[cell] = manaId;
             }
-            glyphs.add(glyph.withManaElements(
-                    SymbolMana.solveCanvasGlyph(effects, cells, source.manaPixelArea())));
+            glyphs.add(glyph.withManaElements(projectedMana(
+                    sourceGlyph, cells, effects, source.manaPixelArea())));
         }
 
         return new CanvasDocument(source.physicalWidth(), source.physicalHeight(),
                 source.resolutionScale(), colors, effects, List.copyOf(glyphs), List.of());
+    }
+
+    /**
+     * Geometry-only sources, such as the array configurator's projection
+     * document, have no raster cells. Their mana elements are carried by the
+     * source glyph itself and must be inherited instead of being re-solved
+     * from an empty raster.
+     */
+    private static ManaElements projectedMana(
+            CanvasGlyph sourceGlyph, int[] cells, int[] effects, double pixelArea) {
+        if (sourceGlyph.cells().length == 0) {
+            return sourceGlyph.manaElements();
+        }
+        return SymbolMana.solveCanvasGlyph(effects, cells, pixelArea);
     }
 
     private static int[] mapCells(
@@ -338,11 +344,11 @@ public final class WandProjectionService {
     }
 
     private static double mapX(double value, double left, double scale) {
-        return clamp((value - left) * scale);
+        return (value - left) * scale;
     }
 
     private static double mapY(double value, double top, double scale) {
-        return clamp((value - top) * scale);
+        return (value - top) * scale;
     }
 
     private static double clamp(double value) {

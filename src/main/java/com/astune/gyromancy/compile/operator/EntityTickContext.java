@@ -2,7 +2,6 @@ package com.astune.gyromancy.compile.operator;
 
 import com.astune.gyromancy.api.effect.MagicEffect;
 import com.astune.gyromancy.element.ElementStorageManager;
-import com.astune.gyromancy.entity.field.MagicFieldEntity;
 import com.astune.gyromancy.entity.ball.MagicBallEntity;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import net.minecraft.world.entity.Entity;
@@ -112,51 +111,23 @@ public final class EntityTickContext {
         this.setAverageElementLevel = setAverageElementLevel;
     }
 
-    public static EntityTickContext from(MagicBallEntity entity, Map<String, Object> data, Vec3 acceleration) {
-        return new EntityTickContext(entity, entity.level(), entity.tickCount, entity.position(),
-                entity.velocityThisTick(), entity.getLookAngle(), acceleration, entity.getBoundingBox(),
-                entity.level().isClientSide,
-                entity.isAlive(), entity.isFullyGrown(), entity.hasImpactThisTick(), entity.getBallSize(),
-                entity.getTargetSize(), entity.getAverageElementLevel(), data,
-                entity::discard, entity.level()::addFreshEntity, entity::bindGeneratedEntity,
-                entity::setTargetVolume, entity::setAverageElementLevel, entity.currentArrayFrame(),
-                entity.parent(), entity.hasBlockImpactThisTick());
-    }
-
-    /** Builds the single-tick context used by non-entity one-shot effect hosts. */
-    public static EntityTickContext forInstant(MagicEffect effect, Map<String, Object> data,
-                                               Vec3 position, AABB bounds, Vec3 facing,
-                                               float size, double averageElementLevel) {
-        Level level = effect.level();
-        return new EntityTickContext(effect, level, 0, position, Vec3.ZERO, facing, Vec3.ZERO,
-                bounds, false, effect.isAlive(), true, false, size, size, averageElementLevel, data,
-                effect::discard,
-                level == null ? entity -> {} : level::addFreshEntity,
-                (entity, key) -> {}, ignored -> {}, ignored -> {}, null, null, false);
-    }
-
-    public static EntityTickContext from(MagicFieldEntity entity, Map<String, Object> data) {
-        float size = (float) Math.max(entity.fieldBounds().getXsize(),
-                Math.max(entity.fieldBounds().getYsize(), entity.fieldBounds().getZsize()));
-        return new EntityTickContext(entity, entity.level(), entity.tickCount, entity.position(),
-                Vec3.ZERO, entity.direction().vector(), Vec3.ZERO, entity.fieldBounds(),
-                entity.level().isClientSide, entity.isAlive(), true, false, size, size,
-                entity.averageConcentration(), data, entity::discard, entity.level()::addFreshEntity,
-                entity::bindGeneratedEntity, ignored -> {}, ignored -> {}, null, entity.parent());
-    }
-
-    /** Builds the per-tick context used by projection canvas hosts. */
-    public static EntityTickContext forProjection(MagicEffect effect, Map<String, Object> data) {
+    /**
+     * The single host-context builder. Every {@link MagicEffect} host exposes
+     * its runtime state through the interface, so entity-backed effects,
+     * projection surfaces and one-shot hosts share one construction path.
+     */
+    public static EntityTickContext of(MagicEffect effect, Map<String, Object> data) {
         Level level = effect.level();
         Entity entity = effect.entity();
         int tickCount = entity == null ? 0 : entity.tickCount;
-        Vec3 facing = entity == null ? Vec3.ZERO : entity.getLookAngle();
-        return new EntityTickContext(effect, level, tickCount, effect.position(), Vec3.ZERO,
-                facing, Vec3.ZERO, effect.bounds(),
-                level != null && level.isClientSide, effect.isAlive(), true, false,
-                1.0F, 1.0F, 0.0, data,
+        return new EntityTickContext(effect, level, tickCount, effect.position(),
+                effect.effectVelocity(), effect.effectFacing(), effect.effectAcceleration(),
+                effect.bounds(), level != null && level.isClientSide, effect.isAlive(),
+                effect.isFullyGrown(), effect.hasImpact(), effect.effectSize(),
+                effect.targetEffectSize(), effect.averageElementLevel(), data,
                 effect::discard, level == null ? spawned -> {} : level::addFreshEntity,
-                (entity2, key) -> {}, ignored -> {}, ignored -> {}, null, null, false);
+                (spawned, key) -> {}, effect::setTargetVolume, effect::setAverageElementLevel,
+                effect.currentArrayFrame(), effect.effectParent(), effect.hasBlockImpact());
     }
 
     public MagicEffect owner() { return owner; }

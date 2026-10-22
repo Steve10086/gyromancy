@@ -7,7 +7,11 @@ out vec4 fragColor;
 
 void main() {
     vec2 texel = 1.0 / vec2(textureSize(Sampler0, 0));
-    vec4 center = texture(Sampler0, texCoord) * vertexColor;
+    bool alphaMaskMaterial = vertexColor.r < 0.5;
+    vec4 centerSample = texture(Sampler0, texCoord);
+    vec4 center = alphaMaskMaterial
+        ? vec4(vec3(1.0), centerSample.a)
+        : centerSample * vertexColor;
     vec3 halo = vec3(0.0);
 
     // A small texture-space blur keeps the pass projection-specific while
@@ -16,7 +20,10 @@ void main() {
         for (int y = -2; y <= 2; y++) {
             vec4 sampleColor = texture(Sampler0, texCoord + vec2(x, y) * texel);
             float distanceWeight = 1.0 / (1.0 + float(x * x + y * y));
-            halo += sampleColor.rgb * sampleColor.a * distanceWeight;
+            vec3 sampleEmission = alphaMaskMaterial
+                ? vec3(sampleColor.a)
+                : sampleColor.rgb * sampleColor.a;
+            halo += sampleEmission * distanceWeight;
         }
     }
 

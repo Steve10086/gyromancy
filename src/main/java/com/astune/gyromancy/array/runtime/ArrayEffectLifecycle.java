@@ -19,11 +19,13 @@ import com.astune.gyromancy.compile.operator.PersistentOp;
 import com.astune.gyromancy.array.runtime.emit.EmitResult;
 import com.astune.gyromancy.array.runtime.emit.EmittedObject;
 import com.astune.gyromancy.array.runtime.wireless.WirelessDependencyCoordinator;
+import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.entity.ball.MagicBallEntity;
 import com.astune.gyromancy.entity.field.MagicFieldEntity;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.symbol.GlyphStrokeValidator;
 import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -40,6 +42,27 @@ import java.util.function.Predicate;
 
 public final class ArrayEffectLifecycle {
     private ArrayEffectLifecycle() {}
+
+    /** Advances every active root runtime once per server tick. */
+    public static void onServerTick(ServerTickEvent.Post event) {
+        for (ServerLevel level : event.getServer().getAllLevels()) {
+            CanvasCompileService.flushProjectionGeometry(level);
+            MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
+            for (ArrayObject array : List.copyOf(manager.getAllArrayObjs())) {
+                RuntimeModel model = RuntimeModelRegistry.get(level, array.arrayId());
+                if (model == null || !(model.root() instanceof PersistentOp persistent)) continue;
+                OpRuntimeContext context = new OpRuntimeContext(level, persistent)
+                        .withArray(array, array.rootCircleGlyph());
+                try {
+                    persistent.tick(context, array.scratchData());
+                } catch (RuntimeException exception) {
+                    Gyromancy.LOGGER.error(
+                            "[MagicArray] Runtime tick failed for root={}",
+                            array.rootCircleGlyph().symbolId(), exception);
+                }
+            }
+        }
+    }
 
     public static Optional<ArrayObject> compileNew(ServerLevel level, PositionedGlyph circleGlyph) {
         MagicArrayManager mgr = level.getData(ModAttachments.ARRAY_MANAGER);
