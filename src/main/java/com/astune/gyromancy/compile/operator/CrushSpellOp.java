@@ -113,7 +113,7 @@ public final class CrushSpellOp extends EntityEffectOp {
 
         for (EmitOp.Emission emission : emissions(context, center)) {
             List<EntityPayload> payloads = payload(
-                    List.of(new CrushOp(radius, emission.position())), context);
+                    List.of(new CrushOp(radius, emission.position())), emission, context);
             new InstantEffect(context.level(), emission.position(), radius, normal, payloads)
                     .executeOnce();
         }

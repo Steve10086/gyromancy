@@ -120,6 +120,15 @@ public record OpRuntimeContext(
         return geometryPositionFor(to).subtract(geometryPositionFor(from));
     }
 
+    /**
+     * Resolves a glyph's live world position without applying the explicit
+     * activation origin. Effects which live on a glyph boundary (for example a
+     * light sword) must use this instead of {@link #positionFor(PositionedGlyph)}.
+     */
+    public Vec3 livePositionFor(PositionedGlyph glyph) {
+        return geometryPositionFor(glyph);
+    }
+
     private Vec3 geometryPositionFor(PositionedGlyph glyph) {
         if (array == null || arrayRootGlyph == null) return glyph.center();
         // Live geometry is authoritative whenever the array still owns this

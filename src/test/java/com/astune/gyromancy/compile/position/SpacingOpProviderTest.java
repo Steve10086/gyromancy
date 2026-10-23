@@ -26,18 +26,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpacingOpProviderTest {
     @Test
-    void provideReturnsTheConfiguredQuantityAndSourceFacing() {
+    void instantiateExpandsIntoIndependentStaticWorldPositions() {
         SpacingOp spacing = spacing(3, false);
         PositionContext context = context(new Vec3(1.0, 64.0, 2.0));
 
-        List<PositionValue> values = spacing.provide(context);
+        List<PositionOp> instances = spacing.instantiate(context);
 
-        assertEquals(3, values.size());
-        for (PositionValue value : values) {
+        assertEquals(3, instances.size());
+        for (PositionOp instance : instances) {
+            Optional<PositionValue> provided = instance.provide(context);
+            assertTrue(provided.isPresent());
+            PositionValue value = provided.get();
             assertVectorEquals(context.facing(), value.direction());
             assertTrue(Double.isFinite(value.position().x));
             assertTrue(Double.isFinite(value.position().y));
             assertTrue(Double.isFinite(value.position().z));
+            assertTrue(instance.provide(context).isEmpty());
         }
     }
 
@@ -46,10 +50,11 @@ class SpacingOpProviderTest {
         SpacingOp spacing = spacing(2, true);
         PositionContext context = context(new Vec3(4.0, 64.0, 4.0));
 
-        List<PositionValue> values = spacing.provide(context);
+        List<PositionOp> instances = spacing.instantiate(context);
 
-        assertEquals(2, values.size());
-        for (PositionValue value : values) {
+        assertEquals(2, instances.size());
+        for (PositionOp instance : instances) {
+            PositionValue value = instance.provide(context).orElseThrow();
             assertVectorEquals(context.facing().scale(-1.0), value.direction());
         }
     }

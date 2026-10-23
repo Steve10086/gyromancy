@@ -24,10 +24,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** Aggregates placements supplied by direct arrows and compiled position groups. */
 @RegisteredOp
-public final class PlacementEmitOp extends EmitOp implements EntityPayloadContributor {
+public final class PlacementEmitOp extends EmitOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "placement_emit");
     private static final ResourceLocation ENTRY_SYMBOL =
@@ -100,7 +101,7 @@ public final class PlacementEmitOp extends EmitOp implements EntityPayloadContri
         this.dynamic = dynamic;
     }
 
-    /** Whether the placement continuously tracks the source array facing. */
+    /** Whether the placement uses the source frame normal for its initial orientation. */
     public boolean dynamic() {
         return dynamic;
     }
@@ -112,14 +113,6 @@ public final class PlacementEmitOp extends EmitOp implements EntityPayloadContri
                 .map(OpInput.Rune.class::cast)
                 .anyMatch(rune -> "loop".equals(rune.symbolName()));
         return new PlacementEmitOp(boundary(), matchedInputs(), inputs, dynamic);
-    }
-
-    @Override
-    public void contributeEntityPayloads(List<EntityPayload> payloads,
-                                         OpRuntimeContext context) {
-        if (dynamic) {
-            payloads.add(new PlacementDirectionPayload());
-        }
     }
 
     @Override
@@ -151,6 +144,8 @@ public final class PlacementEmitOp extends EmitOp implements EntityPayloadContri
         for (Emission emission : emissions) {
             Vec3 origin = context != null && context.emissionOrigin() != null
                     ? context.emissionOrigin() : emission.position();
+            PositionContext positionContext = positionContext(context, origin, emission);
+
             for (OpInput.Rune arrow : arrows) {
                 PositionedGlyph glyph = context == null
                         ? arrow.glyph() : context.liveGlyph(arrow.glyph());
@@ -162,14 +157,17 @@ public final class PlacementEmitOp extends EmitOp implements EntityPayloadContri
             }
 
             if (!positions.isEmpty()) {
-                PositionContext positionContext = positionContext(context, origin, emission);
                 for (PositionOp position : positions) {
-                    for (PositionValue value : position.provide(positionContext)) {
+                    for (PositionOp instance : position.instantiate(positionContext)) {
+                        Optional<PositionValue> provided = instance.provide(positionContext);
+                        if (provided.isEmpty()) continue;
+                        PositionValue value = provided.get();
                         Vec3 direction = value.direction();
                         double speed = direction.length();
                         boolean hasMotion = direction.lengthSqr() >= 1.0E-8;
                         placed.add(emission.withPosition(value.position())
-                                .withVelocity(direction, speed, hasMotion));
+                                .withVelocity(direction, speed, hasMotion)
+                                .withPayload(new PlacementDirectionPayload(instance)));
                     }
                 }
             }
@@ -215,7 +213,7 @@ public final class PlacementEmitOp extends EmitOp implements EntityPayloadContri
                 new PositionContext.Reference(compileFrame, compileGlyph.center()),
                 new PositionContext.Reference(activationFrame, activationOrigin),
                 new PositionContext.Reference(liveFrame, liveOrigin), tick,
-                arraySize, arrayOrigin, velocity, facing, gravity, random);
+                arraySize, arrayOrigin, velocity, facing, gravity, random, liveOrigin);
     }
 
     private Vec3 direction(String symbolName, PositionedGlyph glyph,

@@ -55,7 +55,7 @@ public abstract class ProjectileEntityOp  extends EntityEffectOp {
                 entity.setGravity(PROJECTILE_GRAVITY);
             }            entity.setParentBindingAllowed(ctx.assignParent());
             if (ctx.assignParent()) entity.setParent(ctx.parent());
-            List<EntityPayload> entityPayload = new ArrayList<>(payloadFor(ctx));
+            List<EntityPayload> entityPayload = new ArrayList<>(payloadFor(ctx, emission));
             com.astune.gyromancy.Gyromancy.LOGGER.debug(
                     "[Projectile] {} payloads={}", getId(),
                     entityPayload.stream().map(ProjectileEntityOp::describePayload).toList());
@@ -119,6 +119,13 @@ public abstract class ProjectileEntityOp  extends EntityEffectOp {
 
     protected List<EntityPayload> payloadFor(OpRuntimeContext context) {
         return payloadFor();
+    }
+
+    protected List<EntityPayload> payloadFor(OpRuntimeContext context,
+                                             EmitOp.Emission emission) {
+        List<EntityPayload> payload = new ArrayList<>(payloadFor(context));
+        payload.addAll(emission.payloads());
+        return List.copyOf(payload);
     }
 
     abstract Collection<? extends EntityPayload> conditionalPayload();

@@ -20,7 +20,6 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,25 +28,51 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class EngagingOpTest {
     @Test
-    void keepsInnerPositionsAndReplacesOnlyTheirDirection() {
+    void instantiateWrapsEveryInnerPositionAndKeepsItsFirstWorldPose() {
         EngagingOp engaging = compile(false);
-        PositionContext context = context(new Vec3(1.0, 64.0, 2.0));
+        PositionContext context = context(new Vec3(1.0, 64.0, 2.0),
+                new Vec3(7.0, 65.0, 8.0));
 
-        List<PositionValue> values = engaging.provide(context);
+        List<PositionOp> instances = engaging.instantiate(context);
 
-        assertEquals(2, values.size());
-        for (PositionValue value : values) {
-            assertVectorEquals(context.facing(), value.direction());
+        assertEquals(2, instances.size());
+        for (PositionOp instance : instances) {
+            PositionValue first = instance.provide(context).orElseThrow();
+            assertVectorEquals(context.facing(), first.direction());
+            PositionValue second = instance.provide(context).orElseThrow();
+            assertVectorEquals(context.ownerPosition(), second.position());
+            assertVectorEquals(context.facing(), second.direction());
         }
+    }
+
+    @Test
+    void serializedWrapperRebuildsItsOwnInnerPositionChain() {
+        EngagingOp engaging = compile(false);
+        PositionContext context = context(new Vec3(1.0, 64.0, 2.0),
+                new Vec3(7.0, 65.0, 8.0));
+        PositionOp wrapper = engaging.instantiate(context).getFirst();
+        PositionValue initial = wrapper.provide(context).orElseThrow();
+
+        PositionOpSerialization.SerializedPosition serialized =
+                PositionOpSerialization.encode(wrapper).orElseThrow();
+        PositionOp loaded = PositionOpSerialization.decode(serialized);
+
+        assertEquals(initial.position(), loaded.provide(context).orElseThrow().position());
+        assertEquals(context.ownerPosition(),
+                loaded.provide(context).orElseThrow().position());
     }
 
     @Test
     void revertFlipsTheSourceFacing() {
         EngagingOp engaging = compile(true);
-        PositionContext context = context(new Vec3(1.0, 64.0, 2.0));
+        PositionContext context = context(new Vec3(1.0, 64.0, 2.0),
+                new Vec3(7.0, 65.0, 8.0));
 
-        for (PositionValue value : engaging.provide(context)) {
-            assertVectorEquals(context.facing().scale(-1.0), value.direction());
+        for (PositionOp instance : engaging.instantiate(context)) {
+            PositionValue first = instance.provide(context).orElseThrow();
+            assertVectorEquals(context.facing().scale(-1.0), first.direction());
+            PositionValue second = instance.provide(context).orElseThrow();
+            assertVectorEquals(context.facing().scale(-1.0), second.direction());
         }
     }
 
@@ -74,12 +99,13 @@ class EngagingOpTest {
         return new GroupNode(boundary, new SequenceNode(List.of(children)));
     }
 
-    private static PositionContext context(Vec3 origin) {
+    private static PositionContext context(Vec3 origin, Vec3 ownerPosition) {
         SurfaceFrame frame = SurfaceFrame.facing(origin, new Vec3(0.0, 0.0, 1.0),
                 new Vec3(0.0, 1.0, 0.0));
-        return new PositionContext(Optional.empty(), Optional.empty(),
-                Optional.of(new PositionContext.Reference(frame, origin)),
-                0L, 4.0, origin, Vec3.ZERO, frame.normal(), 0.0, RandomSource.create(7L));
+        return new PositionContext(null, null,
+                new PositionContext.Reference(frame, origin),
+                0L, 4.0, origin, Vec3.ZERO, frame.normal(), 0.0,
+                RandomSource.create(7L), ownerPosition);
     }
 
     private static PositionedGlyph glyph(String name, SymbolRole role, int id) {

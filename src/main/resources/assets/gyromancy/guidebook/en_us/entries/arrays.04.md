@@ -25,7 +25,7 @@ Illumination: with ${symbol.gyromancy.star} as its only rune, the array creates 
 Projection: use ${symbol.gyromancy.star} + ${symbol.gyromancy.split} to project the remaining structure. Its distance depends on the arrows, and its size matches the array by default. **The projection can resonate with mana.**
 
 - Variants:
-  - Multiple projections: when the remaining structure contains a position provider (such as a spacing group), every valid position projects its own copy, updating continuously as the array moves. The positions then decide where each copy sits, and the arrows only add extra offsets.
+  - Multiple projections: when the remaining structure contains a position provider (such as a spacing group), every valid position projects its own copy. The sampled positions are fixed for that placement. The positions decide where each copy sits, and the arrows only add extra offsets.
   - Size: stack secret-text runes to set the projection's side length as a binary number: each secret text supplies one bit, and the size is that value times 0.25 blocks, capped at 16 blocks.
 
 <!-- page -->

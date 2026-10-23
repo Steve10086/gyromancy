@@ -95,7 +95,7 @@ public final class ManaProjectileOp extends EntityEffectOp {
                     emission.motionSum(), liftDirection, acceleration, size);
             manaball.setParentBindingAllowed(ctx.assignParent());
             if (ctx.assignParent()) manaball.setParent(ctx.parent());
-            manaball.setPayload(payload(defaultPayload(), ctx));
+            manaball.setPayload(payload(defaultPayload(), emission, ctx));
             EntityEmitter.INSTANCE.emit(level, ID, manaball, result);
         }
         return result.toRuntimeHandle();

@@ -28,6 +28,8 @@ import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.compile.vector.VectorOpDefinitions;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import com.astune.gyromancy.symbol.SymbolCatalog;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
@@ -35,6 +37,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** Samples positions inside a shape, optionally translated by a nested vector. */
 public final class SpacingOp extends PositionOp {
@@ -85,10 +88,12 @@ public final class SpacingOp extends PositionOp {
     private final VectorOp vectorOp;
     private final long quantity;
     private final boolean reverted;
+    private final PositionValue fixedValue;
+    private boolean provided;
 
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
-                      long quantity, boolean reverted) {
+                      long quantity, boolean reverted, PositionValue fixedValue) {
         super(ID, boundary, inputs,
                 SymbolCatalog.glyphColorFor(ResourceLocation.fromNamespaceAndPath(
                         Gyromancy.MODID, "fix")));
@@ -97,6 +102,19 @@ public final class SpacingOp extends PositionOp {
         this.vectorOp = vectorOp;
         this.quantity = quantity;
         this.reverted = reverted;
+        this.fixedValue = fixedValue;
+    }
+
+    public static final Codec<SpacingOp> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            PositionOpSerialization.VEC3_CODEC.fieldOf("position")
+                    .forGetter(op -> op.fixedValue.position()),
+            PositionOpSerialization.VEC3_CODEC.fieldOf("direction")
+                    .forGetter(op -> op.fixedValue.direction())
+    ).apply(instance, (position, direction) -> fixed(
+            new PositionValue(position, direction))));
+
+    public static SpacingOp fixed(PositionValue value) {
+        return new SpacingOp(null, List.of(), List.of(), null, null, 1L, false, value);
     }
 
     private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
@@ -152,7 +170,7 @@ public final class SpacingOp extends PositionOp {
             return failure("spacing_quantity_too_large", "Spacing quantity exceeds the supported limit");
         }
         return new CompileResult.Success<>(new SpacingOp(boundary, matchedInputs,
-                resolvedInputs, shape, vector, quantity, reverted));
+                resolvedInputs, shape, vector, quantity, reverted, null));
     }
 
     private static CompileResult<CompiledOp> compileNested(GroupNode sourceGroup) {
@@ -208,7 +226,26 @@ public final class SpacingOp extends PositionOp {
     }
 
     @Override
-    protected List<PositionValue> providePositions(PositionContext context) {
+    public List<PositionOp> instantiate(PositionContext activationContext) {
+        if (fixedValue != null) return List.of(this);
+        List<PositionValue> sampled = sampleWorldPositions(activationContext);
+        List<PositionOp> instances = new ArrayList<>(sampled.size());
+        for (PositionValue value : sampled) {
+            instances.add(new SpacingOp(boundary(), matchedInputs, List.of(),
+                    null, null, 1L, reverted, value));
+        }
+        return List.copyOf(instances);
+    }
+
+    @Override
+    protected Optional<PositionValue> providePosition(PositionContext context) {
+        if (fixedValue == null || provided) return Optional.empty();
+        provided = true;
+        return Optional.of(fixedValue);
+    }
+
+    /** Samples one activation's world-space slots; only instantiation uses this. */
+    private List<PositionValue> sampleWorldPositions(PositionContext context) {
         PositionContext effective = context == null ? PositionContext.EMPTY : context;
         Vec3 arrayOrigin = effective.arrayOrigin();
         Vec3 arrayFacing = unit(reference(effective).frame().normal());
@@ -320,6 +357,6 @@ public final class SpacingOp extends PositionOp {
                 .map(VectorOp.class::cast)
                 .findFirst().orElse(null);
         return new SpacingOp(boundary(), matchedInputs, inputs, shape, vector,
-                quantity, reverted);
+                quantity, reverted, fixedValue);
     }
 }

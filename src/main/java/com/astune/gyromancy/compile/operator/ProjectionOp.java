@@ -34,8 +34,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -128,7 +130,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         return sizeOverride;
     }
 
-    /** Whether a direct placement structure tracks the source array frame. */
+    /** Whether a direct placement uses the live source normal for its initial orientation. */
     public boolean dynamicPlacement() {
         return dynamicPlacement;
     }
@@ -191,11 +193,23 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
 
         SourceCircle sourceCircle = source.get();
         MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
-        Set<UUID> selected = manager.getGlyphsForCanvas(sourceCircle.canvas().getUUID()).stream()
-                .filter(glyph -> !glyph.glyphUuid().equals(sourceCircle.circle().glyphUuid()))
-                .filter(glyph -> inside(sourceCircle.circle(), glyph))
-                .map(PositionedGlyph::glyphUuid)
-                .collect(Collectors.toSet());
+        CanvasDocument sourceDocument = sourceCircle.canvas().document();
+        CanvasGlyph sourceGlyph = sourceDocument.glyphs().stream()
+                .filter(glyph -> glyph.glyphUuid().equals(sourceCircle.circle().glyphUuid()))
+                .findFirst().orElse(null);
+        // The authored document is authoritative. Live glyph bounds may be
+        // stale or expressed in a different source plane after a refresh.
+        Set<UUID> selected = sourceGlyph == null
+                ? manager.getGlyphsForCanvas(sourceCircle.canvas().getUUID()).stream()
+                        .filter(glyph -> !glyph.glyphUuid().equals(sourceCircle.circle().glyphUuid()))
+                        .filter(glyph -> inside(sourceCircle.circle(), glyph))
+                        .map(PositionedGlyph::glyphUuid)
+                        .collect(Collectors.toSet())
+                : sourceDocument.glyphs().stream()
+                        .filter(glyph -> !glyph.glyphUuid().equals(sourceGlyph.glyphUuid()))
+                        .filter(glyph -> insideDocument(sourceGlyph, glyph))
+                        .map(CanvasGlyph::glyphUuid)
+                        .collect(Collectors.toSet());
         if (selected.isEmpty()) {
             Gyromancy.LOGGER.warn(
                     "[Projection] Source outer circle #{} contains no glyphs on canvas {}",
@@ -203,7 +217,6 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
             return new RuntimeHandle(Map.of());
         }
 
-        CanvasDocument sourceDocument = sourceCircle.canvas().document();
         int manaId = SymbolMana.dominantId(sourceDocument.strokeEffects(),
                 sourceDocument.glyphs().stream()
                         .filter(glyph -> selected.contains(glyph.glyphUuid()))
@@ -221,8 +234,11 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         }
 
         UUID arrayId = context.array() == null ? null : context.array().arrayId();
+        UUID projectionSourceGlyphId = projectionRootGlyphId(
+                sourceDocument, selected, sourceCircle.circle());
         ProjectionRuntimeState state = new ProjectionRuntimeState(
-                emissions, sourceDocument, selected, sourceCircle, sourceFrame, manaId);
+                emissions, sourceDocument, selected, sourceCircle, sourceFrame, manaId,
+                projectionSourceGlyphId);
         EmitResult result = emitBatch(level, context, state, arrayId, state.batchSize);
         Map<String, Object> scratch = new HashMap<>(result.toRuntimeHandle().scratchData());
         scratch.put(RUNTIME_KEY, state);
@@ -270,14 +286,19 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
             if (normal.lengthSqr() < 1.0E-8) normal = state.sourceFrame.normal();
             normal = normal.normalize();
             CanvasDocument document = WandProjectionService.copySelectedGlyphsForProjection(
-                    state.sourceDocument, state.selected, state.sourceCircle.circle(),
-                    state.sourceFrame, state.manaId);
+                    state.sourceDocument, state.selected,
+                    state.projectionSourceGlyphId, state.manaId);
             SurfaceFrame targetFrame = SurfaceFrame.facing(
                     emission.position(), normal, new Vec3(0.0, 1.0, 0.0));
             ProjectionCanvasEntity projection = ProjectionCanvasEntity.createFixed(
                     level, targetFrame, document);
-            if (sizeOverride > 0.0F) projection.setProjectionSize(sizeOverride);
-            List<EntityPayload> payloads = payloadFor(context);
+            if (sizeOverride > 0.0F) {
+                projection.setProjectionSize(sizeOverride);
+            } else {
+                projection.setProjectionSize(
+                        (float) Math.max(1.0, state.sourceCircle.canvas().worldWidth()));
+            }
+            List<EntityPayload> payloads = emission.payloads();
             if (!payloads.isEmpty()) projection.setPayload(payloads);
             if (arrayId != null) projection.bindPayloadToArray(arrayId);
             if (!level.addFreshEntity(projection)) {
@@ -286,12 +307,75 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                         boundary.glyphId());
                 continue;
             }
+            logProjectionPlacement(level, projection, state.sourceCircle.circle(),
+                    state.sourceFrame, state.sourceDocument, arrayId, index,
+                    state.emissions.size(), normal);
             projection.broadcastSnapshot();
             state.emitted.add(ArrayObject.EntityRef.of(projection));
             result.add(new EmittedObject(ID, ArrayObject.EntityRef.of(projection)));
         }
         state.nextIndex = end;
         return result;
+    }
+
+    private static void logProjectionPlacement(ServerLevel level,
+                                                ProjectionCanvasEntity projection,
+                                                PositionedGlyph sourceCircle,
+                                                SurfaceFrame sourceFrame,
+                                                CanvasDocument document,
+                                                UUID sourceArrayId, int index, int total,
+                                                Vec3 normal) {
+        Vec3 projectionPos = projection.position();
+        Gyromancy.LOGGER.debug(
+                "[ProjectionPos] projection id={} uuid={} pos={} normal={} sourceArray={} emission={}/{}",
+                projection.getId(), projection.getUUID(), ArrayPositionDebug.vec(projectionPos),
+                ArrayPositionDebug.vec(normal), sourceArrayId, index + 1, total);
+        Gyromancy.LOGGER.debug(
+                "[ProjectionPos]   document={}x{} physical={}x{} projectionSize={} worldWidth={} worldHeight={}",
+                document.resolutionWidth(), document.resolutionHeight(),
+                document.physicalWidth(), document.physicalHeight(),
+                projection.projectionSize(), projection.worldWidth(), projection.worldHeight());
+        Gyromancy.LOGGER.debug(
+                "[ProjectionPos]   sourceCircle={} center={} length={} width={} sourceFrame={}",
+                sourceCircle.glyphId(), ArrayPositionDebug.vec(sourceCircle.center()),
+                sourceCircle.length(), sourceCircle.width(),
+                ArrayPositionDebug.frame(sourceFrame));
+        ArrayObject sourceArray = ArrayPositionDebug.array(level, sourceArrayId);
+        Gyromancy.LOGGER.debug(
+                "[ProjectionPos]   firstOrderArray={} projectionToFirstOrder={} playerToProjection={}",
+                ArrayPositionDebug.array(sourceArray),
+                sourceArray == null ? "none"
+                        : projectionPos.distanceTo(sourceArray.rootCircleGlyph().center()),
+                ArrayPositionDebug.playerDistance(level, projectionPos));
+        MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
+        List<ArrayObject> arrays = manager.getArrayObjsForCanvas(projection.getUUID());
+        if (arrays.isEmpty()) {
+            Gyromancy.LOGGER.debug(
+                    "[ProjectionPos]   no secondary array registered for projection uuid={}",
+                    projection.getUUID());
+            return;
+        }
+        for (ArrayObject array : arrays) {
+            PositionedGlyph root = array.rootCircleGlyph();
+            Vec3 offset = root.center().subtract(projectionPos);
+            SurfaceFrame frame = projection.surfaceFrame();
+            double localU = offset.dot(frame.axisU());
+            double localV = offset.dot(frame.axisV());
+            double normalizedU = 0.5 + localU / Math.max(1.0E-6, projection.worldWidth());
+            double normalizedV = 0.5 - localV / Math.max(1.0E-6, projection.worldHeight());
+            Gyromancy.LOGGER.debug(
+                    "[ProjectionPos]   secondaryArray={} root={} rootCenter={} rootOffset={} localUV=({}, {}) normalizedUV=({}, {}) bound={}",
+                    array.arrayId(), root.glyphId(), ArrayPositionDebug.vec(root.center()),
+                    ArrayPositionDebug.vec(offset),
+                    String.format(Locale.ROOT, "%.4f", localU),
+                    String.format(Locale.ROOT, "%.4f", localV),
+                    String.format(Locale.ROOT, "%.4f", normalizedU),
+                    String.format(Locale.ROOT, "%.4f", normalizedV),
+                    array.boundGlyphs().size());
+            Gyromancy.LOGGER.debug(
+                    "[ProjectionPos]   secondaryRootFrame={}",
+                    ArrayPositionDebug.frame(root.surface()));
+        }
     }
 
     /**
@@ -340,18 +424,6 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                         && placement.dynamic());
     }
 
-    /** Collects payloads contributed by this effect's direct emit operators. */
-    private List<EntityPayload> payloadFor(OpRuntimeContext context) {
-        List<EntityPayload> payloads = new ArrayList<>();
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.Op op
-                    && op.operator() instanceof EntityPayloadContributor contributor) {
-                contributor.contributeEntityPayloads(payloads, context);
-            }
-        }
-        return List.copyOf(payloads);
-    }
-
     @Override
     public void deactivate(OpRuntimeContext context, Map<String, Object> scratchData) {
         ProjectionRuntimeState state = runtime(scratchData);
@@ -385,6 +457,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         private final SourceCircle sourceCircle;
         private final SurfaceFrame sourceFrame;
         private final int manaId;
+        private final UUID projectionSourceGlyphId;
         private final int batchSize;
         private final List<ArrayObject.EntityRef> emitted = new ArrayList<>();
         private int nextIndex;
@@ -392,13 +465,14 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         private ProjectionRuntimeState(List<EmitOp.Emission> emissions,
                                        CanvasDocument sourceDocument, Set<UUID> selected,
                                        SourceCircle sourceCircle, SurfaceFrame sourceFrame,
-                                       int manaId) {
+                                       int manaId, UUID projectionSourceGlyphId) {
             this.emissions = List.copyOf(emissions);
             this.sourceDocument = sourceDocument;
             this.selected = Set.copyOf(selected);
             this.sourceCircle = sourceCircle;
             this.sourceFrame = sourceFrame;
             this.manaId = manaId;
+            this.projectionSourceGlyphId = projectionSourceGlyphId;
             this.batchSize = batchSize(emissions.size());
         }
 
@@ -529,6 +603,48 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         double v = bounds.centerV();
         return u >= outer.minWorldX() && u <= outer.maxWorldX()
                 && v >= outer.minWorldY() && v <= outer.maxWorldY();
+    }
+
+    /** Document-space containment used for projection selection. */
+    private static boolean insideDocument(CanvasGlyph outer, CanvasGlyph glyph) {
+        if (glyph.role() == SymbolRole.OUTER_CIRCLE) {
+            return containsDocument(outer, glyph);
+        }
+        double u = (glyph.minX() + glyph.maxX()) * 0.5;
+        double v = (glyph.minY() + glyph.maxY()) * 0.5;
+        return u >= outer.minX() && u <= outer.maxX()
+                && v >= outer.minY() && v <= outer.maxY();
+    }
+
+    private static boolean containsDocument(CanvasGlyph outer, CanvasGlyph glyph) {
+        return glyph.minX() >= outer.minX() && glyph.maxX() <= outer.maxX()
+                && glyph.minY() >= outer.minY() && glyph.maxY() <= outer.maxY();
+    }
+
+    /**
+     * Chooses the authored circle that becomes the secondary array root. The
+     * raw projection source may be a wrapper circle; the projected canvas must
+     * be anchored to the actual root of the selected structure.
+     */
+    static UUID projectionRootGlyphId(CanvasDocument document, Set<UUID> selected,
+                                      PositionedGlyph fallback) {
+        List<CanvasGlyph> circles = document.glyphs().stream()
+                .filter(glyph -> selected.contains(glyph.glyphUuid()))
+                .filter(glyph -> glyph.role() == SymbolRole.OUTER_CIRCLE)
+                .toList();
+        if (circles.isEmpty()) return fallback.glyphUuid();
+
+        List<CanvasGlyph> topLevel = circles.stream()
+                .filter(circle -> circles.stream().noneMatch(other ->
+                        !other.glyphUuid().equals(circle.glyphUuid())
+                                && containsDocument(other, circle)))
+                .toList();
+        List<CanvasGlyph> candidates = topLevel.isEmpty() ? circles : topLevel;
+        return candidates.stream()
+                .max(Comparator.comparingDouble(circle ->
+                        (circle.maxX() - circle.minX()) * (circle.maxY() - circle.minY())))
+                .map(CanvasGlyph::glyphUuid)
+                .orElse(fallback.glyphUuid());
     }
 
     private static boolean hasStaticSourceCircle(List<OpInput> inputs) {

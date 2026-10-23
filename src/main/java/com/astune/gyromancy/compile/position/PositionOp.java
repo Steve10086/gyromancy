@@ -8,9 +8,10 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Op-compatible provider of zero or more position-and-direction values.
+ * Op-compatible provider of one optional position-and-direction value.
  * Concrete position semantics are supplied by subclasses.
  */
 public abstract class PositionOp implements CompiledOp {
@@ -30,12 +31,21 @@ public abstract class PositionOp implements CompiledOp {
         this.color = color;
     }
 
-    /** Returns an immutable snapshot of this provider's results. */
-    public final List<PositionValue> provide(PositionContext context) {
-        return List.copyOf(providePositions(context));
+    /** Returns this provider's current world-space result, if it has one. */
+    public final Optional<PositionValue> provide(PositionContext context) {
+        return providePosition(context);
     }
 
-    protected abstract List<PositionValue> providePositions(PositionContext context);
+    protected abstract Optional<PositionValue> providePosition(PositionContext context);
+
+    /**
+     * Creates the concrete per-effect instances used at runtime. Compiled
+     * providers are templates; stateful providers expand into independent
+     * instances only when their effect activates.
+     */
+    public List<PositionOp> instantiate(PositionContext activationContext) {
+        return List.of(this);
+    }
 
     @Override
     public final ResourceLocation id() {

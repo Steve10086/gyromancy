@@ -18,11 +18,13 @@ public record PositionContext(
         Vec3 velocity,
         Vec3 facing,
         double gravity,
-        RandomSource random
+        RandomSource random,
+        Vec3 ownerPosition
 ) {
     public static final PositionContext EMPTY = new PositionContext(
             Optional.empty(), Optional.empty(), Optional.empty(), 0L,
-            0.0, Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, 0.0, RandomSource.create());
+            0.0, Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, 0.0, RandomSource.create(),
+            Vec3.ZERO);
 
     public PositionContext {
         compile = compile == null ? Optional.empty() : compile;
@@ -39,26 +41,31 @@ public record PositionContext(
         facing = facing == null ? Vec3.ZERO : facing;
         gravity = Double.isFinite(gravity) ? gravity : 0.0;
         random = random == null ? RandomSource.create() : random;
+        if (!isFinite(ownerPosition)) {
+            if (live.isPresent()) ownerPosition = live.get().origin();
+            else ownerPosition = arrayOrigin;
+        }
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, 0.0, null, Vec3.ZERO, Vec3.ZERO,
-                0.0, RandomSource.create());
+                0.0, RandomSource.create(), null);
     }
 
     /** Retains the original optional-reference constructor for existing providers. */
     public PositionContext(Optional<Reference> compile, Optional<Reference> activation,
                            Optional<Reference> live, long tick) {
         this(compile, activation, live, tick, 0.0, null, Vec3.ZERO, Vec3.ZERO,
-                0.0, RandomSource.create());
+                0.0, RandomSource.create(), null);
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick,
                            double arraySize, Vec3 velocity, Vec3 facing,
                            double gravity, RandomSource random) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
-                Optional.ofNullable(live), tick, arraySize, null, velocity, facing, gravity, random);
+                Optional.ofNullable(live), tick, arraySize, null, velocity, facing, gravity, random,
+                null);
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick,
@@ -66,7 +73,23 @@ public record PositionContext(
                            double gravity, RandomSource random) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, arraySize, arrayOrigin,
-                velocity, facing, gravity, random);
+                velocity, facing, gravity, random, null);
+    }
+
+    public PositionContext(Optional<Reference> compile, Optional<Reference> activation,
+                           Optional<Reference> live, long tick, double arraySize,
+                           Vec3 arrayOrigin, Vec3 velocity, Vec3 facing,
+                           double gravity, RandomSource random) {
+        this(compile, activation, live, tick, arraySize, arrayOrigin,
+                velocity, facing, gravity, random, null);
+    }
+
+    public PositionContext(Reference compile, Reference activation, Reference live, long tick,
+                           double arraySize, Vec3 arrayOrigin, Vec3 velocity, Vec3 facing,
+                           double gravity, RandomSource random, Vec3 ownerPosition) {
+        this(Optional.ofNullable(compile), Optional.ofNullable(activation),
+                Optional.ofNullable(live), tick, arraySize, arrayOrigin,
+                velocity, facing, gravity, random, ownerPosition);
     }
 
     /** Runtime inputs needed when a PositionOp delegates direction to a VectorOp. */

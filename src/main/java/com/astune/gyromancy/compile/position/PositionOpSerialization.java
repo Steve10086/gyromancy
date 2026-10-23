@@ -32,6 +32,41 @@ public final class PositionOpSerialization {
 
     private static final List<Adapter<?>> ADAPTERS = new CopyOnWriteArrayList<>();
 
+    static {
+        register(new Adapter<SpacingOp>() {
+            @Override
+            public ResourceLocation id() {
+                return SpacingOp.ID;
+            }
+
+            @Override
+            public Class<SpacingOp> positionType() {
+                return SpacingOp.class;
+            }
+
+            @Override
+            public Codec<SpacingOp> codec() {
+                return SpacingOp.CODEC;
+            }
+        });
+        register(new Adapter<EngagingOp>() {
+            @Override
+            public ResourceLocation id() {
+                return EngagingOp.ID;
+            }
+
+            @Override
+            public Class<EngagingOp> positionType() {
+                return EngagingOp.class;
+            }
+
+            @Override
+            public Codec<EngagingOp> codec() {
+                return EngagingOp.CODEC;
+            }
+        });
+    }
+
     private PositionOpSerialization() {}
 
     public static void register(Adapter<?> adapter) {

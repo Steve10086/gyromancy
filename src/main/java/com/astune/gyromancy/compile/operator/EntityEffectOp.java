@@ -86,7 +86,14 @@ public abstract class EntityEffectOp implements CompiledOp, PersistentOp {
 
     protected List<EntityPayload> payload(List<? extends EntityPayload> defaults,
                                           OpRuntimeContext context) {
+        return payload(defaults, null, context);
+    }
+
+    protected List<EntityPayload> payload(List<? extends EntityPayload> defaults,
+                                          EmitOp.Emission emission,
+                                          OpRuntimeContext context) {
         List<EntityPayload> payload = new ArrayList<>(defaults);
+        if (emission != null) payload.addAll(emission.payloads());
         for (OpInput input : inputs) {
             if (input instanceof OpInput.Op op
                     && op.operator() instanceof EntityPayloadContributor contributor) {

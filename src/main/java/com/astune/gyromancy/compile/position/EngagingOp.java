@@ -14,19 +14,23 @@ import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
 import com.astune.gyromancy.symbol.SymbolCatalog;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Forwards every inner position unchanged and replaces its direction with the
- * source array's current facing.
+ * Wraps one inner position and replaces its direction with the source array's
+ * current facing.
  *
- * <p>This is a position provider, not a placement consumer: the actual
- * positions still come from the nested PositionOps, and the provider alone
- * decides that all of them face the source array.</p>
+ * <p>Activation creates one wrapper per inner position instance. The wrapper
+ * forwards the inner world position on its first evaluation, then keeps the
+ * owner's current world position from {@link PositionContext#ownerPosition()}
+ * while continuing to update direction.</p>
  */
 public final class EngagingOp extends PositionOp {
     public static final ResourceLocation ID =
@@ -96,41 +100,67 @@ public final class EngagingOp extends PositionOp {
                         "Engaging requires at least one nested position group")));
             }
             return new CompileResult.Success<>(new EngagingOp(
-                    boundary, matchedInputs, resolved, reverted));
+                    boundary, matchedInputs, resolved, reverted, null));
         }
     };
 
     private final List<OpInput> matchedInputs;
     private final boolean reverted;
+    private final PositionOp inner;
 
     private EngagingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                       List<OpInput> inputs, boolean reverted) {
+                       List<OpInput> inputs, boolean reverted, PositionOp inner) {
         super(ID, boundary, inputs, SymbolCatalog.glyphColorFor(ENGAGING_SYMBOL));
         this.matchedInputs = List.copyOf(matchedInputs);
         this.reverted = reverted;
+        this.inner = inner;
     }
 
-    @Override
-    protected List<PositionValue> providePositions(PositionContext context) {
-        PositionContext effective = context == null ? PositionContext.EMPTY : context;
-        Vec3 facing = unit(reference(effective).frame().normal());
-        if (facing.lengthSqr() < 1.0E-8) {
-            facing = unit(effective.facing());
-        }
-        if (facing.lengthSqr() < 1.0E-8) {
-            facing = new Vec3(0.0, 0.0, 1.0);
-        }
-        Vec3 direction = reverted ? facing.scale(-1.0) : facing;
+    public static final Codec<EngagingOp> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            PositionOpSerialization.CODEC.fieldOf("position")
+                    .forGetter(op -> PositionOpSerialization.encode(op.inner)
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "EngagingOp has no serializable inner position"))),
+            Codec.BOOL.optionalFieldOf("reverted", false).forGetter(op -> op.reverted)
+    ).apply(instance, (serialized, reverted) -> new EngagingOp(
+            null, List.of(), List.of(), reverted, PositionOpSerialization.decode(serialized))));
 
-        List<PositionValue> result = new ArrayList<>();
+    /**
+     * Expands each nested position into an independent wrapper instance. A
+     * wrapper only owns direction; the inner position owns its fixed world
+     * position and reports it once at activation.
+     */
+    @Override
+    public List<PositionOp> instantiate(PositionContext activationContext) {
+        if (inner != null) return List.of(this);
+        List<PositionOp> instances = new ArrayList<>();
         for (OpInput input : inputs()) {
             if (!(input instanceof OpInput.Op op)
                     || !(op.operator() instanceof PositionOp position)) continue;
-            for (PositionValue value : position.provide(effective)) {
-                result.add(new PositionValue(value.position(), direction));
+            for (PositionOp nested : position.instantiate(activationContext)) {
+                List<OpInput> wrapped = List.of(new OpInput.Op(nested));
+                instances.add(new EngagingOp(boundary(), matchedInputs, wrapped,
+                        reverted, nested));
             }
         }
-        return List.copyOf(result);
+        return List.copyOf(instances);
+    }
+
+    @Override
+    protected Optional<PositionValue> providePosition(PositionContext context) {
+        if (inner == null) return Optional.empty();
+        PositionContext effective = context == null ? PositionContext.EMPTY : context;
+        Vec3 direction = direction(effective);
+        return inner.provide(effective)
+                .map(value -> new PositionValue(value.position(), direction))
+                .or(() -> Optional.of(new PositionValue(effective.ownerPosition(), direction)));
+    }
+
+    private Vec3 direction(PositionContext context) {
+        Vec3 facing = unit(reference(context).frame().normal());
+        if (facing.lengthSqr() < 1.0E-8) facing = unit(context.facing());
+        if (facing.lengthSqr() < 1.0E-8) facing = new Vec3(0.0, 0.0, 1.0);
+        return reverted ? facing.scale(-1.0) : facing;
     }
 
     @Override
@@ -150,7 +180,7 @@ public final class EngagingOp extends PositionOp {
                 .filter(OpInput.Rune.class::isInstance)
                 .map(OpInput.Rune.class::cast)
                 .anyMatch(rune -> "revert".equals(rune.symbolName()));
-        return new EngagingOp(boundary(), matchedInputs, inputs, reverted);
+        return new EngagingOp(boundary(), matchedInputs, inputs, reverted, inner);
     }
 
     private static PositionContext.Reference reference(PositionContext context) {

@@ -103,6 +103,31 @@ class LightSwordSpellOpTest {
         assertTrue(expected.distanceTo(op.summonParameters(context).position()) < 1.0E-6);
     }
 
+    @Test
+    void summonUsesItsOwnBoundaryInsteadOfAnExplicitActivationOrigin() {
+        LightSwordSpellOp op = (LightSwordSpellOp) compiled(group(star, motion)).root();
+        SurfaceFrame frame = SurfaceFrame.facing(
+                new Vec3(30, 64, 40), new Vec3(0, 0, 1), new Vec3(0, 1, 0));
+        PositionedGlyph liveBoundary = glyph(
+                boundary.glyphUuid(), "circle_outer", boundary.glyphId(), 4,
+                SymbolRole.OUTER_CIRCLE, frame);
+        PositionedGlyph root = glyph(
+                UUID.randomUUID(), "root", 9, 8, SymbolRole.OUTER_CIRCLE, frame);
+        ArrayObject array = new ArrayObject(UUID.randomUUID(), root,
+                List.of(root, liveBoundary), Map.of());
+        Vec3 explicitOrigin = new Vec3(100, 64, 100);
+        OpRuntimeContext context = new OpRuntimeContext(null, op)
+                .at(explicitOrigin, frame.normal())
+                .withArray(array, root);
+
+        LightSwordSpellOp.SummonParameters summon = op.summonParameters(context);
+
+        Vec3 expected = liveBoundary.center().add(frame.normal().scale(op.scale(context)));
+        assertTrue(expected.distanceTo(summon.position()) < 1.0E-6);
+        Vec3 rootAnchored = explicitOrigin.add(frame.normal().scale(op.scale(context)));
+        assertTrue(rootAnchored.distanceTo(summon.position()) > 1.0E-6);
+    }
+
     private CompiledArray compiled(GroupNode group) {
         @SuppressWarnings("unchecked")
         CompileResult.Success<CompiledArray> result = (CompileResult.Success<CompiledArray>)

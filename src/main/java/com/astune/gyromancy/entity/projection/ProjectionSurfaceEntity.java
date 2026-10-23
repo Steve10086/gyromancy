@@ -145,6 +145,11 @@ public abstract class ProjectionSurfaceEntity extends CanvasEntity {
         return boundArrayId;
     }
 
+    /**
+     * The emitting array frame used by operators attached to this projection.
+     * Effects summoned by the projection's own array use that array's runtime
+     * frame instead of this method.
+     */
     public SurfaceFrame currentArrayFrame() {
         return ArrayFrameAccess.current(level(), boundArrayId);
     }

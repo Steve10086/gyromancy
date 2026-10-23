@@ -232,14 +232,44 @@ public final class WandProjectionService {
             PositionedGlyph sourceCircle,
             SurfaceFrame sourceFrame,
             int manaId) {
+        double[] sourceBounds = normalizedSourceBounds(source, sourceCircle, sourceFrame);
+        return copyWithNormalizedBounds(source, selectedGlyphIds,
+                sourceBounds[0], sourceBounds[1], sourceBounds[2], sourceBounds[3], manaId);
+    }
+
+    /**
+     * Copies selected glyphs while mapping one authored document circle to the
+     * complete output canvas. The document is authoritative; no live world
+     * geometry participates in the projection layout.
+     */
+    public static CanvasDocument copySelectedGlyphsForProjection(
+            CanvasDocument source,
+            Set<UUID> selectedGlyphIds,
+            UUID sourceCircleId,
+            int manaId) {
+        for (CanvasGlyph glyph : source.glyphs()) {
+            if (glyph.glyphUuid().equals(sourceCircleId)) {
+                return copyWithNormalizedBounds(source, selectedGlyphIds,
+                        glyph.minX(), glyph.maxX(), glyph.minY(), glyph.maxY(), manaId);
+            }
+        }
+        return copySelectedGlyphsForProjection(source, selectedGlyphIds, manaId);
+    }
+
+    private static CanvasDocument copyWithNormalizedBounds(
+            CanvasDocument source,
+            Set<UUID> selectedGlyphIds,
+            double sourceMinX,
+            double sourceMaxX,
+            double sourceMinY,
+            double sourceMaxY,
+            int manaId) {
         int width = source.resolutionWidth();
         int height = source.resolutionHeight();
-        SurfaceFrame.SurfaceBounds circle = sourceCircle.boundsOn(sourceFrame);
-
-        double left = clamp(0.5 + circle.minU() / source.physicalWidth());
-        double right = clamp(0.5 + circle.maxU() / source.physicalWidth());
-        double top = clamp(0.5 - circle.maxV() / source.physicalHeight());
-        double bottom = clamp(0.5 - circle.minV() / source.physicalHeight());
+        double left = clamp(sourceMinX);
+        double right = clamp(sourceMaxX);
+        double top = clamp(sourceMinY);
+        double bottom = clamp(sourceMaxY);
         double sourceWidth = right - left;
         double sourceHeight = bottom - top;
         if (sourceWidth <= 1.0E-6 || sourceHeight <= 1.0E-6) {
@@ -288,6 +318,33 @@ public final class WandProjectionService {
 
         return new CanvasDocument(source.physicalWidth(), source.physicalHeight(),
                 source.resolutionScale(), colors, effects, List.copyOf(glyphs), List.of());
+    }
+
+    /**
+     * Returns the source circle rectangle in canvas-normalized coordinates.
+     * The document glyph is preferred so the projected layout always matches
+     * the authored model; live world bounds are only a legacy fallback.
+     */
+    private static double[] normalizedSourceBounds(CanvasDocument source,
+                                                   PositionedGlyph sourceCircle,
+                                                   SurfaceFrame sourceFrame) {
+        if (sourceCircle == null) {
+            return new double[]{0.0, 1.0, 0.0, 1.0};
+        }
+        for (CanvasGlyph glyph : source.glyphs()) {
+            if (glyph.glyphUuid().equals(sourceCircle.glyphUuid())) {
+                return new double[]{
+                        glyph.minX(), glyph.maxX(), glyph.minY(), glyph.maxY()
+                };
+            }
+        }
+        SurfaceFrame.SurfaceBounds circle = sourceCircle.boundsOn(sourceFrame);
+        return new double[]{
+                0.5 + circle.minU() / source.physicalWidth(),
+                0.5 + circle.maxU() / source.physicalWidth(),
+                0.5 - circle.maxV() / source.physicalHeight(),
+                0.5 - circle.minV() / source.physicalHeight()
+        };
     }
 
     /**

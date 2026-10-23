@@ -47,18 +47,43 @@ public abstract class EmitOp implements CompiledOp {
 
     /** A complete spawn plan; position is the final world-space effect position. */
     public record Emission(Vec3 position, Vec3 velocity, double motionSum,
-                           float sizeScale, boolean hasMotion) {
+                           float sizeScale, boolean hasMotion, List<EntityPayload> payloads) {
         public Emission {
             position = Objects.requireNonNull(position, "position");
             velocity = Objects.requireNonNull(velocity, "velocity");
+            payloads = payloads == null ? List.of() : List.copyOf(payloads);
+        }
+
+        public Emission(Vec3 position, Vec3 velocity, double motionSum,
+                        float sizeScale, boolean hasMotion) {
+            this(position, velocity, motionSum, sizeScale, hasMotion, List.of());
         }
 
         public Emission withPosition(Vec3 position) {
-            return new Emission(position, velocity, motionSum, sizeScale, hasMotion);
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion, payloads);
         }
 
         public Emission withVelocity(Vec3 velocity, double motionSum, boolean hasMotion) {
-            return new Emission(position, velocity, motionSum, sizeScale, hasMotion);
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion, payloads);
+        }
+
+        public Emission withPayload(EntityPayload payload) {
+            if (payload == null) return this;
+            List<EntityPayload> combined = new java.util.ArrayList<>(payloads.size() + 1);
+            combined.addAll(payloads);
+            combined.add(payload);
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion,
+                    combined);
+        }
+
+        public Emission withPayloads(List<? extends EntityPayload> extra) {
+            if (extra == null || extra.isEmpty()) return this;
+            List<EntityPayload> combined = new java.util.ArrayList<>(
+                    payloads.size() + extra.size());
+            combined.addAll(payloads);
+            combined.addAll(extra);
+            return new Emission(position, velocity, motionSum, sizeScale, hasMotion,
+                    combined);
         }
     }
 }

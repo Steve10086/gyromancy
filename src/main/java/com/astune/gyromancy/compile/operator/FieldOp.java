@@ -75,7 +75,7 @@ public abstract class FieldOp extends EntityEffectOp {
             field.setPos(emission.position());
             field.setParentBindingAllowed(context.assignParent());
             if (context.assignParent()) field.setParent(context.parent());
-            field.setPayload(payloadFor(context));
+            field.setPayload(payloadFor(context, emission));
             EntityEmitter.INSTANCE.emit(level, id(), field, result);
         }
         return result.toRuntimeHandle();
@@ -166,6 +166,13 @@ public abstract class FieldOp extends EntityEffectOp {
         LinkedHashSet<EntityPayload> payloads = new LinkedHashSet<>(defaultPayload());
         payloads.addAll(conditionalPayload());
         return payload(new ArrayList<>(payloads), context);
+    }
+
+    protected List<EntityPayload> payloadFor(OpRuntimeContext context,
+                                             EmitOp.Emission emission) {
+        LinkedHashSet<EntityPayload> payloads = new LinkedHashSet<>(defaultPayload());
+        payloads.addAll(conditionalPayload());
+        return payload(new ArrayList<>(payloads), emission, context);
     }
 
     protected abstract Collection<? extends EntityPayload> conditionalPayload();
