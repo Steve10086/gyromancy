@@ -153,6 +153,11 @@ public record CanvasDocument(
         return true;
     }
 
+    /** Returns whether this document has structure but no visible raster content. */
+    public boolean hasStructureButEmptyRaster() {
+        return isEmpty() && !glyphs.isEmpty();
+    }
+
     public CanvasDocument withRaster(int[] newColors, int[] newStrokeEffects) {
         return new CanvasDocument(physicalWidth, physicalHeight, resolutionScale,
                 newColors, newStrokeEffects, glyphs, arrays);

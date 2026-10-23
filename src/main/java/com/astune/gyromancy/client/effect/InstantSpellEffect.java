@@ -101,6 +101,7 @@ public final class InstantSpellEffect {
             this.runtime.getRoot().updatePos(new Vector3f((float) pos.x, (float) pos.y, (float) pos.z));
             properties.apply(this.runtime);
             this.runtime.emmit(this, 0);
+            PhotonFxRenderPolicy.apply(this.runtime);
         }
 
         boolean isAlive() {

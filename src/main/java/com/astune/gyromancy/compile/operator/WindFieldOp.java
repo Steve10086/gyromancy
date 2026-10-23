@@ -37,7 +37,7 @@ public final class WindFieldOp extends FieldOp {
 
         @Override
         public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("wind"));
+            return List.of(OpInputMatcher.rune("wind"), OpInputMatcher.rune("split"));
         }
 
         @Override

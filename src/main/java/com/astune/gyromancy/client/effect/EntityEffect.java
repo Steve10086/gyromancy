@@ -2,6 +2,8 @@ package com.astune.gyromancy.client.effect;
 
 import com.lowdragmc.photon.client.fx.*;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.gameobject.emitter.data.RendererSetting;
+import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.FXCompositeMode;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -42,6 +44,8 @@ public class EntityEffect {
     private @Nullable EffectRunner runner;
     private boolean started;
     private boolean detached;
+    private @Nullable FXCompositeMode compositeMode = PhotonFxRenderPolicy.DEFAULT_COMPOSITE_MODE;
+    private @Nullable RendererSetting.SortMode sortMode = PhotonFxRenderPolicy.DEFAULT_SORT_MODE;
     private final DynamicEffectProperties properties = new DynamicEffectProperties();
 
     public EntityEffect(Entity entity, ResourceLocation fxLocation) {
@@ -72,6 +76,7 @@ public class EntityEffect {
         }
         runner = new EffectRunner(fx, level, entity, fixedAnchor, properties, this);
         runner.emit();
+        applyRenderPolicy();
         ACTIVE.add(this);
     }
 
@@ -111,6 +116,48 @@ public class EntityEffect {
             runner = null;
         }
         started = false;
+    }
+
+    /** Whether this effect has no live runtime and must be recreated to render again. */
+    public boolean isStopped() {
+        return !started || runner == null;
+    }
+
+    /**
+     * Overrides how this effect is composited. {@code null} keeps the authored Photon setting.
+     * Spell effects default to {@link FXCompositeMode#VANILLA} so they share the live scene depth
+     * with entities instead of being deferred to Photon's late composite.
+     */
+    public EntityEffect setCompositeMode(@Nullable FXCompositeMode mode) {
+        compositeMode = mode;
+        applyRenderPolicy();
+        return this;
+    }
+
+    /**
+     * Overrides how this effect sorts its translucent vertices. {@code null} keeps the authored
+     * Photon setting. Spell effects default to camera-distance sorting.
+     */
+    public EntityEffect setSortMode(@Nullable RendererSetting.SortMode mode) {
+        sortMode = mode;
+        applyRenderPolicy();
+        return this;
+    }
+
+    /** Restores the FX file's own compositing and sorting settings. */
+    public EntityEffect useAuthoredRenderSettings() {
+        compositeMode = null;
+        sortMode = null;
+        applyRenderPolicy();
+        return this;
+    }
+
+    private void applyRenderPolicy() {
+        if (runner == null) return;
+        FXRuntime runtime = runner.getRuntime();
+        if (runtime != null) {
+            PhotonFxRenderPolicy.apply(runtime, compositeMode, sortMode);
+        }
     }
 
     /** Sends a Photon state input and freezes the runtime at the supplied entity position. */

@@ -17,6 +17,7 @@ import com.astune.gyromancy.client.effect.PhotonFxWarmup;
 import com.astune.gyromancy.client.effect.PhotonRuntimeFilterLayer;
 import com.astune.gyromancy.client.effect.VortexOrbitEffect;
 import com.astune.gyromancy.client.effect.WandProjectionGlowRenderer;
+import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.guide.MarkdownGuideRuntime;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -127,6 +128,8 @@ public class GyromancyClient {
                 });
         NeoForge.EVENT_BUS.<ClientTickEvent.Post>addListener(
                 PaintCameraController::onClientTick);
+        NeoForge.EVENT_BUS.<ClientTickEvent.Post>addListener(
+                event -> LightSwordRenderer.tickClient());
         NeoForge.EVENT_BUS.<ClientTickEvent.Post>addListener(
                 event -> PhotonFxWarmup.tick());
         NeoForge.EVENT_BUS.<ClientTickEvent.Post>addListener(

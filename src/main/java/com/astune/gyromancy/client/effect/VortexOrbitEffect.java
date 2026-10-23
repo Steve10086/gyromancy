@@ -525,6 +525,7 @@ public class VortexOrbitEffect {
                     (float)startPos.x, (float)startPos.y, (float)startPos.z));
             properties.apply(runtime);
             runtime.emmit(this, 0);
+            PhotonFxRenderPolicy.apply(runtime);
         }
 
         void kill() {
