@@ -54,6 +54,19 @@ public abstract class GroupCompiler {
         return definitions;
     }
 
+    /**
+     * Returns every definition which accepts the supplied direct inputs under
+     * the same match and accepted-input rules used by compilation.
+     */
+    public static List<OpDefinition> matchingDefinitions(
+            List<OpInput> inputs, Collection<? extends OpDefinition> definitions) {
+        List<OpDefinition> matches = new ArrayList<>();
+        for (OpDefinition definition : definitions) {
+            if (acceptsDefinition(inputs, definition)) matches.add(definition);
+        }
+        return List.copyOf(matches);
+    }
+
     public static List<PositionedGlyph> boundGlyphs(CompiledOp root) {
         Set<PositionedGlyph> glyphs = new LinkedHashSet<>();
         collectBoundGlyphs(root, glyphs);
@@ -144,6 +157,12 @@ public abstract class GroupCompiler {
             }
         }
         return new MatchSelection(best, definitionRejected);
+    }
+
+    private static boolean acceptsDefinition(List<OpInput> inputs, OpDefinition definition) {
+        InputMatch matched = matchedInputs(inputs, definition);
+        return matched.inputs().size() == definition.match().size()
+                && acceptsAllUnmatchedInputs(inputs, matched.used(), definition.accepted());
     }
 
     private static InputMatch matchedInputs(List<OpInput> inputs, OpDefinition definition) {

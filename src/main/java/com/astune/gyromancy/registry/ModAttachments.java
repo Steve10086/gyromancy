@@ -6,6 +6,7 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.runtime.wireless.WirelessRegistry;
 import com.astune.gyromancy.canvas.CanvasToolSettingsData;
 import com.astune.gyromancy.element.ElementChunkData;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -81,6 +82,16 @@ public final class ModAttachments {
             () -> AttachmentType.builder(() -> CanvasToolSettingsData.DEFAULT)
                     .serialize(CanvasToolSettingsData.CODEC)
                     .sync(ByteBufCodecs.fromCodec(CanvasToolSettingsData.CODEC))
+                    .copyOnDeath()
+                    .build()
+    );
+
+    /** True while the player wears the element resonance glasses in the head slot. */
+    public static final Supplier<AttachmentType<Boolean>>
+            RUNE_HINTS_ENABLED = ATTACHMENTS.register("rune_hints_enabled",
+            () -> AttachmentType.builder(() -> false)
+                    .serialize(Codec.BOOL)
+                    .sync(ByteBufCodecs.BOOL)
                     .copyOnDeath()
                     .build()
     );

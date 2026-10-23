@@ -2,6 +2,7 @@ package com.astune.gyromancy.client.canvas;
 
 import com.astune.gyromancy.api.symbol.PixelPos;
 import com.astune.gyromancy.api.symbol.SymbolMatch;
+import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.api.symbol.SymbolTemplate;
 import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.symbol.FloodFillExtractor.ExtractedGlyph;
@@ -10,6 +11,7 @@ import com.astune.gyromancy.util.CanvasScanUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /** Client-only glyph recognition result used by the canvas editor preview. */
 final class CanvasRunePreview {
@@ -46,6 +49,10 @@ final class CanvasRunePreview {
 
     static CanvasRunePreview empty() {
         return EMPTY;
+    }
+
+    List<RuneMatch> runes() {
+        return List.copyOf(runes);
     }
 
     static CanvasRunePreview compile(int width, int height, int[] effects) {
@@ -115,10 +122,19 @@ final class CanvasRunePreview {
             SymbolMatch best = matches.getFirst();
             SymbolTemplate template = GyromancyRegistries.SYMBOL.get(best.symbolId());
             runes.add(new RuneMatch(
+                    UUID.randomUUID(),
                     best.symbolId(),
                     best.confidence(),
                     template == null ? 0xFFFFFFFF : template.glyphColor(),
-                    cells));
+                    cells,
+                    (double) component.minX() / width,
+                    (double) component.minY() / height,
+                    (double) (component.maxX() + 1) / width,
+                    (double) (component.maxY() + 1) / height,
+                    best.front(),
+                    best.length(),
+                    best.width(),
+                    template == null ? SymbolRole.UNKNOWN : template.defaultRole()));
         }
         return runes;
     }
@@ -180,12 +196,30 @@ final class CanvasRunePreview {
     }
 
     record RuneMatch(
+            UUID glyphUuid,
             ResourceLocation symbolId,
             float confidence,
             int color,
-            int[] cells) {
+            int[] cells,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY,
+            Vec3 front,
+            double length,
+            double width,
+            SymbolRole role) {
         RuneMatch {
+            glyphUuid = glyphUuid == null ? UUID.randomUUID() : glyphUuid;
             cells = cells.clone();
+            front = front == null ? Vec3.ZERO : front;
+            role = role == null ? SymbolRole.UNKNOWN : role;
+        }
+
+        public RuneMatch(ResourceLocation symbolId, float confidence,
+                         int color, int[] cells) {
+            this(UUID.randomUUID(), symbolId, confidence, color, cells,
+                    0.0, 0.0, 0.0, 0.0, Vec3.ZERO, 0.0, 0.0, SymbolRole.UNKNOWN);
         }
 
         @Override

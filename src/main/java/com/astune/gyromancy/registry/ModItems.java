@@ -12,6 +12,7 @@ import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.CopperRingItem;
 import com.astune.gyromancy.item.CreativeInkItem;
 import com.astune.gyromancy.item.CreativeWandItem;
+import com.astune.gyromancy.item.ElementResonanceGlassesItem;
 import com.astune.gyromancy.item.StampItem;
 import com.astune.gyromancy.item.WandItem;
 import net.minecraft.world.item.BlockItem;
@@ -74,6 +75,11 @@ public final class ModItems {
     /** Configurable spell array item: shift-use edits the tree, use places it. */
     public static final DeferredItem<ArrayConfiguratorItem> ARRAY_CONFIGURATOR = ITEMS.register(
             "array_configurator", ArrayConfiguratorItem::new);
+
+    /** Helmet equipment which enables in-world and canvas rune syntax hints. */
+    public static final DeferredItem<ElementResonanceGlassesItem> ELEMENT_RESONANCE_GLASSES =
+            ITEMS.register("element_resonance_glasses",
+                    ElementResonanceGlassesItem::new);
 
     /** Block item for the non-persistent rune carving table. */
     public static final DeferredItem<BlockItem> RUNE_CARVING_TABLE = ITEMS.register(

@@ -4,7 +4,10 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.CanvasEditorTool;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasRasterTransform;
+import com.astune.gyromancy.client.hint.RuneHintData;
+import com.astune.gyromancy.client.hint.RuneHintPresenter;
 import com.astune.gyromancy.client.ui.ScreenUiLayout;
+import com.astune.gyromancy.hint.RuneHintState;
 import com.astune.gyromancy.client.ui.UiKey;
 import com.astune.gyromancy.client.ui.CanvasLayoutGeometry;
 import com.astune.gyromancy.ui.layout.UiLayout;
@@ -89,6 +92,8 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
     private CanvasDynamicTexture canvasTexture;
     private CanvasDynamicTexture previewTexture;
     private CanvasRunePreview runePreview = CanvasRunePreview.empty();
+    private CanvasSyntaxHints syntaxHints = CanvasSyntaxHints.empty();
+    private boolean hintsEnabledLast;
     private CompletableFuture<RunePreviewTaskResult> runePreviewTask;
     private long runePreviewGeneration;
     private long nextRunePreviewNanos;
@@ -280,6 +285,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        renderSyntaxHint(graphics, mouseX, mouseY);
     }
 
     @Override
@@ -317,7 +323,10 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
                 zoomBounds.right() - font.width(zoomLabel) - leftPos,
                 zoomBounds.y() - topPos,
                 0xFFBFBFBF);
-        CanvasRunePreview.RuneMatch hoveredRune = hoveredRune(mouseX, mouseY);
+        boolean hintsEnabled = minecraft != null && minecraft.player != null
+                && RuneHintState.isEnabled(minecraft.player);
+        CanvasRunePreview.RuneMatch hoveredRune = hintsEnabled
+                ? null : hoveredRune(mouseX, mouseY);
         UiRect hoverBounds = ui.bounds("canvas.hover");
         int secondaryInfoY = hoverBounds.y() - topPos;
         if (hoveredRune != null) {
@@ -838,6 +847,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
 
     private void clearRunePreview() {
         runePreview = CanvasRunePreview.empty();
+        syntaxHints = CanvasSyntaxHints.empty();
         invalidateRunePreview();
     }
 
@@ -868,6 +878,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
                 RunePreviewTaskResult result = runePreviewTask.join();
                 if (result.generation() == runePreviewGeneration) {
                     runePreview = result.preview();
+                    syntaxHints = result.hints();
                     refreshCanvasTexture();
                 } else {
                     runePreviewDirty = true;
@@ -880,6 +891,14 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
             } finally {
                 runePreviewTask = null;
             }
+        }
+
+        boolean hintsEnabled = minecraft != null && minecraft.player != null
+                && RuneHintState.isEnabled(minecraft.player);
+        if (hintsEnabled != hintsEnabledLast) {
+            hintsEnabledLast = hintsEnabled;
+            runePreviewDirty = true;
+            markRunePreviewDirtyFully();
         }
 
         long now = System.nanoTime();
@@ -897,12 +916,15 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
         long generation = runePreviewGeneration;
         runePreviewDirty = false;
         nextRunePreviewNanos = now + RUNE_PREVIEW_INTERVAL_NANOS;
-        runePreviewTask = CompletableFuture.supplyAsync(() ->
-                new RunePreviewTaskResult(
-                        generation,
-                        CanvasRunePreview.compileIncremental(
-                                rasterWidth, rasterHeight, effectSnapshot,
-                                previousPreview, dirtyRegion)));
+        runePreviewTask = CompletableFuture.supplyAsync(() -> {
+            CanvasRunePreview preview = CanvasRunePreview.compileIncremental(
+                    rasterWidth, rasterHeight, effectSnapshot,
+                    previousPreview, dirtyRegion);
+            CanvasSyntaxHints hints = hintsEnabled
+                    ? CanvasSyntaxHints.analyze(preview, physicalWidth, physicalHeight)
+                    : CanvasSyntaxHints.empty();
+            return new RunePreviewTaskResult(generation, preview, hints);
+        });
     }
 
     private CanvasRunePreview.RuneMatch hoveredRune(
@@ -915,8 +937,23 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
         return runePreview.runeAt(pixel[0], pixel[1]).orElse(null);
     }
 
+    private void renderSyntaxHint(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (minecraft == null || minecraft.player == null
+                || !RuneHintState.isEnabled(minecraft.player)) {
+            return;
+        }
+        CanvasRunePreview.RuneMatch rune = hoveredRune(mouseX, mouseY);
+        if (rune == null) return;
+        RuneHintData data = syntaxHints.hintAt(rune);
+        List<Component> lines = RuneHintPresenter.canvas(data);
+        if (!lines.isEmpty()) {
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+        }
+    }
+
     private record RunePreviewTaskResult(
-            long generation, CanvasRunePreview preview) {}
+            long generation, CanvasRunePreview preview,
+            CanvasSyntaxHints hints) {}
 
     private void closePreviewTexture() {
         if (previewTexture != null) {

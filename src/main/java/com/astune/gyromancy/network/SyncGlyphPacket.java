@@ -1,7 +1,9 @@
 package com.astune.gyromancy.network;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.client.ElementDebugRenderer;
+import com.astune.gyromancy.client.hint.ClientGlyphStructure;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,6 +29,9 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
             List<GlyphData> glyphs = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 int glyphId = buf.readInt();
+                int parentCircleGlyphId = buf.readInt();
+                SymbolRole role = SymbolRole.values()[
+                        buf.readUnsignedByte() % SymbolRole.values().length];
                 ResourceLocation symbolId = ResourceLocation.STREAM_CODEC.decode(buf);
                 float confidence = buf.readFloat();
                 BlockPos samplePos = BlockPos.STREAM_CODEC.decode(buf);
@@ -39,8 +44,9 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
                 double maxWorldX = buf.readDouble();
                 double minWorldY = buf.readDouble();
                 double maxWorldY = buf.readDouble();
-                glyphs.add(new GlyphData(glyphId, symbolId, confidence, samplePos, face,
-                        center, front, length, width, minWorldX, maxWorldX, minWorldY, maxWorldY));
+                glyphs.add(new GlyphData(glyphId, parentCircleGlyphId, role, symbolId,
+                        confidence, samplePos, face, center, front, length, width,
+                        minWorldX, maxWorldX, minWorldY, maxWorldY));
             }
             return new SyncGlyphPacket(glyphs);
         }
@@ -50,6 +56,8 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
             buf.writeInt(packet.glyphs.size());
             for (GlyphData glyph : packet.glyphs) {
                 buf.writeInt(glyph.glyphId());
+                buf.writeInt(glyph.parentCircleGlyphId());
+                buf.writeByte(glyph.role().ordinal());
                 ResourceLocation.STREAM_CODEC.encode(buf, glyph.symbolId());
                 buf.writeFloat(glyph.confidence());
                 BlockPos.STREAM_CODEC.encode(buf, glyph.samplePos());
@@ -71,7 +79,10 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
     };
 
     public static void handleClient(SyncGlyphPacket packet, IPayloadContext ctx) {
-        ctx.enqueueWork(() -> ElementDebugRenderer.replaceGlyphData(packet.glyphs()));
+        ctx.enqueueWork(() -> {
+            ElementDebugRenderer.replaceGlyphData(packet.glyphs());
+            ClientGlyphStructure.replace(packet.glyphs());
+        });
     }
 
     @Override
@@ -81,6 +92,8 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
 
     public record GlyphData(
             int glyphId,
+            int parentCircleGlyphId,
+            SymbolRole role,
             ResourceLocation symbolId,
             float confidence,
             BlockPos samplePos,
@@ -93,5 +106,9 @@ public record SyncGlyphPacket(List<GlyphData> glyphs) implements CustomPacketPay
             double maxWorldX,
             double minWorldY,
             double maxWorldY
-    ) {}
+    ) {
+        public GlyphData {
+            role = role == null ? SymbolRole.UNKNOWN : role;
+        }
+    }
 }

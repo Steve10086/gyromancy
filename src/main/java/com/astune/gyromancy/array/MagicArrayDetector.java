@@ -651,8 +651,11 @@ public final class MagicArrayDetector {
                                     glyph.minWorldY(), glyph.maxWorldY())
                             .orElseGet(() -> Vec3.atCenterOf(glyph.worldPos())));
 
+            PositionedGlyph parent = mgr.parentCircle(glyph);
             glyphs.add(new SyncGlyphPacket.GlyphData(
                     glyph.glyphId(),
+                    parent == null ? 0 : parent.glyphId(),
+                    glyph.role(),
                     glyph.symbolId(),
                     glyph.confidence(),
                     sample.pos(),
