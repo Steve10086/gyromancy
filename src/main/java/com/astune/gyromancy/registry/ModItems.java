@@ -6,6 +6,7 @@ import com.astune.gyromancy.item.CompassItem;
 import com.astune.gyromancy.item.DebugBrushItem;
 import com.astune.gyromancy.item.GuidebookItem;
 import com.astune.gyromancy.item.InkBottleItem;
+import com.astune.gyromancy.item.LightCrystalItem;
 import com.astune.gyromancy.item.PenItem;
 import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.CopperRingItem;
@@ -96,8 +97,8 @@ public final class ModItems {
     public static final DeferredItem<Item> EARTH_CRYSTAL = ITEMS.register(
             "earth_crystal", () -> new Item(new Item.Properties()));
 
-    public static final DeferredItem<Item> LIGHT_CRYSTAL = ITEMS.register(
-            "light_crystal", () -> new Item(new Item.Properties()));
+    public static final DeferredItem<LightCrystalItem> LIGHT_CRYSTAL = ITEMS.register(
+            "light_crystal", () -> new LightCrystalItem(new Item.Properties()));
 
     public static final DeferredItem<Item> DARK_CRYSTAL = ITEMS.register(
             "dark_crystal", () -> new Item(new Item.Properties()));

@@ -8,6 +8,8 @@ import com.astune.gyromancy.entity.ArrayRelativePosition;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Optional;
+
 /** Runtime inputs shared by a persistent operator and any nested operators it activates. */
 public record OpRuntimeContext(
         ServerLevel level,
@@ -90,14 +92,18 @@ public record OpRuntimeContext(
 
     /** Returns the current geometry for a compiled glyph when the array refreshed it. */
     public PositionedGlyph liveGlyph(PositionedGlyph glyph) {
-        if (array == null) return glyph;
+        return findLiveGlyph(glyph).orElse(glyph);
+    }
+
+    /** Finds the live geometry of a compiled glyph by its stable UUID. */
+    private Optional<PositionedGlyph> findLiveGlyph(PositionedGlyph glyph) {
+        if (array == null || glyph == null) return Optional.empty();
         if (array.rootCircleGlyph().glyphUuid().equals(glyph.glyphUuid())) {
-            return array.rootCircleGlyph();
+            return Optional.of(array.rootCircleGlyph());
         }
         return array.boundGlyphs().stream()
                 .filter(bound -> bound.glyphUuid().equals(glyph.glyphUuid()))
-                .findFirst()
-                .orElse(glyph);
+                .findFirst();
     }
 
     /**
@@ -116,6 +122,11 @@ public record OpRuntimeContext(
 
     private Vec3 geometryPositionFor(PositionedGlyph glyph) {
         if (array == null || arrayRootGlyph == null) return glyph.center();
+        // Live geometry is authoritative whenever the array still owns this
+        // glyph UUID. The compile-time snapshot below is only a fallback for
+        // glyphs which are not part of the current bound set.
+        Optional<PositionedGlyph> live = findLiveGlyph(glyph);
+        if (live.isPresent()) return live.get().center();
         ArrayRelativePosition relative = ArrayRelativePosition.capture(
                 glyph.center(), arrayRootGlyph.center(), arrayRootGlyph.surface());
         PositionedGlyph liveRoot = array.rootCircleGlyph();

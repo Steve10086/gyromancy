@@ -2,6 +2,7 @@ package com.astune.gyromancy.compile.operator;
 
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.element.ElementType;
+import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PixelPos;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,6 +67,42 @@ class LightSwordSpellOpTest {
         assertTrue(context.positionFor(boundary).add(frame.normal().scale(4)).distanceTo(summon.position()) < 1E-6);
     }
 
+    @Test
+    void summonFollowsTheLiveArrayEvenWhenTheReferenceRootIsLive() {
+        SurfaceFrame initial = SurfaceFrame.facing(
+                new Vec3(0, 64, 0), new Vec3(0, 0, 1), new Vec3(0, 1, 0));
+        SurfaceFrame moved = SurfaceFrame.facing(
+                new Vec3(12, 70, -3), new Vec3(1, 0, 0), new Vec3(0, 1, 0));
+        UUID rootId = UUID.randomUUID();
+        UUID boundaryId = UUID.randomUUID();
+        PositionedGlyph compiledRoot = glyph(rootId, "root", 1, 8, SymbolRole.OUTER_CIRCLE, initial);
+        PositionedGlyph compiledBoundary = glyph(
+                boundaryId, "sword_circle", 2, 8, SymbolRole.OUTER_CIRCLE, initial);
+        PositionedGlyph liveRoot = glyph(rootId, "root", 1, 8, SymbolRole.OUTER_CIRCLE, moved);
+        PositionedGlyph liveBoundary = glyph(
+                boundaryId, "sword_circle", 2, 8, SymbolRole.OUTER_CIRCLE, moved);
+        PositionedGlyph starRune = glyph(
+                UUID.randomUUID(), "star", 3, 1, SymbolRole.CENTER_SYMBOL, initial);
+        PositionedGlyph motionRune = glyph(
+                UUID.randomUUID(), "motion", 4, 1, SymbolRole.PARAMETER_RUNE, initial);
+
+        @SuppressWarnings("unchecked")
+        LightSwordSpellOp op = (LightSwordSpellOp) ((CompileResult.Success<CompiledOp>)
+                LightSwordSpellOp.create(compiledBoundary,
+                        List.of(new OpInput.Rune(starRune), new OpInput.Rune(motionRune)),
+                        List.of(new OpInput.Rune(starRune), new OpInput.Rune(motionRune))))
+                .value();
+        ArrayObject array = new ArrayObject(UUID.randomUUID(), liveRoot,
+                List.of(liveRoot, liveBoundary), Map.of());
+        // Deliberately pass the live root as the reference, mirroring the
+        // runtime tick path. Live geometry must win over the snapshot.
+        OpRuntimeContext context = new OpRuntimeContext(null, op).withArray(array, liveRoot);
+
+        float size = op.scale(context);
+        Vec3 expected = liveBoundary.center().add(moved.normal().scale(size));
+        assertTrue(expected.distanceTo(op.summonParameters(context).position()) < 1.0E-6);
+    }
+
     private CompiledArray compiled(GroupNode group) {
         @SuppressWarnings("unchecked")
         CompileResult.Success<CompiledArray> result = (CompileResult.Success<CompiledArray>)
@@ -82,5 +120,15 @@ class LightSwordSpellOpTest {
                 id == 0 ? SymbolRole.OUTER_CIRCLE : SymbolRole.PARAMETER_RUNE,
                 new Vec3(0, 0, 1), size, size, pos, 0, size, 0, size,
                 Set.of(new PixelPos(pos, Direction.NORTH, id, id, 0xFFFFFFFF)));
+    }
+
+    private static PositionedGlyph glyph(UUID uuid, String name, int id, double size,
+                                         SymbolRole role, SurfaceFrame surface) {
+        double half = size * 0.5;
+        return new PositionedGlyph(uuid, id,
+                ResourceLocation.fromNamespaceAndPath("gyromancy", name), 0.9F, role,
+                surface.axisU(), size, size, BlockPos.ZERO,
+                -half, half, -half, half, Set.of(), Optional.empty(), surface,
+                ManaElements.EMPTY);
     }
 }

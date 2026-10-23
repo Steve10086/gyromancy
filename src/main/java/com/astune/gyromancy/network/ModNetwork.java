@@ -118,6 +118,12 @@ public final class ModNetwork {
         );
 
         registrar.playToClient(
+                LightSplitFxPacket.TYPE,
+                LightSplitFxPacket.STREAM_CODEC,
+                LightSplitFxPacket::handleClient
+        );
+
+        registrar.playToClient(
                 FireballStateEventPacket.TYPE,
                 FireballStateEventPacket.STREAM_CODEC,
                 FireballStateEventPacket::handleClient

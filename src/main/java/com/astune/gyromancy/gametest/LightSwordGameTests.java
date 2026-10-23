@@ -6,6 +6,7 @@ import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.entity.projectile.LightSwordEntity;
 import com.astune.gyromancy.entity.projectile.LightSwordLogic;
+import com.astune.gyromancy.item.LightCrystalItem;
 import com.astune.gyromancy.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -69,6 +70,42 @@ public final class LightSwordGameTests {
         helper.assertTrue(drops.size() == 1 && drops.getFirst().getItem().is(ModItems.LIGHT_CRYSTAL.get()),
                 "Guaranteed-light block expiry must produce exactly one light crystal");
         drops.forEach(ItemEntity::discard);
+        helper.succeed();
+    }
+
+    @GameTest(template = "light_sword_empty")
+    public static void fragmentDropExpiresAfterFiftyTicks(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(5, 3, 5));
+        helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        LightSwordEntity sword = sword(helper, pos.getCenter().add(-1.5, 0, 0), new Vec3(1, 0, 0));
+        sword.tick();
+        Vec3 contact = sword.position();
+        forceLight(helper, sword.blockPosition());
+        for (int tick = 1; tick < 100; tick++) sword.tick();
+        List<ItemEntity> drops = items(helper, contact);
+        helper.assertTrue(drops.size() == 1, "Expected exactly one fragment drop");
+        ItemEntity drop = drops.getFirst();
+        for (int tick = 0; tick < LightCrystalItem.FRAGMENT_LIFETIME_TICKS - 1; tick++) {
+            drop.tick();
+            helper.assertTrue(drop.isAlive(), "Fragment drop expired before its lifetime");
+        }
+        drop.tick();
+        helper.assertTrue(drop.isRemoved(), "Fragment drop did not expire at its lifetime");
+        helper.succeed();
+    }
+
+    @GameTest(template = "light_sword_empty")
+    public static void ordinaryLightCrystalDropIgnoresFragmentLifetime(GameTestHelper helper) {
+        Vec3 at = helper.absoluteVec(new Vec3(3, 5, 3));
+        ItemEntity drop = new ItemEntity(helper.getLevel(), at.x, at.y, at.z,
+                new ItemStack(ModItems.LIGHT_CRYSTAL.get()));
+        drop.setDefaultPickUpDelay();
+        helper.getLevel().addFreshEntity(drop);
+        for (int tick = 0; tick < LightCrystalItem.FRAGMENT_LIFETIME_TICKS; tick++) {
+            drop.tick();
+        }
+        helper.assertTrue(drop.isAlive(), "Unmarked light crystal drop expired");
+        drop.discard();
         helper.succeed();
     }
 

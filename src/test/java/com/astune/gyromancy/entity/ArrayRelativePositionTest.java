@@ -67,6 +67,28 @@ class ArrayRelativePositionTest {
         assertSame(liveRune, context.liveGlyph(compiledRune));
     }
 
+    @Test
+    void liveRootAsReferenceStillResolvesTheLiveGlyph() {
+        SurfaceFrame initial = SurfaceFrame.facing(
+                new Vec3(1.0, 2.0, 3.0), new Vec3(0.0, 0.0, -1.0),
+                new Vec3(0.0, 1.0, 0.0));
+        SurfaceFrame moved = SurfaceFrame.facing(
+                new Vec3(8.0, 5.0, -2.0), new Vec3(1.0, 0.0, 0.0),
+                new Vec3(0.0, 1.0, 0.0));
+
+        PositionedGlyph compiledRoot = glyph("root", 1, initial, -2.0, 2.0, -2.0, 2.0);
+        PositionedGlyph compiledRune = glyph("fire", 2, initial, 0.5, 1.0, -0.5, 0.0);
+        PositionedGlyph liveRoot = glyph("root", 1, moved, -2.0, 2.0, -2.0, 2.0);
+        PositionedGlyph liveRune = glyph("fire", 2, moved, 0.5, 1.0, -0.5, 0.0);
+        ArrayObject array = new ArrayObject(
+                UUID.randomUUID(), liveRoot, List.of(liveRoot, liveRune), java.util.Map.of());
+
+        OpRuntimeContext context = new OpRuntimeContext(null, null)
+                .withArray(array, liveRoot);
+
+        assertEquals(liveRune.center(), context.positionFor(compiledRune));
+    }
+
     private static PositionedGlyph glyph(
             String name, int id, SurfaceFrame surface,
             double minU, double maxU, double minV, double maxV) {

@@ -2,6 +2,7 @@ package com.astune.gyromancy.entity.projectile;
 
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.element.ElementStorageManager;
+import com.astune.gyromancy.item.LightCrystalItem;
 import com.astune.gyromancy.registry.ModEntities;
 import com.astune.gyromancy.registry.ModItems;
 import net.minecraft.core.BlockPos;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -271,7 +273,8 @@ public final class LightSwordEntity extends Entity {
         if (entityData.get(MODE) == IN_BLOCK && hasIntactSupport()) {
             long light = ElementStorageManager.INSTANCE.get(level(), blockPosition()).get(ElementType.LIGHT);
             if (random.nextDouble() < LightSwordLogic.fragmentChance(light)) {
-                spawnAtLocation(ModItems.LIGHT_CRYSTAL.get());
+                ItemEntity drop = spawnAtLocation(ModItems.LIGHT_CRYSTAL.get());
+                if (drop != null) LightCrystalItem.markFragmentDrop(drop);
             }
         }
         discard();
