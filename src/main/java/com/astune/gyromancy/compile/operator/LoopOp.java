@@ -5,9 +5,7 @@ import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.element.ManaElements;
-import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
-import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
 import com.astune.gyromancy.array.compile.ArrayManaCost;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.LocalCompileContext;
@@ -26,14 +24,12 @@ import com.mojang.serialization.Codec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -281,95 +277,12 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     private RuntimeHandle fire(OpRuntimeContext context, LoopRuntime runtime) {
         if (context == null || runtime.child == null) return null;
         OpRuntimeContext childContext = childContext(context).forOp(runtime.child);
-        logLoopPosition(assignedAsEntityPayload ? "payload-fire" : "fire",
-                boundary, childContext, runtime.child);
         RuntimeHandle handle = runtime.child.activate(childContext);
         ActiveRun run = new ActiveRun(runtime.child, childContext,
                 new HashMap<>(handle.scratchData()), gameTime(context));
         runtime.runs.add(run);
         bindRun(context == null ? null : context.array(), run);
         return handle;
-    }
-
-    private static void logLoopPosition(String phase, PositionedGlyph loopGlyph,
-                                        OpRuntimeContext context, CompiledOp child) {
-        if (context == null) {
-            Gyromancy.LOGGER.debug("[LoopPos] {} context=null", phase);
-            return;
-        }
-        PositionedGlyph childGlyph = child == null ? null : child.boundary();
-        ArrayObject array = context.array();
-        PositionedGlyph root = context.arrayRootGlyph();
-        Vec3 loopPosition = loopGlyph == null ? null : context.livePositionFor(loopGlyph);
-        Vec3 childPosition = childGlyph == null ? null : context.livePositionFor(childGlyph);
-        Gyromancy.LOGGER.debug(
-                "[LoopPos] {} array={} origin={} normal={} rootGlyph={} loopGlyph={} loopPos={}",
-                phase,
-                array == null ? "none" : array.arrayId(),
-                ArrayPositionDebug.vec(context.origin()),
-                ArrayPositionDebug.vec(context.normal()),
-                root == null ? "none"
-                        : root.glyphId() + ":" + ArrayPositionDebug.vec(root.center()),
-                loopGlyph == null ? "none"
-                        : loopGlyph.glyphId() + ":" + ArrayPositionDebug.vec(loopGlyph.center()),
-                ArrayPositionDebug.vec(loopPosition));
-        if (childGlyph != null) {
-            Gyromancy.LOGGER.debug(
-                    "[LoopPos]   child={} childGlyph={} childPos={} childNormal={}",
-                    child == null ? "none" : child.getClass().getSimpleName(),
-                    childGlyph.glyphId() + ":" + ArrayPositionDebug.vec(childGlyph.center()),
-                    ArrayPositionDebug.vec(childPosition),
-                    ArrayPositionDebug.vec(context.normalFor(childGlyph)));
-        }
-        if (root != null) {
-            Gyromancy.LOGGER.debug(
-                    "[LoopPos]   activationFrame={} liveFrame={}",
-                    context.activationFrame() == null
-                            ? "none" : ArrayPositionDebug.vec(context.activationFrame().origin()),
-                    ArrayPositionDebug.vec(context.frameFor(root).origin()));
-        }
-        if (array == null || context.level() == null) return;
-        array.rootCircleGlyph().sourceCanvasId().ifPresent(canvasId -> {
-            Entity entity = context.level().getEntity(canvasId);
-            if (entity == null) {
-                Gyromancy.LOGGER.debug("[LoopPos]   sourceCanvas={} not-loaded", canvasId);
-                return;
-            }
-            Gyromancy.LOGGER.debug(
-                    "[LoopPos]   sourceCanvas={} type={} entityPos={} blockPos={} playerToCanvas={}",
-                    canvasId, entity.getClass().getSimpleName(),
-                    ArrayPositionDebug.vec(entity.position()), entity.blockPosition(),
-                    ArrayPositionDebug.playerDistance(context.level(), entity.position()));
-            if (!(entity instanceof ProjectionSurfaceEntity projection)) return;
-            SurfaceFrame frame = projection.surfaceFrame();
-            Gyromancy.LOGGER.debug(
-                    "[LoopPos]   projectionFrame={} size={} worldWidth={} worldHeight={}",
-                    ArrayPositionDebug.frame(frame), projection.projectionSize(),
-                    projection.worldWidth(), projection.worldHeight());
-            if (loopPosition != null) {
-                double localU = loopPosition.subtract(projection.position())
-                        .dot(frame.axisU());
-                double localV = loopPosition.subtract(projection.position())
-                        .dot(frame.axisV());
-                Gyromancy.LOGGER.debug(
-                        "[LoopPos]   loopLocalUV=({}, {}) playerToLoop={}",
-                        String.format(Locale.ROOT, "%.4f", localU),
-                        String.format(Locale.ROOT, "%.4f", localV),
-                        ArrayPositionDebug.playerDistance(context.level(), loopPosition));
-            }
-            ArrayObject firstOrder = ArrayPositionDebug.array(
-                    context.level(), projection.boundArrayId());
-            Gyromancy.LOGGER.debug(
-                    "[LoopPos]   firstOrderArray={} canvasToFirstOrder={} loopToFirstOrder={} childToFirstOrder={}",
-                    ArrayPositionDebug.array(firstOrder),
-                    firstOrder == null ? "none"
-                            : entity.position().distanceTo(
-                                    firstOrder.rootCircleGlyph().center()),
-                    firstOrder == null || loopPosition == null ? "none"
-                            : loopPosition.distanceTo(firstOrder.rootCircleGlyph().center()),
-                    firstOrder == null || childPosition == null ? "none"
-                            : childPosition.distanceTo(firstOrder.rootCircleGlyph().center()));
-        });
     }
 
     private void reapDead(OpRuntimeContext context, LoopRuntime runtime) {

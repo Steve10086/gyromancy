@@ -25,11 +25,6 @@ public final class SummonLightSwordOp extends OnEntityTickOp {
     @Override
     public void onEntityTick(EntityTickContext context) {
         if (!(context.level() instanceof ServerLevel level)) return;
-        Gyromancy.LOGGER.debug(
-                "[LightSwordSpawn] pos={} facing={} size={} playerDistance={}",
-                ArrayPositionDebug.vec(context.position()),
-                ArrayPositionDebug.vec(context.facing()), size,
-                ArrayPositionDebug.playerDistance(level, context.position()));
         context.addFreshEntity(new LightSwordEntity(level, context.position(), size, context.facing()));
     }
 }

@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -307,75 +306,12 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                         boundary.glyphId());
                 continue;
             }
-            logProjectionPlacement(level, projection, state.sourceCircle.circle(),
-                    state.sourceFrame, state.sourceDocument, arrayId, index,
-                    state.emissions.size(), normal);
             projection.broadcastSnapshot();
             state.emitted.add(ArrayObject.EntityRef.of(projection));
             result.add(new EmittedObject(ID, ArrayObject.EntityRef.of(projection)));
         }
         state.nextIndex = end;
         return result;
-    }
-
-    private static void logProjectionPlacement(ServerLevel level,
-                                                ProjectionCanvasEntity projection,
-                                                PositionedGlyph sourceCircle,
-                                                SurfaceFrame sourceFrame,
-                                                CanvasDocument document,
-                                                UUID sourceArrayId, int index, int total,
-                                                Vec3 normal) {
-        Vec3 projectionPos = projection.position();
-        Gyromancy.LOGGER.debug(
-                "[ProjectionPos] projection id={} uuid={} pos={} normal={} sourceArray={} emission={}/{}",
-                projection.getId(), projection.getUUID(), ArrayPositionDebug.vec(projectionPos),
-                ArrayPositionDebug.vec(normal), sourceArrayId, index + 1, total);
-        Gyromancy.LOGGER.debug(
-                "[ProjectionPos]   document={}x{} physical={}x{} projectionSize={} worldWidth={} worldHeight={}",
-                document.resolutionWidth(), document.resolutionHeight(),
-                document.physicalWidth(), document.physicalHeight(),
-                projection.projectionSize(), projection.worldWidth(), projection.worldHeight());
-        Gyromancy.LOGGER.debug(
-                "[ProjectionPos]   sourceCircle={} center={} length={} width={} sourceFrame={}",
-                sourceCircle.glyphId(), ArrayPositionDebug.vec(sourceCircle.center()),
-                sourceCircle.length(), sourceCircle.width(),
-                ArrayPositionDebug.frame(sourceFrame));
-        ArrayObject sourceArray = ArrayPositionDebug.array(level, sourceArrayId);
-        Gyromancy.LOGGER.debug(
-                "[ProjectionPos]   firstOrderArray={} projectionToFirstOrder={} playerToProjection={}",
-                ArrayPositionDebug.array(sourceArray),
-                sourceArray == null ? "none"
-                        : projectionPos.distanceTo(sourceArray.rootCircleGlyph().center()),
-                ArrayPositionDebug.playerDistance(level, projectionPos));
-        MagicArrayManager manager = level.getData(ModAttachments.ARRAY_MANAGER);
-        List<ArrayObject> arrays = manager.getArrayObjsForCanvas(projection.getUUID());
-        if (arrays.isEmpty()) {
-            Gyromancy.LOGGER.debug(
-                    "[ProjectionPos]   no secondary array registered for projection uuid={}",
-                    projection.getUUID());
-            return;
-        }
-        for (ArrayObject array : arrays) {
-            PositionedGlyph root = array.rootCircleGlyph();
-            Vec3 offset = root.center().subtract(projectionPos);
-            SurfaceFrame frame = projection.surfaceFrame();
-            double localU = offset.dot(frame.axisU());
-            double localV = offset.dot(frame.axisV());
-            double normalizedU = 0.5 + localU / Math.max(1.0E-6, projection.worldWidth());
-            double normalizedV = 0.5 - localV / Math.max(1.0E-6, projection.worldHeight());
-            Gyromancy.LOGGER.debug(
-                    "[ProjectionPos]   secondaryArray={} root={} rootCenter={} rootOffset={} localUV=({}, {}) normalizedUV=({}, {}) bound={}",
-                    array.arrayId(), root.glyphId(), ArrayPositionDebug.vec(root.center()),
-                    ArrayPositionDebug.vec(offset),
-                    String.format(Locale.ROOT, "%.4f", localU),
-                    String.format(Locale.ROOT, "%.4f", localV),
-                    String.format(Locale.ROOT, "%.4f", normalizedU),
-                    String.format(Locale.ROOT, "%.4f", normalizedV),
-                    array.boundGlyphs().size());
-            Gyromancy.LOGGER.debug(
-                    "[ProjectionPos]   secondaryRootFrame={}",
-                    ArrayPositionDebug.frame(root.surface()));
-        }
     }
 
     /**

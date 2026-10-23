@@ -86,14 +86,6 @@ public final class PlacementDirectionPayload extends EntityPayload {
         if (ctx.owner() instanceof ProjectionCanvasEntity projection && (moved || rotated)) {
             CanvasCompileService.markProjectionGeometryDirty(projection);
         }
-
-        if (moved || rotated) {
-            Gyromancy.LOGGER.debug(
-                    "[PlacementDir] owner={} target={} normal={} moved={} rotated={}",
-                    ctx.owner().entity() == null ? "none" : ctx.owner().entity().getId(),
-                    ArrayPositionDebug.vec(target), ArrayPositionDebug.vec(normal),
-                    moved, rotated);
-        }
     }
 
     private PositionContext positionContext(EntityTickContext ctx, SurfaceFrame frame) {

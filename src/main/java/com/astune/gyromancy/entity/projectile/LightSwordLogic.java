@@ -4,7 +4,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Fixed, owner-independent rules shared by the sword and its renderer. */
 public final class LightSwordLogic {
-    public static final double SPEED = 1.0;
+    public static final double SPEED = 2.0;
     public static final int LIFETIME = 100;
     public static final float BASE_DAMAGE = 2.0F;
     public static final int GLOWING_DURATION = 200;
