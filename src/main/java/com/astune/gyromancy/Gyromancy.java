@@ -6,6 +6,7 @@ import com.astune.gyromancy.array.compile.OpDefinitionRegistry;
 import com.astune.gyromancy.compile.operator.CrushSpellOp;
 import com.astune.gyromancy.compile.operator.LightSwordSpellOp;
 import com.astune.gyromancy.entity.projectile.LightSwordBlockDamage;
+import com.astune.gyromancy.entity.projectile.LightSwordEntity;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.compile.operator.TriggerOp;
 import com.astune.gyromancy.element.ElementChunkEventHandler;
@@ -65,6 +66,7 @@ public class Gyromancy {
         NeoForge.EVENT_BUS.register(this); // picks up @SubscribeEvent instance methods
         NeoForge.EVENT_BUS.addListener(LightSwordBlockDamage::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(LightSwordBlockDamage::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(LightSwordEntity::onChunkTicketLevelUpdated);
 
         // Server tick for element processing
         NeoForge.EVENT_BUS.<ServerTickEvent.Post>addListener(

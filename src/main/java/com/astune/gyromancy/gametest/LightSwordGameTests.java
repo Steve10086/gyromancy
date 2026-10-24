@@ -22,12 +22,14 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.level.ChunkTicketLevelUpdatedEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -199,6 +201,33 @@ public final class LightSwordGameTests {
         helper.assertTrue(restored.isAlive(), "Restored sword expired too soon");
         restored.tick();
         helper.assertTrue(restored.isRemoved(), "Reload reset the sword's lifetime");
+        helper.succeed();
+    }
+
+    @GameTest(template = "light_sword_empty")
+    public static void unloadedChunkDiscardsOnAddAndIsNotSaved(GameTestHelper helper) {
+        LightSwordEntity sword = new LightSwordEntity(helper.getLevel(),
+                new Vec3(10_000_000.0, 100.0, 10_000_000.0), 1, new Vec3(0, 1, 0));
+        helper.assertTrue(!sword.shouldBeSaved(), "Sword in an unloaded chunk would be saved");
+        helper.getLevel().addFreshEntity(sword);
+        helper.assertTrue(sword.isRemoved(), "Sword survived being added to an unloaded chunk");
+        helper.succeed();
+    }
+
+    @GameTest(template = "light_sword_empty")
+    public static void chunkTicketLossDiscardsOnlySwordsInThatChunk(GameTestHelper helper) {
+        LightSwordEntity sword = sword(helper, helper.absoluteVec(new Vec3(3, 5, 3)),
+                new Vec3(0, 1, 0));
+        long chunk = new ChunkPos(sword.blockPosition()).toLong();
+        LightSwordEntity.onChunkTicketLevelUpdated(new ChunkTicketLevelUpdatedEvent(
+                helper.getLevel(), chunk + 1L, 31, 32, null));
+        LightSwordEntity.onChunkTicketLevelUpdated(new ChunkTicketLevelUpdatedEvent(
+                helper.getLevel(), chunk, 32, 31, null));
+        helper.assertTrue(sword.isAlive(),
+                "Non-crossing or unrelated chunk event discarded the sword");
+        LightSwordEntity.onChunkTicketLevelUpdated(new ChunkTicketLevelUpdatedEvent(
+                helper.getLevel(), chunk, 31, 32, null));
+        helper.assertTrue(sword.isRemoved(), "Sword survived leaving the entity-ticking range");
         helper.succeed();
     }
 
