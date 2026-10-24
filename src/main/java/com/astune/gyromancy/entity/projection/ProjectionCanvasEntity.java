@@ -6,8 +6,10 @@ import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.compile.operator.EntityPayload;
 import com.astune.gyromancy.entity.EntityPayloadHost;
+import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -95,4 +97,20 @@ public class ProjectionCanvasEntity extends ProjectionSurfaceEntity implements M
         super.readAdditionalSaveData(compound);
         payloadHost.load(compound, PAYLOAD_KEY, List.of());
     }
+
+    @Override
+    public final void tick() {
+        if (!level().isClientSide && hasMissingEmitter()) {
+            discard();
+            return;
+        }
+        super.tick();
+    }
+
+    private boolean hasMissingEmitter() {
+        UUID arrayId = boundArrayId();
+        if (arrayId == null || !(level() instanceof ServerLevel serverLevel)) return false;
+        return serverLevel.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(arrayId) == null;
+    }
+
 }
