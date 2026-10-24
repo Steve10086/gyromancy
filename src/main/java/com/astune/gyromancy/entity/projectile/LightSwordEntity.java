@@ -12,6 +12,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,6 +33,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.level.ChunkTicketLevelUpdatedEvent;
 import org.joml.Vector3f;
 
 import java.util.Optional;
@@ -65,6 +68,7 @@ public final class LightSwordEntity extends Entity {
     private boolean anchorRegistered;
     private Vec3 lerpTarget;
     private int lerpSteps;
+    private long tickingChunk = Long.MIN_VALUE;
 
     public LightSwordEntity(EntityType<? extends LightSwordEntity> type, Level level) {
         super(type, level);
@@ -128,6 +132,47 @@ public final class LightSwordEntity extends Entity {
     }
 
     @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (!level().isClientSide && !isInTickingChunk()) discard();
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return level() instanceof ServerLevel serverLevel
+                && serverLevel.getChunkSource().chunkMap.getDistanceManager()
+                        .inEntityTickingRange(chunkPosition().toLong());
+    }
+
+    private boolean isInTickingChunk() {
+        long chunk = chunkPosition().toLong();
+        if (chunk == tickingChunk) return true;
+        if (level() instanceof ServerLevel serverLevel
+                && serverLevel.getChunkSource().chunkMap.getDistanceManager()
+                        .inEntityTickingRange(chunk)) {
+            tickingChunk = chunk;
+            return true;
+        }
+        return false;
+    }
+
+    public static void onChunkTicketLevelUpdated(ChunkTicketLevelUpdatedEvent event) {
+        if (!ChunkLevel.isEntityTicking(event.getOldTicketLevel())
+                || ChunkLevel.isEntityTicking(event.getNewTicketLevel())) return;
+        ServerLevel level = event.getLevel();
+        ChunkPos chunk = new ChunkPos(event.getChunkPos());
+        double margin = LightSwordLogic.LIFETIME * LightSwordLogic.SPEED;
+        AABB bounds = new AABB(
+                chunk.getMinBlockX(), level.getMinBuildHeight() - margin, chunk.getMinBlockZ(),
+                chunk.getMaxBlockX() + 1.0, level.getMaxBuildHeight() + margin,
+                chunk.getMaxBlockZ() + 1.0);
+        for (LightSwordEntity sword : level.getEntities(
+                ModEntities.LIGHT_SWORD.get(), bounds, sword -> true)) {
+            sword.discard();
+        }
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (!isAlive()) return;
@@ -151,6 +196,7 @@ public final class LightSwordEntity extends Entity {
 
         if (age >= LightSwordLogic.LIFETIME) { expire(); return; }
         if (entityData.get(MODE) == FLYING) fly();
+        if (isAlive() && !isInTickingChunk()) { discard(); return; }
         if (isAlive() && ++age >= LightSwordLogic.LIFETIME) expire();
     }
 
