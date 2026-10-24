@@ -3,6 +3,8 @@
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec3 Color;
 layout(location = 2) in float Seed;
+layout(location = 3) in float BirthTime;
+layout(location = 4) in float Lifetime;
 
 uniform vec3 OriginMinusCamera;
 uniform float PointScale;
@@ -23,14 +25,17 @@ vec3 hash31(float n) {
 }
 
 void main() {
-    float lifetime = mix(24.0, 64.0, hash11(Seed + 1.37));
-    float phase = hash11(Seed + 3.19) * lifetime;
-    float t = Time + phase;
-    float cycle = floor(t / lifetime);
-    float age = t - cycle * lifetime;
-    float life = clamp(age / lifetime, 0.0, 1.0);
+    float age = Time - BirthTime;
+    if (age < 0.0 || age > Lifetime) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        gl_PointSize = 0.0;
+        pointAlpha = 0.0;
+        pointColor = Color;
+        return;
+    }
 
-    vec3 randomDirection = hash31(Seed * 0.173 + cycle * 13.71) * 2.0 - 1.0;
+    float life = clamp(age / max(Lifetime, 0.001), 0.0, 1.0);
+    vec3 randomDirection = hash31(Seed * 0.173) * 2.0 - 1.0;
     vec3 velocity = randomDirection * 0.009;
     vec3 jitter = vec3(
             sin(age * 0.21 + Seed * 6.283),
@@ -40,10 +45,9 @@ void main() {
     vec3 world = OriginMinusCamera + Position + velocity * age + jitter;
     gl_Position = VeilCamera.ProjMat * VeilCamera.ViewMat * vec4(world, 1.0);
 
-    float shrink = max(0.0, 1.0 - life);
-    float sizeVariation = 0.75 + 0.5 * hash11(Seed + 7.77);
+    float growth = smoothstep(0.0, 0.3, life);
     gl_PointSize = clamp(
-            PointScale * sizeVariation * shrink / max(gl_Position.w, 0.001),
+            PointScale * growth / max(gl_Position.w, 0.001),
             1.0, 64.0);
 
     float fadeIn = smoothstep(0.0, 0.08, life);

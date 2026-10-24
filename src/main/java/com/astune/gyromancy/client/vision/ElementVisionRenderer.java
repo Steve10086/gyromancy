@@ -6,7 +6,6 @@ import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.client.compat.iris.IrisRenderBridge;
 import com.astune.gyromancy.element.vision.ElementVisionMath;
 import com.astune.gyromancy.hint.RuneHintState;
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -23,7 +22,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL32;
@@ -34,8 +32,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class ElementVisionRenderer {
 
@@ -51,6 +51,8 @@ public final class ElementVisionRenderer {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_resolve");
     private static final ResourceLocation MIX_SHADER =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_mix");
+    private static final ResourceLocation TEMPORAL_SHADER =
+            ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_temporal");
     private static final ResourceLocation BLUR_SHADER =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_layer");
     private static final ResourceLocation FINAL_SHADER =
@@ -59,8 +61,15 @@ public final class ElementVisionRenderer {
     private static final float NEAR_POINT_WORLD_SIZE = 1.0F / 32.0F;
     private static final float TRANSITION_TICKS = 20.0F;
     private static final int CELL_STRIDE = 52;
+    private static final int FIELD_WIDTH = 320;
+    private static final int FIELD_HEIGHT = 180;
+    private static final float STAMP_RADIUS = 5.0F;
+    private static final float TEMPORAL_CURRENT_WEIGHT = 0.4F;
+    private static final float NEAR_SPAWN_CHANCE = 0.5F;
+    private static final int NEAR_STRIDE = 36;
 
     private static final NearBuffer NEAR = new NearBuffer();
+    private static final Map<NearKey, List<NearParticle>> NEAR_PARTICLES = new HashMap<>();
     private static final CellBuffer CURRENT_CELLS = new CellBuffer();
     private static final CellBuffer OUTGOING_CELLS = new CellBuffer();
     private static final Map<CellKey, Cell> PREVIOUS_FIELD = new HashMap<>();
@@ -73,6 +82,7 @@ public final class ElementVisionRenderer {
     private static AdvancedFbo outgoingColorFbo;
     private static AdvancedFbo fieldFboA;
     private static AdvancedFbo fieldFboB;
+    private static AdvancedFbo historyFieldFbo;
     private static int fieldWidth = -1;
     private static int fieldHeight = -1;
 
@@ -81,6 +91,7 @@ public final class ElementVisionRenderer {
     private static long fieldSignature;
     private static boolean outgoingActive;
     private static float outgoingStart;
+    private static boolean historyValid;
     private static boolean warnedMissingShader;
     private static boolean warnedIrisUnsupported;
 
@@ -90,11 +101,20 @@ public final class ElementVisionRenderer {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null) return;
-        if (!Config.ENABLE_ELEMENT_VISION.get()) return;
-        if (!RuneHintState.isElementVisionEnabled(minecraft.player)) return;
+        if (!Config.ENABLE_ELEMENT_VISION.get()) {
+            historyValid = false;
+            return;
+        }
+        if (!RuneHintState.isElementVisionEnabled(minecraft.player)) {
+            historyValid = false;
+            return;
+        }
 
         ElementVisionClientState.Snapshot snapshot = ElementVisionClientState.current();
-        if (snapshot.revision() < 0) return;
+        if (snapshot.revision() < 0) {
+            historyValid = false;
+            return;
+        }
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float time = minecraft.level.getGameTime() + partialTick;
@@ -109,11 +129,13 @@ public final class ElementVisionRenderer {
 
         if (NEAR.count == 0 && CURRENT_CELLS.count == 0
                 && (!outgoingActive || OUTGOING_CELLS.count == 0)) {
+            historyValid = false;
             return;
         }
 
         IrisRenderBridge.Target irisTarget = IrisRenderBridge.currentTarget();
         if (irisTarget != null) {
+            historyValid = false;
             if (!warnedIrisUnsupported) {
                 warnedIrisUnsupported = true;
                 Gyromancy.LOGGER.warn(
@@ -134,6 +156,8 @@ public final class ElementVisionRenderer {
                 .getShaderManager().getShader(RESOLVE_SHADER);
         ShaderProgram mixShader = VeilRenderSystem.renderer()
                 .getShaderManager().getShader(MIX_SHADER);
+        ShaderProgram temporalShader = VeilRenderSystem.renderer()
+                .getShaderManager().getShader(TEMPORAL_SHADER);
         ShaderProgram blurShader = VeilRenderSystem.renderer()
                 .getShaderManager().getShader(BLUR_SHADER);
         ShaderProgram finalShader = VeilRenderSystem.renderer()
@@ -141,6 +165,7 @@ public final class ElementVisionRenderer {
         if (patchShader == null || nearShader == null
                 || erodeShader == null || dilateShader == null
                 || resolveShader == null || mixShader == null
+                || temporalShader == null
                 || blurShader == null || finalShader == null) {
             if (!warnedMissingShader) {
                 warnedMissingShader = true;
@@ -155,11 +180,15 @@ public final class ElementVisionRenderer {
                 snapshot.origin().getX() - cameraPos.x,
                 snapshot.origin().getY() - cameraPos.y,
                 snapshot.origin().getZ() - cameraPos.z);
+        Vec3 playerMinusCamera = minecraft.player.position().subtract(cameraPos);
+        float nearFadeEnd = snapshot.nearDistance();
+        float nearFadeStart = nearFadeEnd * 0.5F;
 
         if (CURRENT_CELLS.count > 0 || outgoingActive) {
             renderFarField(patchShader, erodeShader, dilateShader, resolveShader,
-                    mixShader, blurShader, finalShader,
-                    originMinusCamera, minecraft, time, event.getProjectionMatrix());
+                    mixShader, temporalShader, blurShader, finalShader,
+                    originMinusCamera, playerMinusCamera,
+                    nearFadeStart, nearFadeEnd, time);
         }
         if (NEAR.count > 0) {
             renderNear(event, nearShader, originMinusCamera, minecraft, time);
@@ -181,7 +210,6 @@ public final class ElementVisionRenderer {
         for (ElementVisionClientState.Cell cell : cells) {
             if (isNear(cell, snapshot, nearSqr)) {
                 totalNear += sumCounts(cell.counts());
-                continue;
             }
             float[] alphas = new float[ElementType.COUNT];
             boolean any = false;
@@ -216,7 +244,7 @@ public final class ElementVisionRenderer {
 
         int nearBudget = Math.min(
                 totalNear, Config.ELEMENT_VISION_MAX_NEAR_POINTS.get());
-        ByteBuffer nearData = allocate(nearBudget * 28);
+        Map<NearKey, Integer> nearTargets = new HashMap<>();
         int nearAdded = 0;
         for (ElementVisionClientState.Cell cell : cells) {
             if (!isNear(cell, snapshot, nearSqr)) continue;
@@ -224,29 +252,69 @@ public final class ElementVisionRenderer {
                 int count = count(cell.counts(), element);
                 if (count <= 0) continue;
                 int add = Math.min(count, nearBudget - nearAdded);
-                int color = ElementType.values()[element].color();
-                float red = ((color >> 16) & 0xFF) / 255.0F;
-                float green = ((color >> 8) & 0xFF) / 255.0F;
-                float blue = (color & 0xFF) / 255.0F;
-                long base = cell.pos().asLong();
-                for (int i = 0; i < add; i++) {
-                    long seed = base + 0x9E3779B97F4A7C15L * (element + 1L)
-                            + 0xBF58476D1CE4E5B9L * i;
-                    nearData.putFloat((float) (cell.pos().getX() - snapshot.origin().getX())
-                            + 0.05F + 0.9F * hash01(seed));
-                    nearData.putFloat((float) (cell.pos().getY() - snapshot.origin().getY())
-                            + 0.05F + 0.9F * hash01(seed ^ 0x94D049BB133111EBL));
-                    nearData.putFloat((float) (cell.pos().getZ() - snapshot.origin().getZ())
-                            + 0.05F + 0.9F * hash01(seed ^ 0xD6E8FEB86659FD93L));
-                    nearData.putFloat(red);
-                    nearData.putFloat(green);
-                    nearData.putFloat(blue);
-                    nearData.putFloat(hash01(seed ^ 0xA5A5A5A5A5A5A5A5L) * 1024.0F);
-                }
+                if (add <= 0) continue;
+                nearTargets.merge(new NearKey(cell.pos(), element), add, Integer::sum);
                 nearAdded += add;
             }
         }
-        NEAR.upload(nearData, nearAdded);
+
+        Iterator<Map.Entry<NearKey, List<NearParticle>>> iterator =
+                NEAR_PARTICLES.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<NearKey, List<NearParticle>> entry = iterator.next();
+            List<NearParticle> particles = entry.getValue();
+            particles.removeIf(particle -> time - particle.birthTime >= particle.lifetime);
+            if (particles.isEmpty() && !nearTargets.containsKey(entry.getKey())) {
+                iterator.remove();
+            }
+        }
+
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (Map.Entry<NearKey, Integer> target : nearTargets.entrySet()) {
+            List<NearParticle> particles = NEAR_PARTICLES.computeIfAbsent(
+                    target.getKey(), ignored -> new ArrayList<>());
+            int missing = target.getValue() - particles.size();
+            for (int i = 0; i < missing; i++) {
+                if (random.nextFloat() < NEAR_SPAWN_CHANCE) {
+                    particles.add(createNearParticle(target.getKey(), time, random));
+                }
+            }
+        }
+
+        int nearTotal = 0;
+        for (List<NearParticle> particles : NEAR_PARTICLES.values()) {
+            nearTotal += particles.size();
+        }
+        ByteBuffer nearData = allocate(nearTotal * NEAR_STRIDE);
+        for (List<NearParticle> particles : NEAR_PARTICLES.values()) {
+            for (NearParticle particle : particles) {
+                nearData.putFloat((float) (particle.x - snapshot.origin().getX()));
+                nearData.putFloat((float) (particle.y - snapshot.origin().getY()));
+                nearData.putFloat((float) (particle.z - snapshot.origin().getZ()));
+                nearData.putFloat(particle.red);
+                nearData.putFloat(particle.green);
+                nearData.putFloat(particle.blue);
+                nearData.putFloat(particle.seed);
+                nearData.putFloat(particle.birthTime);
+                nearData.putFloat(particle.lifetime);
+            }
+        }
+        NEAR.upload(nearData, nearTotal);
+    }
+
+    private static NearParticle createNearParticle(NearKey key, float time,
+                                                   ThreadLocalRandom random) {
+        int color = ElementType.values()[key.element()].color();
+        return new NearParticle(
+                key.pos().getX() + 0.05F + 0.9F * random.nextFloat(),
+                key.pos().getY() + 0.05F + 0.9F * random.nextFloat(),
+                key.pos().getZ() + 0.05F + 0.9F * random.nextFloat(),
+                ((color >> 16) & 0xFF) / 255.0F,
+                ((color >> 8) & 0xFF) / 255.0F,
+                (color & 0xFF) / 255.0F,
+                random.nextFloat() * 1024.0F,
+                time,
+                24.0F + random.nextFloat() * 40.0F);
     }
 
     private static long signature(Map<CellKey, Cell> field) {
@@ -260,23 +328,26 @@ public final class ElementVisionRenderer {
 
     private static void renderFarField(ShaderProgram patchShader, ShaderProgram erodeShader,
                                        ShaderProgram dilateShader, ShaderProgram resolveShader,
-                                       ShaderProgram mixShader, ShaderProgram blurShader,
-                                       ShaderProgram finalShader, Vec3 originMinusCamera,
-                                       Minecraft minecraft, float time, Matrix4f projection) {
-        ensureFieldFbos(minecraft);
+                                       ShaderProgram mixShader, ShaderProgram temporalShader,
+                                       ShaderProgram blurShader, ShaderProgram finalShader,
+                                       Vec3 originMinusCamera, Vec3 playerMinusCamera,
+                                       float nearFadeStart, float nearFadeEnd, float time) {
+        ensureFieldFbos();
         if (coverageFbo == null || erodedCoverageFbo == null || openedCoverageFbo == null
                 || currentColorFbo == null || outgoingColorFbo == null
-                || fieldFboA == null || fieldFboB == null) {
+                || fieldFboA == null || fieldFboB == null || historyFieldFbo == null) {
             return;
         }
 
-        renderCoverage(patchShader, CURRENT_CELLS, originMinusCamera);
-        openCoverage(erodeShader, dilateShader, projection);
+        renderCoverage(patchShader, CURRENT_CELLS, originMinusCamera,
+                playerMinusCamera, nearFadeStart, nearFadeEnd);
+        openCoverage(erodeShader, dilateShader);
 
         if (outgoingActive) {
             resolveCoverage(resolveShader, currentColorFbo);
-            renderCoverage(patchShader, OUTGOING_CELLS, originMinusCamera);
-            openCoverage(erodeShader, dilateShader, projection);
+            renderCoverage(patchShader, OUTGOING_CELLS, originMinusCamera,
+                    playerMinusCamera, nearFadeStart, nearFadeEnd);
+            openCoverage(erodeShader, dilateShader);
             resolveCoverage(resolveShader, outgoingColorFbo);
 
             float progress = Math.min(1.0F, (time - outgoingStart) / TRANSITION_TICKS);
@@ -291,6 +362,12 @@ public final class ElementVisionRenderer {
         blurField(blurShader, fieldFboB, fieldFboA,
                 0.0F, 1.0F / fieldHeight);
 
+        AdvancedFbo output = fieldFboA;
+        if (historyValid) {
+            temporalBlend(temporalShader, fieldFboA, historyFieldFbo, fieldFboB);
+            output = fieldFboB;
+        }
+
         AdvancedFbo.getMainFramebuffer().bind(true);
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
@@ -298,12 +375,16 @@ public final class ElementVisionRenderer {
         RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
         RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
         finalShader.bind();
-        finalShader.setFramebufferSamplers(fieldFboA);
+        finalShader.setFramebufferSamplers(output);
         finalShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
         finalShader.bindSamplers(0);
         VeilRenderSystem.drawScreenQuad();
         finalShader.clearSamplers();
         ShaderProgram.unbind();
+
+        output.resolveToAdvancedFbo(
+                historyFieldFbo, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        historyValid = true;
 
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
@@ -314,15 +395,12 @@ public final class ElementVisionRenderer {
     }
 
     private static void renderCoverage(ShaderProgram patchShader, CellBuffer cells,
-                                       Vec3 originMinusCamera) {
-        AdvancedFbo.getMainFramebuffer().resolveToAdvancedFbo(
-                coverageFbo, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-
+                                       Vec3 originMinusCamera, Vec3 playerMinusCamera,
+                                       float nearFadeStart, float nearFadeEnd) {
         coverageFbo.bind(true);
         coverageFbo.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
         RenderSystem.enableCull();
         GL11.glFrontFace(GL11.GL_CCW);
         RenderSystem.enableBlend();
@@ -334,6 +412,12 @@ public final class ElementVisionRenderer {
                 (float) originMinusCamera.x,
                 (float) originMinusCamera.y,
                 (float) originMinusCamera.z);
+        patchShader.getUniform("PlayerMinusCamera").setVector(
+                (float) playerMinusCamera.x,
+                (float) playerMinusCamera.y,
+                (float) playerMinusCamera.z);
+        patchShader.getUniform("NearFadeStart").setFloat(nearFadeStart);
+        patchShader.getUniform("NearFadeEnd").setFloat(nearFadeEnd);
         if (cells.count > 0) {
             cells.vao.bind();
             cells.vao.drawInstanced(cells.count);
@@ -342,13 +426,12 @@ public final class ElementVisionRenderer {
         ShaderProgram.unbind();
     }
 
-    private static void openCoverage(ShaderProgram erodeShader, ShaderProgram dilateShader,
-                                     Matrix4f projection) {
-        erodeCoverage(erodeShader, projection);
-        dilateCoverage(dilateShader, projection);
+    private static void openCoverage(ShaderProgram erodeShader, ShaderProgram dilateShader) {
+        erodeCoverage(erodeShader);
+        dilateCoverage(dilateShader);
     }
 
-    private static void erodeCoverage(ShaderProgram erodeShader, Matrix4f projection) {
+    private static void erodeCoverage(ShaderProgram erodeShader) {
         erodedCoverageFbo.bind(true);
         erodedCoverageFbo.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
         RenderSystem.disableDepthTest();
@@ -357,14 +440,14 @@ public final class ElementVisionRenderer {
         erodeShader.bind();
         erodeShader.setFramebufferSamplers(coverageFbo);
         erodeShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
-        setOpenUniforms(erodeShader, projection);
+        setOpenUniforms(erodeShader);
         erodeShader.bindSamplers(0);
         VeilRenderSystem.drawScreenQuad();
         erodeShader.clearSamplers();
         ShaderProgram.unbind();
     }
 
-    private static void dilateCoverage(ShaderProgram dilateShader, Matrix4f projection) {
+    private static void dilateCoverage(ShaderProgram dilateShader) {
         openedCoverageFbo.bind(true);
         openedCoverageFbo.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
         RenderSystem.disableDepthTest();
@@ -372,23 +455,24 @@ public final class ElementVisionRenderer {
         RenderSystem.depthMask(false);
         dilateShader.bind();
         dilateShader.setFramebufferSamplers(erodedCoverageFbo);
-        dilateShader.setTexture("DiffuseDepthSampler",
-                GL11.GL_TEXTURE_2D, coverageFbo.getDepthTextureAttachment().getId(), 3);
+        dilateShader.setTexture("RawSampler0",
+                GL11.GL_TEXTURE_2D, coverageFbo.getColorTextureAttachment(0).getId(), 3);
+        dilateShader.setTexture("RawSampler1",
+                GL11.GL_TEXTURE_2D, coverageFbo.getColorTextureAttachment(1).getId(), 4);
+        dilateShader.setTexture("RawSampler2",
+                GL11.GL_TEXTURE_2D, coverageFbo.getColorTextureAttachment(2).getId(), 5);
         dilateShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
-        setOpenUniforms(dilateShader, projection);
+        setOpenUniforms(dilateShader);
         dilateShader.bindSamplers(0);
         VeilRenderSystem.drawScreenQuad();
         dilateShader.clearSamplers();
         ShaderProgram.unbind();
     }
 
-    private static void setOpenUniforms(ShaderProgram shader, Matrix4f projection) {
-        shader.getUniform("RadiusScale").setFloat(
-                0.25F * projection.m11() * fieldHeight);
+    private static void setOpenUniforms(ShaderProgram shader) {
+        shader.getUniform("StampRadius").setFloat(STAMP_RADIUS);
         shader.getUniform("InvSize").setVector(
                 1.0F / fieldWidth, 1.0F / fieldHeight);
-        shader.getUniform("Proj22").setFloat(projection.m22());
-        shader.getUniform("Proj32").setFloat(projection.m32());
     }
 
     private static void resolveCoverage(ShaderProgram resolveShader, AdvancedFbo target) {
@@ -423,6 +507,28 @@ public final class ElementVisionRenderer {
         mixShader.bindSamplers(0);
         VeilRenderSystem.drawScreenQuad();
         mixShader.clearSamplers();
+        ShaderProgram.unbind();
+    }
+
+    private static void temporalBlend(ShaderProgram temporalShader, AdvancedFbo current,
+                                      AdvancedFbo history, AdvancedFbo target) {
+        target.bind(true);
+        target.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableBlend();
+        RenderSystem.depthMask(false);
+        temporalShader.bind();
+        temporalShader.setTexture("CurrentSampler",
+                GL11.GL_TEXTURE_2D, current.getColorTextureAttachment(0).getId(), 0);
+        temporalShader.setTexture("HistorySampler",
+                GL11.GL_TEXTURE_2D, history.getColorTextureAttachment(0).getId(), 1);
+        temporalShader.getUniform("CurrentWeight").setFloat(TEMPORAL_CURRENT_WEIGHT);
+        temporalShader.getUniform("InvSize").setVector(
+                1.0F / fieldWidth, 1.0F / fieldHeight);
+        temporalShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
+        temporalShader.bindSamplers(0);
+        VeilRenderSystem.drawScreenQuad();
+        temporalShader.clearSamplers();
         ShaderProgram.unbind();
     }
 
@@ -515,44 +621,39 @@ public final class ElementVisionRenderer {
         return (z >>> 40) / (float) (1 << 24);
     }
 
-    private static void ensureFieldFbos(Minecraft minecraft) {
-        RenderTarget main = minecraft.getMainRenderTarget();
-        int width = Math.max(1, main.width / 2);
-        int height = Math.max(1, main.height / 2);
+    private static void ensureFieldFbos() {
         if (coverageFbo != null && erodedCoverageFbo != null && openedCoverageFbo != null
                 && currentColorFbo != null && outgoingColorFbo != null
-                && fieldFboA != null && fieldFboB != null
-                && fieldWidth == width && fieldHeight == height) {
+                && fieldFboA != null && fieldFboB != null && historyFieldFbo != null
+                && fieldWidth == FIELD_WIDTH && fieldHeight == FIELD_HEIGHT) {
             return;
         }
         freeFieldFbos();
-        coverageFbo = AdvancedFbo.withSize(width, height)
-                .setFormat(FramebufferAttachmentDefinition.Format.RGBA16F)
-                .addColorTextureBuffer()
-                .addColorTextureBuffer()
-                .addColorTextureBuffer()
-                .setDepthTextureBuffer()
-                .setDebugLabel("gyromancy:element_vision_coverage")
-                .build(true);
-        erodedCoverageFbo = createCoverageFbo(width, height,
+        coverageFbo = createCoverageFbo(
+                "gyromancy:element_vision_coverage");
+        erodedCoverageFbo = createCoverageFbo(
                 "gyromancy:element_vision_eroded");
-        openedCoverageFbo = createCoverageFbo(width, height,
+        openedCoverageFbo = createCoverageFbo(
                 "gyromancy:element_vision_opened");
-        currentColorFbo = createColorFbo(width, height,
+        currentColorFbo = createColorFbo(
                 "gyromancy:element_vision_current");
-        outgoingColorFbo = createColorFbo(width, height,
+        outgoingColorFbo = createColorFbo(
                 "gyromancy:element_vision_outgoing");
-        fieldFboA = createColorFbo(width, height,
+        fieldFboA = createColorFbo(
                 "gyromancy:element_vision_field_a");
-        fieldFboB = createColorFbo(width, height,
+        fieldFboB = createColorFbo(
                 "gyromancy:element_vision_field_b");
-        fieldWidth = width;
-        fieldHeight = height;
+        historyFieldFbo = createColorFbo(
+                "gyromancy:element_vision_history");
+        fieldWidth = FIELD_WIDTH;
+        fieldHeight = FIELD_HEIGHT;
+        historyValid = false;
     }
 
-    private static AdvancedFbo createCoverageFbo(int width, int height, String label) {
-        return AdvancedFbo.withSize(width, height)
+    private static AdvancedFbo createCoverageFbo(String label) {
+        return AdvancedFbo.withSize(FIELD_WIDTH, FIELD_HEIGHT)
                 .setFormat(FramebufferAttachmentDefinition.Format.RGBA16F)
+                .setFilter(true, true)
                 .addColorTextureBuffer()
                 .addColorTextureBuffer()
                 .addColorTextureBuffer()
@@ -560,9 +661,10 @@ public final class ElementVisionRenderer {
                 .build(true);
     }
 
-    private static AdvancedFbo createColorFbo(int width, int height, String label) {
-        return AdvancedFbo.withSize(width, height)
+    private static AdvancedFbo createColorFbo(String label) {
+        return AdvancedFbo.withSize(FIELD_WIDTH, FIELD_HEIGHT)
                 .setFormat(FramebufferAttachmentDefinition.Format.RGBA16F)
+                .setFilter(true, true)
                 .addColorTextureBuffer()
                 .setDebugLabel(label)
                 .build(true);
@@ -576,6 +678,7 @@ public final class ElementVisionRenderer {
         if (outgoingColorFbo != null) outgoingColorFbo.free();
         if (fieldFboA != null) fieldFboA.free();
         if (fieldFboB != null) fieldFboB.free();
+        if (historyFieldFbo != null) historyFieldFbo.free();
         coverageFbo = null;
         erodedCoverageFbo = null;
         openedCoverageFbo = null;
@@ -583,6 +686,7 @@ public final class ElementVisionRenderer {
         outgoingColorFbo = null;
         fieldFboA = null;
         fieldFboB = null;
+        historyFieldFbo = null;
         fieldWidth = -1;
         fieldHeight = -1;
     }
@@ -591,6 +695,7 @@ public final class ElementVisionRenderer {
         ElementVisionClientState.clear();
         PREVIOUS_FIELD.clear();
         OUTGOING_FIELD.clear();
+        NEAR_PARTICLES.clear();
         NEAR.free();
         CURRENT_CELLS.free();
         OUTGOING_CELLS.free();
@@ -600,7 +705,36 @@ public final class ElementVisionRenderer {
         fieldSignature = 0L;
         outgoingActive = false;
         outgoingStart = 0.0F;
+        historyValid = false;
         warnedIrisUnsupported = false;
+    }
+
+    private record NearKey(BlockPos pos, int element) {}
+
+    private static final class NearParticle {
+        private final double x;
+        private final double y;
+        private final double z;
+        private final float red;
+        private final float green;
+        private final float blue;
+        private final float seed;
+        private final float birthTime;
+        private final float lifetime;
+
+        private NearParticle(double x, double y, double z,
+                             float red, float green, float blue,
+                             float seed, float birthTime, float lifetime) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+            this.seed = seed;
+            this.birthTime = birthTime;
+            this.lifetime = lifetime;
+        }
     }
 
     private record CellKey(BlockPos pos, int lodSize) {}
@@ -649,13 +783,17 @@ public final class ElementVisionRenderer {
                 vao = VertexArray.create();
                 bufferIndex = vao.getOrCreateBuffer(0);
                 vao.editFormat()
-                        .defineVertexBuffer(0, bufferIndex, 0, 28, 0)
+                        .defineVertexBuffer(0, bufferIndex, 0, NEAR_STRIDE, 0)
                         .setVertexAttribute(0, 0, 3,
                                 VertexArrayBuilder.DataType.FLOAT, false, 0)
                         .setVertexAttribute(1, 0, 3,
                                 VertexArrayBuilder.DataType.FLOAT, false, 12)
                         .setVertexAttribute(2, 0, 1,
-                                VertexArrayBuilder.DataType.FLOAT, false, 24);
+                                VertexArrayBuilder.DataType.FLOAT, false, 24)
+                        .setVertexAttribute(3, 0, 1,
+                                VertexArrayBuilder.DataType.FLOAT, false, 28)
+                        .setVertexAttribute(4, 0, 1,
+                                VertexArrayBuilder.DataType.FLOAT, false, 32);
             }
             data.flip();
             VertexArray.upload(bufferIndex, data, VertexArray.DrawUsage.STREAM);
