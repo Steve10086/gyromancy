@@ -41,31 +41,29 @@ public final class ElementVisionRenderer {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_patch");
     private static final ResourceLocation NEAR_SHADER =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_near");
-    private static final ResourceLocation LAYER_SHADER =
+    private static final ResourceLocation BLUR_SHADER =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_layer");
     private static final ResourceLocation FINAL_SHADER =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "element_vision_final");
 
     private static final float NEAR_POINT_WORLD_SIZE = 1.0F / 32.0F;
-    private static final float PATCH_DIAMETER_SCALE = 3.0F;
-    private static final float FAR_FADE_TICKS = 80.0F;
+    private static final float FAR_SPLAT_SIZE_SCALE = 3.0F;
+    private static final float FAR_FADE_TICKS = 20.0F;
 
     private static final NearBuffer NEAR = new NearBuffer();
-    private static final PatchBuffer[] PATCHES = new PatchBuffer[ElementType.COUNT];
-    private static final Map<PatchKey, FarFade> FAR_FADES = new HashMap<>();
+    private static final SplatBuffer FAR = new SplatBuffer();
+    private static final Map<PatchKey, FarPatch> PREVIOUS_FAR = new HashMap<>();
+    private static final Map<PatchKey, OutgoingPatch> OUTGOING_FAR = new HashMap<>();
+    private static final Map<PatchKey, Float> FADE_IN_STARTS = new HashMap<>();
 
-    private static AdvancedFbo scratchFbo;
-    private static AdvancedFbo accumulationFbo;
-    private static int fboWidth = -1;
-    private static int fboHeight = -1;
+    private static AdvancedFbo densityFboA;
+    private static AdvancedFbo densityFboB;
+    private static int densityWidth = -1;
+    private static int densityHeight = -1;
     private static int builtRevision = -1;
     private static Vec3 builtPosition;
     private static boolean warnedMissingShader;
     private static boolean warnedIrisUnsupported;
-
-    static {
-        for (int i = 0; i < PATCHES.length; i++) PATCHES[i] = new PatchBuffer();
-    }
 
     private ElementVisionRenderer() {}
 
@@ -85,7 +83,7 @@ public final class ElementVisionRenderer {
             rebuild(snapshot, minecraft.player.position(), time);
         }
 
-        if (NEAR.count == 0 && !hasFarPatches()) return;
+        if (NEAR.count == 0 && FAR.count == 0) return;
 
         IrisRenderBridge.Target irisTarget = IrisRenderBridge.currentTarget();
         if (irisTarget != null) {
@@ -101,12 +99,12 @@ public final class ElementVisionRenderer {
                 .getShaderManager().getShader(PATCH_SHADER);
         ShaderProgram nearShader = VeilRenderSystem.renderer()
                 .getShaderManager().getShader(NEAR_SHADER);
-        ShaderProgram layerShader = VeilRenderSystem.renderer()
-                .getShaderManager().getShader(LAYER_SHADER);
+        ShaderProgram blurShader = VeilRenderSystem.renderer()
+                .getShaderManager().getShader(BLUR_SHADER);
         ShaderProgram finalShader = VeilRenderSystem.renderer()
                 .getShaderManager().getShader(FINAL_SHADER);
         if (patchShader == null || nearShader == null
-                || layerShader == null || finalShader == null) {
+                || blurShader == null || finalShader == null) {
             if (!warnedMissingShader) {
                 warnedMissingShader = true;
                 Gyromancy.LOGGER.warn(
@@ -121,8 +119,8 @@ public final class ElementVisionRenderer {
                 snapshot.origin().getY() - cameraPos.y,
                 snapshot.origin().getZ() - cameraPos.z);
 
-        if (hasFarPatches()) {
-            renderFar(patchShader, layerShader, finalShader,
+        if (FAR.count > 0) {
+            renderFarDensity(patchShader, blurShader, finalShader,
                     originMinusCamera, minecraft, time);
         }
         if (NEAR.count > 0) {
@@ -135,14 +133,13 @@ public final class ElementVisionRenderer {
         builtRevision = snapshot.revision();
         builtPosition = playerPos;
 
-        List<ElementVisionClientState.Cell> cells =
-                new ArrayList<>(snapshot.cells());
+        List<ElementVisionClientState.Cell> cells = new ArrayList<>(snapshot.cells());
         cells.sort(Comparator.comparingDouble(cell -> cell.pos().distToCenterSqr(
                 playerPos.x, playerPos.y, playerPos.z)));
 
         double nearSqr = (double) snapshot.nearDistance() * snapshot.nearDistance();
         int totalNear = 0;
-        Map<PatchKey, CurrentFarPatch> currentFar = new HashMap<>();
+        Map<PatchKey, FarPatch> currentFar = new HashMap<>();
         for (ElementVisionClientState.Cell cell : cells) {
             if (isNear(cell, snapshot, nearSqr)) {
                 totalNear += sumCounts(cell.counts());
@@ -153,56 +150,42 @@ public final class ElementVisionRenderer {
                 if (count <= 0) continue;
                 int lodSize = cell.lodSize();
                 PatchKey key = new PatchKey(cell.pos(), lodSize, element);
-                currentFar.put(key, new CurrentFarPatch(
-                        key, cell.pos(), lodSize * PATCH_DIAMETER_SCALE,
+                currentFar.put(key, new FarPatch(
+                        key, cell.pos(), lodSize * FAR_SPLAT_SIZE_SCALE,
                         ElementVisionMath.patchAlpha(count, snapshot.targetPerCell())));
             }
         }
 
-        Map<PatchKey, FarFade> nextFades = new HashMap<>();
-        for (CurrentFarPatch patch : currentFar.values()) {
-            FarFade old = FAR_FADES.get(patch.key());
-            FarFade state;
-            if (old == null) {
-                state = new FarFade(patch.key(), patch.pos(), patch.size(),
-                        time, 0.0F, patch.targetAlpha());
-            } else if (old.to() <= 0.001F) {
-                state = new FarFade(old.key(), patch.pos(), patch.size(),
-                        time, old.alphaAt(time), patch.targetAlpha());
-            } else if (Math.abs(old.to() - patch.targetAlpha()) <= 0.005F) {
-                state = new FarFade(old.key(), patch.pos(), patch.size(),
-                        old.start(), old.from(), old.to());
-            } else {
-                state = new FarFade(old.key(), patch.pos(), patch.size(),
-                        time, old.alphaAt(time), patch.targetAlpha());
-            }
-            nextFades.put(state.key(), state);
-        }
-        for (FarFade old : FAR_FADES.values()) {
-            if (currentFar.containsKey(old.key())) continue;
-            float current = old.alphaAt(time);
-            if (old.to() > 0.001F) {
-                nextFades.put(old.key(), new FarFade(
-                        old.key(), old.pos(), old.size(), time, current, 0.0F));
-            } else if (current > 0.01F) {
-                nextFades.put(old.key(), old);
+        for (PatchKey key : PREVIOUS_FAR.keySet()) {
+            if (!currentFar.containsKey(key)) {
+                OUTGOING_FAR.putIfAbsent(key, new OutgoingPatch(PREVIOUS_FAR.get(key), time));
             }
         }
-        FAR_FADES.clear();
-        FAR_FADES.putAll(nextFades);
+        OUTGOING_FAR.keySet().removeIf(currentFar::containsKey);
+        OUTGOING_FAR.entrySet().removeIf(entry ->
+                time - entry.getValue().start() >= FAR_FADE_TICKS);
 
-        int[] farCounts = new int[ElementType.COUNT];
-        for (FarFade fade : nextFades.values()) {
-            farCounts[fade.key().element()]++;
+        Map<PatchKey, Float> nextFadeIns = new HashMap<>();
+        for (PatchKey key : currentFar.keySet()) {
+            Float previousStart = FADE_IN_STARTS.get(key);
+            if (PREVIOUS_FAR.containsKey(key)) {
+                if (previousStart != null && time - previousStart < FAR_FADE_TICKS) {
+                    nextFadeIns.put(key, previousStart);
+                }
+            } else {
+                nextFadeIns.put(key, time);
+            }
         }
+        FADE_IN_STARTS.clear();
+        FADE_IN_STARTS.putAll(nextFadeIns);
+        PREVIOUS_FAR.clear();
+        PREVIOUS_FAR.putAll(currentFar);
 
         int nearBudget = Math.min(
                 totalNear, Config.ELEMENT_VISION_MAX_NEAR_POINTS.get());
         ByteBuffer nearData = allocate(nearBudget * 28);
-        ByteBuffer[] farData = new ByteBuffer[ElementType.COUNT];
-        for (int element = 0; element < ElementType.COUNT; element++) {
-            farData[element] = allocate(farCounts[element] * 28);
-        }
+        ByteBuffer farData = allocate(
+                (currentFar.size() + OUTGOING_FAR.size()) * 36);
 
         int nearAdded = 0;
         for (ElementVisionClientState.Cell cell : cells) {
@@ -234,113 +217,108 @@ public final class ElementVisionRenderer {
             }
         }
 
-        for (FarFade fade : nextFades.values()) {
-            int element = fade.key().element();
-            int lodSize = fade.key().lodSize();
-            farData[element].putFloat(
-                    (float) (fade.pos().getX() - snapshot.origin().getX())
-                            + lodSize * 0.5F);
-            farData[element].putFloat(
-                    (float) (fade.pos().getY() - snapshot.origin().getY())
-                            + lodSize * 0.5F);
-            farData[element].putFloat(
-                    (float) (fade.pos().getZ() - snapshot.origin().getZ())
-                            + lodSize * 0.5F);
-            farData[element].putFloat(fade.size());
-            farData[element].putFloat(fade.start());
-            farData[element].putFloat(fade.from());
-            farData[element].putFloat(fade.to());
+        for (FarPatch patch : currentFar.values()) {
+            Float fadeInStart = FADE_IN_STARTS.get(patch.key());
+            float fadeCode = fadeInStart == null ? 0.0F : fadeInStart;
+            writeFarSplat(farData, patch, fadeCode, snapshot.origin());
+        }
+        for (OutgoingPatch outgoing : OUTGOING_FAR.values()) {
+            writeFarSplat(farData, outgoing.patch(), -outgoing.start(), snapshot.origin());
         }
 
         NEAR.upload(nearData, nearAdded);
-        for (int element = 0; element < ElementType.COUNT; element++) {
-            PATCHES[element].upload(farData[element], farCounts[element]);
-        }
+        FAR.upload(farData, currentFar.size() + OUTGOING_FAR.size());
     }
 
-    private static void renderFar(ShaderProgram patchShader,
-                                  ShaderProgram layerShader, ShaderProgram finalShader,
-                                  Vec3 originMinusCamera, Minecraft minecraft,
-                                  float time) {
-        ensureFbos(minecraft);
-        if (scratchFbo == null || accumulationFbo == null) return;
+    private static void writeFarSplat(ByteBuffer data, FarPatch patch,
+                                      float fadeCode, BlockPos origin) {
+        int lodSize = patch.key().lodSize();
+        data.putFloat((float) (patch.pos().getX() - origin.getX()) + lodSize * 0.5F);
+        data.putFloat((float) (patch.pos().getY() - origin.getY()) + lodSize * 0.5F);
+        data.putFloat((float) (patch.pos().getZ() - origin.getZ()) + lodSize * 0.5F);
+        data.putFloat(patch.size());
+        data.putFloat(patch.alpha());
+        data.putFloat(fadeCode);
+        int color = ElementType.values()[patch.key().element()].color();
+        data.putFloat(((color >> 16) & 0xFF) / 255.0F);
+        data.putFloat(((color >> 8) & 0xFF) / 255.0F);
+        data.putFloat((color & 0xFF) / 255.0F);
+    }
+
+    private static void renderFarDensity(ShaderProgram patchShader, ShaderProgram blurShader,
+                                         ShaderProgram finalShader, Vec3 originMinusCamera,
+                                         Minecraft minecraft, float time) {
+        ensureDensityFbos(minecraft);
+        if (densityFboA == null || densityFboB == null) return;
 
         AdvancedFbo.getMainFramebuffer().resolveToAdvancedFbo(
-                scratchFbo, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        accumulationFbo.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
+                densityFboA, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
 
-        try {
-            for (int element = 0; element < ElementType.COUNT; element++) {
-                PatchBuffer patches = PATCHES[element];
-                if (patches.count <= 0) continue;
+        densityFboA.bind(true);
+        densityFboA.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.blendEquation(GL14.GL_MAX);
+        RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
+        patchShader.bind();
+        patchShader.setDefaultUniforms(VertexFormat.Mode.QUADS);
+        patchShader.getUniform("OriginMinusCamera").setVector(
+                (float) originMinusCamera.x,
+                (float) originMinusCamera.y,
+                (float) originMinusCamera.z);
+        patchShader.getUniform("Time").setFloat(time);
+        patchShader.getUniform("FadeTicks").setFloat(FAR_FADE_TICKS);
+        FAR.vao.bind();
+        FAR.vao.drawInstanced(FAR.count);
+        VertexArray.unbind();
+        ShaderProgram.unbind();
 
-                scratchFbo.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
-                scratchFbo.bind(true);
-                RenderSystem.enableDepthTest();
-                RenderSystem.depthMask(false);
-                RenderSystem.disableCull();
-                RenderSystem.enableBlend();
-                RenderSystem.blendEquation(GL14.GL_MAX);
-                RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
+        densityFboB.bind(true);
+        densityFboB.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableBlend();
+        blurShader.bind();
+        blurShader.setFramebufferSamplers(densityFboA);
+        blurShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
+        blurShader.getUniform("Direction").setVector(1.0F / densityWidth, 0.0F);
+        blurShader.bindSamplers(0);
+        VeilRenderSystem.drawScreenQuad();
+        blurShader.clearSamplers();
+        ShaderProgram.unbind();
 
-                int color = ElementType.values()[element].color();
-                patchShader.bind();
-                patchShader.setDefaultUniforms(VertexFormat.Mode.QUADS);
-                patchShader.getUniform("OriginMinusCamera").setVector(
-                        (float) originMinusCamera.x,
-                        (float) originMinusCamera.y,
-                        (float) originMinusCamera.z);
-                patchShader.getUniform("Time").setFloat(time);
-                patchShader.getUniform("FadeTicks").setFloat(FAR_FADE_TICKS);
-                patchShader.getUniform("ElementColor").setVector(
-                        ((color >> 16) & 0xFF) / 255.0F,
-                        ((color >> 8) & 0xFF) / 255.0F,
-                        (color & 0xFF) / 255.0F,
-                        1.0F);
-                patches.vao.bind();
-                patches.vao.drawInstanced(patches.count);
-                VertexArray.unbind();
-                ShaderProgram.unbind();
+        densityFboA.bind(true);
+        densityFboA.clear(0.0F, 0.0F, 0.0F, 0.0F, GL11.GL_COLOR_BUFFER_BIT);
+        blurShader.bind();
+        blurShader.setFramebufferSamplers(densityFboB);
+        blurShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
+        blurShader.getUniform("Direction").setVector(0.0F, 1.0F / densityHeight);
+        blurShader.bindSamplers(0);
+        VeilRenderSystem.drawScreenQuad();
+        blurShader.clearSamplers();
+        ShaderProgram.unbind();
 
-                accumulationFbo.bind(true);
-                RenderSystem.disableDepthTest();
-                RenderSystem.depthMask(false);
-                RenderSystem.enableBlend();
-                RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-                RenderSystem.blendFuncSeparate(
-                        GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
-                        GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                layerShader.bind();
-                layerShader.setFramebufferSamplers(scratchFbo);
-                layerShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
-                layerShader.bindSamplers(0);
-                VeilRenderSystem.drawScreenQuad();
-                layerShader.clearSamplers();
-                ShaderProgram.unbind();
-            }
+        AdvancedFbo.getMainFramebuffer().bind(true);
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+        RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        finalShader.bind();
+        finalShader.setFramebufferSamplers(densityFboA);
+        finalShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
+        finalShader.bindSamplers(0);
+        VeilRenderSystem.drawScreenQuad();
+        finalShader.clearSamplers();
+        ShaderProgram.unbind();
 
-            AdvancedFbo.getMainFramebuffer().bind(true);
-            RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.enableBlend();
-            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-            RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            finalShader.bind();
-            finalShader.setFramebufferSamplers(accumulationFbo);
-            finalShader.setDefaultUniforms(VertexFormat.Mode.TRIANGLE_STRIP);
-            finalShader.bindSamplers(0);
-            VeilRenderSystem.drawScreenQuad();
-            finalShader.clearSamplers();
-            ShaderProgram.unbind();
-        } finally {
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-            RenderSystem.disableBlend();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableCull();
-            AdvancedFbo.getMainFramebuffer().bind(true);
-        }
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+        RenderSystem.enableCull();
+        AdvancedFbo.getMainFramebuffer().bind(true);
     }
 
     private static void renderNear(RenderLevelStageEvent event, ShaderProgram nearShader,
@@ -382,13 +360,6 @@ public final class ElementVisionRenderer {
         }
     }
 
-    private static boolean hasFarPatches() {
-        for (PatchBuffer patch : PATCHES) {
-            if (patch.count > 0) return true;
-        }
-        return false;
-    }
-
     private static boolean isNear(ElementVisionClientState.Cell cell,
                                   ElementVisionClientState.Snapshot snapshot,
                                   double nearSqr) {
@@ -422,43 +393,47 @@ public final class ElementVisionRenderer {
         return (z >>> 40) / (float) (1 << 24);
     }
 
-    private static void ensureFbos(Minecraft minecraft) {
+    private static void ensureDensityFbos(Minecraft minecraft) {
         RenderTarget main = minecraft.getMainRenderTarget();
-        if (scratchFbo != null && accumulationFbo != null
-                && fboWidth == main.width && fboHeight == main.height) {
+        int width = Math.max(1, main.width / 2);
+        int height = Math.max(1, main.height / 2);
+        if (densityFboA != null && densityFboB != null
+                && densityWidth == width && densityHeight == height) {
             return;
         }
-        freeFbos();
-        scratchFbo = AdvancedFbo.withSize(main.width, main.height)
+        freeDensityFbos();
+        densityFboA = AdvancedFbo.withSize(width, height)
                 .setFormat(FramebufferAttachmentDefinition.Format.RGBA16F)
                 .addColorTextureBuffer()
                 .setDepthTextureBuffer()
-                .setDebugLabel("gyromancy:element_vision_scratch")
+                .setDebugLabel("gyromancy:element_vision_density_a")
                 .build(true);
-        accumulationFbo = AdvancedFbo.withSize(main.width, main.height)
+        densityFboB = AdvancedFbo.withSize(width, height)
                 .setFormat(FramebufferAttachmentDefinition.Format.RGBA16F)
                 .addColorTextureBuffer()
-                .setDebugLabel("gyromancy:element_vision_accum")
+                .setDebugLabel("gyromancy:element_vision_density_b")
                 .build(true);
-        fboWidth = main.width;
-        fboHeight = main.height;
+        densityWidth = width;
+        densityHeight = height;
     }
 
-    private static void freeFbos() {
-        if (scratchFbo != null) scratchFbo.free();
-        if (accumulationFbo != null) accumulationFbo.free();
-        scratchFbo = null;
-        accumulationFbo = null;
-        fboWidth = -1;
-        fboHeight = -1;
+    private static void freeDensityFbos() {
+        if (densityFboA != null) densityFboA.free();
+        if (densityFboB != null) densityFboB.free();
+        densityFboA = null;
+        densityFboB = null;
+        densityWidth = -1;
+        densityHeight = -1;
     }
 
     public static void onClientLevelUnload() {
         ElementVisionClientState.clear();
-        FAR_FADES.clear();
+        PREVIOUS_FAR.clear();
+        OUTGOING_FAR.clear();
+        FADE_IN_STARTS.clear();
         NEAR.free();
-        for (PatchBuffer patch : PATCHES) patch.free();
-        freeFbos();
+        FAR.free();
+        freeDensityFbos();
         builtRevision = -1;
         builtPosition = null;
         warnedIrisUnsupported = false;
@@ -466,18 +441,10 @@ public final class ElementVisionRenderer {
 
     private record PatchKey(BlockPos pos, int lodSize, int element) {}
 
-    private record CurrentFarPatch(
-            PatchKey key, BlockPos pos, float size, float targetAlpha) {}
+    private record FarPatch(
+            PatchKey key, BlockPos pos, float size, float alpha) {}
 
-    private record FarFade(
-            PatchKey key, BlockPos pos, float size,
-            float start, float from, float to) {
-        private float alphaAt(float time) {
-            float progress = (time - start) / FAR_FADE_TICKS;
-            progress = Math.max(0.0F, Math.min(1.0F, progress));
-            return from + (to - from) * progress;
-        }
-    }
+    private record OutgoingPatch(FarPatch patch, float start) {}
 
     private static final class NearBuffer {
         private VertexArray vao;
@@ -511,7 +478,7 @@ public final class ElementVisionRenderer {
         }
     }
 
-    private static final class PatchBuffer {
+    private static final class SplatBuffer {
         private VertexArray vao;
         private int instanceBufferIndex;
         private int count;
@@ -531,11 +498,13 @@ public final class ElementVisionRenderer {
                 vao.upload(mesh, VertexArray.DrawUsage.STATIC);
                 instanceBufferIndex = vao.getOrCreateBuffer(1);
                 vao.editFormat()
-                        .defineVertexBuffer(1, instanceBufferIndex, 0, 28, 1)
+                        .defineVertexBuffer(1, instanceBufferIndex, 0, 36, 1)
                         .setVertexAttribute(1, 1, 3,
                                 VertexArrayBuilder.DataType.FLOAT, false, 0)
-                        .setVertexAttribute(2, 1, 4,
-                                VertexArrayBuilder.DataType.FLOAT, false, 12);
+                        .setVertexAttribute(2, 1, 3,
+                                VertexArrayBuilder.DataType.FLOAT, false, 12)
+                        .setVertexAttribute(3, 1, 3,
+                                VertexArrayBuilder.DataType.FLOAT, false, 24);
             }
             data.flip();
             VertexArray.upload(

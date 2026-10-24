@@ -1,16 +1,19 @@
-in vec2 patchUv;
-in float patchAlpha;
-
-uniform vec4 ElementColor;
+in vec2 splatUv;
+in vec3 splatColor;
+in float splatAlpha;
 
 out vec4 fragColor;
 
 void main() {
-    float radius = length(patchUv - 0.5) * 2.0;
-    float soft = 1.0 - smoothstep(0.5 / 1.5, 1.0, radius);
-    float alpha = patchAlpha * soft;
-    if (alpha <= 0.001) {
+    float radius = length(splatUv - 0.5) * 2.0;
+    if (radius >= 1.0) {
         discard;
     }
-    fragColor = vec4(ElementColor.rgb, alpha);
+    float weight = exp(-3.5 * radius * radius);
+    weight *= 1.0 - smoothstep(0.85, 1.0, radius);
+    float density = splatAlpha * weight;
+    if (density <= 0.0001) {
+        discard;
+    }
+    fragColor = vec4(splatColor * density, density);
 }
