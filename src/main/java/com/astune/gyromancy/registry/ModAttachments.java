@@ -95,4 +95,14 @@ public final class ModAttachments {
                     .copyOnDeath()
                     .build()
     );
+
+    /** True while the element-resonance vision overlay is enabled for this player. */
+    public static final Supplier<AttachmentType<Boolean>>
+            ELEMENT_VISION_ENABLED = ATTACHMENTS.register("element_vision_enabled",
+            () -> AttachmentType.builder(() -> false)
+                    .serialize(Codec.BOOL)
+                    .sync(ByteBufCodecs.BOOL)
+                    .copyOnDeath()
+                    .build()
+    );
 }

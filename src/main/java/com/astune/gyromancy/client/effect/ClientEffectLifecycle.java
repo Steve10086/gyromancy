@@ -3,6 +3,7 @@ package com.astune.gyromancy.client.effect;
 import com.astune.gyromancy.client.array.ArrayClientState;
 import com.astune.gyromancy.client.canvas.CanvasClientState;
 import com.astune.gyromancy.client.compat.iris.IrisRenderBridge;
+import com.astune.gyromancy.client.vision.ElementVisionRenderer;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.FireballRenderer;
 import com.astune.gyromancy.client.entity.LightSwordRenderer;
@@ -38,6 +39,7 @@ public final class ClientEffectLifecycle {
         PhotonRuntimeFilterLayer.onClientLevelUnload();
         invalidatePhotonRenderState();
         WandProjectionGlowRenderer.onClientLevelUnload();
+        ElementVisionRenderer.onClientLevelUnload();
         IrisRenderBridge.onClientLevelUnload();
     }
 

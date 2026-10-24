@@ -37,5 +37,49 @@ public class Config {
             .comment("The maximum extra camera distance, in blocks, used for paint camera zooming.")
             .defineInRange("paintCameraZoomRange", 2.0, 0.0, 16.0);
 
+    public static final ModConfigSpec.BooleanValue ENABLE_ELEMENT_VISION = BUILDER
+            .comment("Whether the element-resonance glasses render the world element field.")
+            .define("enableElementVision", true);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_NEAR_DISTANCE = BUILDER
+            .comment("Distance in blocks at which element vision switches from particles to patches.")
+            .defineInRange("elementVisionNearDistance", 16, 1, 128);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_MID_DISTANCE = BUILDER
+            .comment("Distance in blocks at which far patches merge into 3x3x3 clusters.")
+            .defineInRange("elementVisionMidDistance", 64, 1, 512);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_FAR_DISTANCE = BUILDER
+            .comment("Distance in blocks at which far patches merge into 5x5x5 clusters.")
+            .defineInRange("elementVisionFarDistance", 256, 1, 2048);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_LOW_THRESHOLD = BUILDER
+            .comment("Concentration below which the low-step particle count applies.")
+            .defineInRange("elementVisionLowThreshold", 10000, 1, 1000000);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_LOW_STEP = BUILDER
+            .comment("Concentration per additional particle up to the low threshold.")
+            .defineInRange("elementVisionLowStep", 1000, 1, 1000000);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_HIGH_STEP = BUILDER
+            .comment("Concentration per additional particle above the low threshold.")
+            .defineInRange("elementVisionHighStep", 2000, 1, 1000000);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_TARGET_PER_CELL = BUILDER
+            .comment("Target element count used to normalize far-patch opacity.")
+            .defineInRange("elementVisionTargetPerCell", 20, 1, 255);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_MAX_ENTRIES = BUILDER
+            .comment("Maximum sparse LOD entries sent with one element-vision snapshot.")
+            .defineInRange("elementVisionMaxEntries", 8192, 64, 65536);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_UPDATE_TICKS = BUILDER
+            .comment("Ticks between element-vision snapshots.")
+            .defineInRange("elementVisionUpdateTicks", 10, 1, 100);
+
+    public static final ModConfigSpec.IntValue ELEMENT_VISION_MAX_NEAR_POINTS = BUILDER
+            .comment("Maximum near-field points expanded by the client.")
+            .defineInRange("elementVisionMaxNearPoints", 500000, 1000, 2000000);
+
     static final ModConfigSpec SPEC = BUILDER.build();
 }

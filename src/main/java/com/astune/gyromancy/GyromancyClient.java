@@ -20,6 +20,7 @@ import com.astune.gyromancy.client.effect.WandProjectionGlowRenderer;
 import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.guide.MarkdownGuideRuntime;
 import com.astune.gyromancy.client.hint.WorldRuneHintOverlay;
+import com.astune.gyromancy.client.vision.ElementVisionRenderer;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.client.Minecraft;
@@ -120,6 +121,9 @@ public class GyromancyClient {
 
         NeoForge.EVENT_BUS.<RenderLevelStageEvent>addListener(
                 WandProjectionGlowRenderer::onRenderLevelStage);
+
+        NeoForge.EVENT_BUS.<RenderLevelStageEvent>addListener(
+                ElementVisionRenderer::onRenderLevelStage);
 
         NeoForge.EVENT_BUS.<net.neoforged.neoforge.client.event.RenderGuiEvent.Post>addListener(
                 WorldRuneHintOverlay::onRenderGui);

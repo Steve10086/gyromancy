@@ -22,6 +22,12 @@ public final class ModNetwork {
         );
 
         registrar.playToClient(
+                SyncElementVisionPacket.TYPE,
+                SyncElementVisionPacket.STREAM_CODEC,
+                SyncElementVisionPacket::handleClient
+        );
+
+        registrar.playToClient(
                 SyncGlyphPacket.TYPE,
                 SyncGlyphPacket.STREAM_CODEC,
                 SyncGlyphPacket::handleClient
