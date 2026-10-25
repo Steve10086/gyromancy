@@ -17,12 +17,14 @@ import com.astune.gyromancy.client.glyph.GlyphRenderer;
 import com.astune.gyromancy.client.guide.AutoLayoutPageComponent;
 import com.astune.gyromancy.client.guide.GuideLinkFormatter;
 import com.astune.gyromancy.client.guide.MarkdownPageComponent;
+import com.astune.gyromancy.client.particle.ElementConcentrationParticle;
 import com.astune.gyromancy.item.CompassItem;
 import com.astune.gyromancy.canvas.CanvasTooltipImage;
 import com.astune.gyromancy.registry.ModBlockEntities;
 import com.astune.gyromancy.registry.ModEntities;
 import com.astune.gyromancy.registry.ModItems;
 import com.astune.gyromancy.registry.ModMenus;
+import com.astune.gyromancy.registry.ModParticles;
 import com.astune.gyromancy.client.wand.WandScreen;
 import com.astune.gyromancy.client.wand.CreativeWandScreen;
 import com.astune.gyromancy.client.canvas.RuneCarvingScreen;
@@ -40,6 +42,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.favouriteless.modopedia.api.registries.client.PageComponentRegistry;
@@ -138,5 +141,11 @@ public final class ClientSetup {
         event.register(ModMenus.WAND.get(), WandScreen::new);
         event.register(ModMenus.CREATIVE_WAND.get(), CreativeWandScreen::new);
         event.register(ModMenus.RUNE_CARVING.get(), RuneCarvingScreen::new);
+    }
+
+    @SubscribeEvent
+    static void registerParticleProviders(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.ELEMENT_CONCENTRATION.get(),
+                ElementConcentrationParticle.Provider::new);
     }
 }

@@ -22,15 +22,20 @@ import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.array.compile.SymbolNode;
 import com.astune.gyromancy.array.compile.VectorCompiler;
 import com.astune.gyromancy.compile.operator.CompiledOp;
+import com.astune.gyromancy.compile.operator.MomentumOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
 import com.astune.gyromancy.compile.operator.ShapeOp;
 import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.compile.vector.VectorOpDefinitions;
+import com.astune.gyromancy.particle.ElementParticleOptions;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +51,10 @@ public final class SpacingOp extends PositionOp {
 
     private static final VectorCompiler VECTOR_COMPILER =
             new VectorCompiler(VectorOpDefinitions.definitions());
+    private static final int ACTIVATION_PARTICLES_PER_BLOCK = 3;
+    private static final int MAX_ACTIVATION_PARTICLES = 150;
+    private static final float ACTIVATION_PARTICLE_SIZE = 1.0F / 64.0F;
+    private static final int ACTIVATION_PARTICLE_COLOR = 0xFFFFFFFF;
 
     public static final OpDefinition DEFINITION = new OpDefinition() {
         @Override
@@ -90,6 +99,7 @@ public final class SpacingOp extends PositionOp {
     private final boolean reverted;
     private final PositionValue fixedValue;
     private boolean provided;
+    private long lastActivationParticleTick = Long.MIN_VALUE;
 
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
@@ -228,6 +238,7 @@ public final class SpacingOp extends PositionOp {
     @Override
     public List<PositionOp> instantiate(PositionContext activationContext) {
         if (fixedValue != null) return List.of(this);
+        spawnActivationParticles(activationContext);
         List<PositionValue> sampled = sampleWorldPositions(activationContext);
         List<PositionOp> instances = new ArrayList<>(sampled.size());
         for (PositionValue value : sampled) {
@@ -246,6 +257,32 @@ public final class SpacingOp extends PositionOp {
 
     /** Samples one activation's world-space slots; only instantiation uses this. */
     private List<PositionValue> sampleWorldPositions(PositionContext context) {
+        ShapeSample sample = shapeSample(context);
+        AABB localBounds = sample.shape().bounds(ShapeOrientation.IDENTITY);
+        List<PositionValue> result = new ArrayList<>((int) quantity);
+        RandomSource random = (context == null ? PositionContext.EMPTY : context).random();
+
+        for (int index = 0; index < (int) quantity; index++) {
+            Vec3 position;
+            Vec3 fieldOffset;
+            do {
+                Vec3 local = new Vec3(
+                        randomBetween(random, localBounds.minX, localBounds.maxX),
+                        randomBetween(random, localBounds.minY, localBounds.maxY),
+                        randomBetween(random, localBounds.minZ, localBounds.maxZ));
+                fieldOffset = sample.orientation().toFieldSpace(local);
+            } while (!sample.shape().isInside(fieldOffset, sample.orientation()));
+
+            position = sample.center().add(fieldOffset);
+            Vec3 direction = sample.arrayFacing();
+            if (reverted) direction = direction.scale(-1.0);
+            result.add(new PositionValue(position, direction));
+        }
+        return List.copyOf(result);
+    }
+
+    /** Shape, orientation and centre shared by sampling and the activation burst. */
+    private ShapeSample shapeSample(PositionContext context) {
         PositionContext effective = context == null ? PositionContext.EMPTY : context;
         Vec3 arrayOrigin = effective.arrayOrigin();
         Vec3 arrayFacing = unit(reference(effective).frame().normal());
@@ -258,30 +295,43 @@ public final class SpacingOp extends PositionOp {
         ShapeOrientation orientation = new ShapeOrientation(shapeForward, 0.0F);
         MagicFieldShape shape = shapeOp == null ? defaultShape(effective)
                 : shapeOp.materializedShape().orElseGet(() -> defaultShape(effective));
-        Vec3 shapeCenter = arrayOrigin.add(displacement);
-        AABB localBounds = shape.bounds(ShapeOrientation.IDENTITY);
-        List<PositionValue> result = new ArrayList<>((int) quantity);
-        RandomSource random = effective.random();
-
-        for (int index = 0; index < (int) quantity; index++) {
-            Vec3 position;
-            Vec3 fieldOffset;
-            do {
-                Vec3 local = new Vec3(
-                        randomBetween(random, localBounds.minX, localBounds.maxX),
-                        randomBetween(random, localBounds.minY, localBounds.maxY),
-                        randomBetween(random, localBounds.minZ, localBounds.maxZ));
-                fieldOffset = orientation.toFieldSpace(local);
-            } while (!shape.isInside(fieldOffset, orientation));
-
-            position = shapeCenter.add(fieldOffset);
-            Vec3 direction = arrayFacing;
-            if (direction.lengthSqr() < 1.0E-8) direction = arrayFacing;
-            if (reverted) direction = direction.scale(-1.0);
-            result.add(new PositionValue(position, direction));
-        }
-        return List.copyOf(result);
+        return new ShapeSample(shape, orientation, arrayOrigin.add(displacement), arrayFacing);
     }
+
+    /** One burst per activation, randomly distributed through the sampled shape's air blocks. */
+    private void spawnActivationParticles(PositionContext context) {
+        if (context == null || !(context.level() instanceof ServerLevel level)) return;
+        if (context.tick() == lastActivationParticleTick) return;
+        lastActivationParticleTick = context.tick();
+
+        ShapeSample sample = shapeSample(context);
+        AABB bounds = sample.shape().bounds(sample.orientation()).move(sample.center());
+        List<BlockPos> blocks = BlockPos.betweenClosedStream(bounds)
+                .filter(level::hasChunkAt)
+                .filter(level::isEmptyBlock)
+                .filter(pos -> sample.shape().isInside(
+                        pos.getCenter().subtract(sample.center()), sample.orientation()))
+                .map(BlockPos::immutable)
+                .toList();
+        if (blocks.isEmpty()) return;
+
+        int particleCount = Mth.clamp(blocks.size() * ACTIVATION_PARTICLES_PER_BLOCK,
+                3, MAX_ACTIVATION_PARTICLES);
+        RandomSource random = context.random();
+        for (int index = 0; index < particleCount; index++) {
+            BlockPos block = blocks.get(random.nextInt(blocks.size()));
+            Vec3 position = new Vec3(
+                    block.getX() + random.nextDouble(),
+                    block.getY() + random.nextDouble(),
+                    block.getZ() + random.nextDouble());
+            level.sendParticles(new ElementParticleOptions(
+                            ACTIVATION_PARTICLE_COLOR, ACTIVATION_PARTICLE_SIZE),
+                    position.x, position.y, position.z, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+    }
+
+    private record ShapeSample(MagicFieldShape shape, ShapeOrientation orientation,
+                               Vec3 center, Vec3 arrayFacing) {}
 
     private static PositionContext.Reference reference(PositionContext context) {
         return context.live().or(() -> context.activation()).or(() -> context.compile())

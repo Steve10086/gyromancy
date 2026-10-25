@@ -213,7 +213,8 @@ public final class PlacementEmitOp extends EmitOp {
                 new PositionContext.Reference(compileFrame, compileGlyph.center()),
                 new PositionContext.Reference(activationFrame, activationOrigin),
                 new PositionContext.Reference(liveFrame, liveOrigin), tick,
-                arraySize, arrayOrigin, velocity, facing, gravity, random, liveOrigin);
+                arraySize, arrayOrigin, velocity, facing, gravity, random, liveOrigin,
+                context == null ? null : context.level());
     }
 
     private Vec3 direction(String symbolName, PositionedGlyph glyph,

@@ -99,7 +99,7 @@ public final class PlacementDirectionPayload extends EntityPayload {
                 ? RandomSource.create() : ctx.level().getRandom();
         return new PositionContext(reference, reference, reference, tick, 0.0,
                 frame.origin(), ctx.velocity(), ctx.facing(),
-                ctx.owner().gravity(), random, ownerPosition);
+                ctx.owner().gravity(), random, ownerPosition, ctx.level());
     }
 
     private static Vec3 unit(Vec3 vector) {

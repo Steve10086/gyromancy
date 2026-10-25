@@ -3,7 +3,9 @@ package com.astune.gyromancy.compile.position;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.compile.vector.VectorContext;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -19,12 +21,13 @@ public record PositionContext(
         Vec3 facing,
         double gravity,
         RandomSource random,
-        Vec3 ownerPosition
+        Vec3 ownerPosition,
+        @Nullable Level level
 ) {
     public static final PositionContext EMPTY = new PositionContext(
             Optional.empty(), Optional.empty(), Optional.empty(), 0L,
             0.0, Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, 0.0, RandomSource.create(),
-            Vec3.ZERO);
+            Vec3.ZERO, null);
 
     public PositionContext {
         compile = compile == null ? Optional.empty() : compile;
@@ -50,14 +53,14 @@ public record PositionContext(
     public PositionContext(Reference compile, Reference activation, Reference live, long tick) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, 0.0, null, Vec3.ZERO, Vec3.ZERO,
-                0.0, RandomSource.create(), null);
+                0.0, RandomSource.create(), null, null);
     }
 
     /** Retains the original optional-reference constructor for existing providers. */
     public PositionContext(Optional<Reference> compile, Optional<Reference> activation,
                            Optional<Reference> live, long tick) {
         this(compile, activation, live, tick, 0.0, null, Vec3.ZERO, Vec3.ZERO,
-                0.0, RandomSource.create(), null);
+                0.0, RandomSource.create(), null, null);
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick,
@@ -65,7 +68,7 @@ public record PositionContext(
                            double gravity, RandomSource random) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, arraySize, null, velocity, facing, gravity, random,
-                null);
+                null, null);
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick,
@@ -73,7 +76,7 @@ public record PositionContext(
                            double gravity, RandomSource random) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, arraySize, arrayOrigin,
-                velocity, facing, gravity, random, null);
+                velocity, facing, gravity, random, null, null);
     }
 
     public PositionContext(Optional<Reference> compile, Optional<Reference> activation,
@@ -81,7 +84,7 @@ public record PositionContext(
                            Vec3 arrayOrigin, Vec3 velocity, Vec3 facing,
                            double gravity, RandomSource random) {
         this(compile, activation, live, tick, arraySize, arrayOrigin,
-                velocity, facing, gravity, random, null);
+                velocity, facing, gravity, random, null, null);
     }
 
     public PositionContext(Reference compile, Reference activation, Reference live, long tick,
@@ -89,7 +92,16 @@ public record PositionContext(
                            double gravity, RandomSource random, Vec3 ownerPosition) {
         this(Optional.ofNullable(compile), Optional.ofNullable(activation),
                 Optional.ofNullable(live), tick, arraySize, arrayOrigin,
-                velocity, facing, gravity, random, ownerPosition);
+                velocity, facing, gravity, random, ownerPosition, null);
+    }
+
+    public PositionContext(Reference compile, Reference activation, Reference live, long tick,
+                           double arraySize, Vec3 arrayOrigin, Vec3 velocity, Vec3 facing,
+                           double gravity, RandomSource random, Vec3 ownerPosition,
+                           @Nullable Level level) {
+        this(Optional.ofNullable(compile), Optional.ofNullable(activation),
+                Optional.ofNullable(live), tick, arraySize, arrayOrigin,
+                velocity, facing, gravity, random, ownerPosition, level);
     }
 
     /** Runtime inputs needed when a PositionOp delegates direction to a VectorOp. */
