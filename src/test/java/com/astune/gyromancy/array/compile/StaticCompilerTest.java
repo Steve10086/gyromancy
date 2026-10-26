@@ -54,7 +54,9 @@ class StaticCompilerTest {
         PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 12);
         PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 13);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 14);
+        PositionedGlyph rootSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 16);
         GroupNode ast = group(outer, new SymbolNode(wind), new SymbolNode(arrow),
+                new SymbolNode(rootSplit),
                 group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 15),
                         new SymbolNode(fix), new SymbolNode(split)));
 
@@ -69,7 +71,7 @@ class StaticCompilerTest {
 
         WindFieldOp root = assertInstanceOf(WindFieldOp.class, runtime.root());
         ShapeOp shape = assertInstanceOf(ShapeOp.class,
-                assertInstanceOf(OpInput.Op.class, root.inputs().get(2)).operator());
+                assertInstanceOf(OpInput.Op.class, root.inputs().get(3)).operator());
         assertEquals(true, shape.materializedShape().isPresent());
     }
 

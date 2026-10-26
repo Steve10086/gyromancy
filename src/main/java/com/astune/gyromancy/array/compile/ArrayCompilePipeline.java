@@ -48,7 +48,13 @@ public final class ArrayCompilePipeline {
             return new CompileResult.Failure<>(failure.diagnostics());
         }
         CompiledArray staticModel = ((CompileResult.Success<CompiledArray>) staticResult).value();
-        CompileResult<RuntimeModel> runtimeResult = new LocalCompiler().compile(staticModel);
+        CompileResult<CompiledArray> factoryResult =
+                new FactoryRuntimeParser().parse(staticModel);
+        if (factoryResult instanceof CompileResult.Failure<CompiledArray> failure) {
+            return new CompileResult.Failure<>(failure.diagnostics());
+        }
+        CompiledArray runtimeInput = ((CompileResult.Success<CompiledArray>) factoryResult).value();
+        CompileResult<RuntimeModel> runtimeResult = new LocalCompiler().compile(runtimeInput);
         if (runtimeResult instanceof CompileResult.Failure<RuntimeModel> failure) {
             return new CompileResult.Failure<>(failure.diagnostics());
         }

@@ -11,6 +11,7 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.ArrayNode;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
+import com.astune.gyromancy.array.compile.FactoryRuntimeOp;
 import com.astune.gyromancy.array.compile.GroupStructureMatcher;
 import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.LocalCompileContext;
@@ -45,7 +46,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** Samples positions inside a shape, optionally translated by a nested vector. */
-public final class SpacingOp extends PositionOp {
+public final class SpacingOp extends PositionOp implements FactoryRuntimeOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "spacing");
 
@@ -98,12 +99,21 @@ public final class SpacingOp extends PositionOp {
     private final long quantity;
     private final boolean reverted;
     private final PositionValue fixedValue;
+    private final SpacingFactoryBinding factoryBinding;
     private boolean provided;
     private long lastActivationParticleTick = Long.MIN_VALUE;
 
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
                       long quantity, boolean reverted, PositionValue fixedValue) {
+        this(boundary, matchedInputs, inputs, shapeOp, vectorOp, quantity, reverted,
+                fixedValue, null);
+    }
+
+    private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
+                      List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
+                      long quantity, boolean reverted, PositionValue fixedValue,
+                      SpacingFactoryBinding factoryBinding) {
         super(ID, boundary, inputs,
                 SymbolCatalog.glyphColorFor(ResourceLocation.fromNamespaceAndPath(
                         Gyromancy.MODID, "fix")));
@@ -113,6 +123,7 @@ public final class SpacingOp extends PositionOp {
         this.quantity = quantity;
         this.reverted = reverted;
         this.fixedValue = fixedValue;
+        this.factoryBinding = factoryBinding;
     }
 
     public static final Codec<SpacingOp> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -125,6 +136,16 @@ public final class SpacingOp extends PositionOp {
 
     public static SpacingOp fixed(PositionValue value) {
         return new SpacingOp(null, List.of(), List.of(), null, null, 1L, false, value);
+    }
+
+    static SpacingOp fromFactory(PositionedGlyph boundary, List<OpInput> matchedInputs,
+                                 List<OpInput> inputs, SpacingFactoryBinding binding) {
+        return new SpacingOp(boundary, matchedInputs, inputs, null, null,
+                binding.quantity(), binding.reverted(), null, binding);
+    }
+
+    public SpacingFactoryBinding factoryBinding() {
+        return factoryBinding;
     }
 
     private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
@@ -380,6 +401,133 @@ public final class SpacingOp extends PositionOp {
     }
 
     @Override
+    public boolean needsFactoryResolution() {
+        return factoryBinding != null;
+    }
+
+    @Override
+    public CompileResult<CompiledOp> resolveFactory() {
+        SpacingFactoryBinding binding = factoryBinding;
+        if (binding == null) return new CompileResult.Success<>(this);
+
+        ShapeOp resolvedShape = null;
+        VectorOp resolvedVector = null;
+
+        if (binding.shapeInput() instanceof OpInput.Op op) {
+            if (op.operator() instanceof ShapeOp shape) {
+                resolvedShape = shape;
+            } else {
+                return failure("invalid_spacing_shape",
+                        "Factory shape parameter is not a ShapeOp");
+            }
+        } else if (binding.shapePayload() != null) {
+            CompileResult<CompiledOp> compiled = compileShapePayload(binding.shapePayload());
+            if (compiled instanceof CompileResult.Failure<CompiledOp> failed) {
+                return new CompileResult.Failure<>(failed.diagnostics());
+            }
+            CompiledOp value = ((CompileResult.Success<CompiledOp>) compiled).value();
+            if (!(value instanceof ShapeOp shape)) {
+                return failure("invalid_spacing_shape",
+                        "Factory shape payload did not compile as a ShapeOp");
+            }
+            resolvedShape = shape;
+        }
+
+        if (binding.vectorInput() instanceof OpInput.Op op) {
+            if (op.operator() instanceof VectorOp vector) {
+                resolvedVector = vector;
+            } else {
+                return failure("invalid_spacing_vector",
+                        "Factory vector parameter is not a VectorOp");
+            }
+        } else if (binding.vectorPayload() != null) {
+            CompileResult<CompiledOp> compiled = compileVectorPayload(binding.vectorPayload());
+            if (compiled instanceof CompileResult.Failure<CompiledOp> failed) {
+                return new CompileResult.Failure<>(failed.diagnostics());
+            }
+            CompiledOp value = ((CompileResult.Success<CompiledOp>) compiled).value();
+            if (!(value instanceof VectorOp vector)) {
+                return failure("invalid_spacing_vector",
+                        "Factory vector payload did not compile as a VectorOp");
+            }
+            resolvedVector = vector;
+        }
+
+        List<OpInput> resolvedInputs = new ArrayList<>(inputs().size());
+        for (OpInput input : inputs()) {
+            if (input == binding.shapeInput()) {
+                if (!(input instanceof OpInput.RawGroup raw)) {
+                    resolvedInputs.add(input);
+                    continue;
+                }
+                if (resolvedShape == null) {
+                    return failure("missing_spacing_shape",
+                            "Factory shape parameter has no compiled result");
+                }
+                resolvedInputs.add(new OpInput.Op(resolvedShape, raw.group()));
+            } else if (input == binding.vectorInput()) {
+                if (!(input instanceof OpInput.RawGroup raw)) {
+                    resolvedInputs.add(input);
+                    continue;
+                }
+                if (resolvedVector == null) {
+                    return failure("missing_spacing_vector",
+                            "Factory vector parameter has no compiled result");
+                }
+                resolvedInputs.add(new OpInput.Op(resolvedVector, raw.group()));
+            } else {
+                resolvedInputs.add(input);
+            }
+        }
+
+        return new CompileResult.Success<>(new SpacingOp(
+                boundary(), matchedInputs, resolvedInputs, resolvedShape, resolvedVector,
+                binding.quantity(), binding.reverted(), fixedValue, null));
+    }
+
+    private static CompileResult<CompiledOp> compileShapePayload(GroupNode group) {
+        if (!(group.body() instanceof SequenceNode sequence)) {
+            return failure("invalid_spacing_shape", "Shape group has no sequence body");
+        }
+        List<OpInput> inputs = new ArrayList<>();
+        List<OpInput> matched = new ArrayList<>();
+        int fixCount = 0;
+        for (ArrayNode child : sequence.children()) {
+            if (child instanceof SymbolNode symbol) {
+                OpInput.Rune rune = new OpInput.Rune(symbol.glyph());
+                inputs.add(rune);
+                if ("fix".equals(rune.symbolName())) {
+                    fixCount++;
+                    if (matched.isEmpty()) matched.add(rune);
+                }
+            } else if (child instanceof GroupNode nested) {
+                inputs.add(new OpInput.RawGroup(nested, List.of()));
+            }
+        }
+        if (fixCount != 1) {
+            return failure("invalid_spacing_shape",
+                    "Shape child requires exactly one direct fix rune");
+        }
+        return ShapeOp.DEFINITION.compile(OpResolveContext.forPosition(group.boundary()),
+                group.boundary(), matched, inputs);
+    }
+
+    private static CompileResult<CompiledOp> compileVectorPayload(GroupNode group) {
+        CompileResult<CompiledOp> compiled = VECTOR_COMPILER.compile(
+                new OpInput.RawGroup(group, List.of()),
+                OpResolveContext.forVector(group.boundary()));
+        if (compiled instanceof CompileResult.Success<CompiledOp> success
+                && success.value() instanceof VectorOp) {
+            return compiled;
+        }
+        if (compiled instanceof CompileResult.Failure<CompiledOp> failed) {
+            return new CompileResult.Failure<>(failed.diagnostics());
+        }
+        return failure("invalid_spacing_vector",
+                "Nested structure did not compile as a vector");
+    }
+
+    @Override
     public LocalCompileResult localCompile(LocalCompileContext context) {
         List<OpInput> materialized = new ArrayList<>(rawInputs().size());
         for (OpInput input : rawInputs()) materialized.add(context.materialize(input));
@@ -407,6 +555,6 @@ public final class SpacingOp extends PositionOp {
                 .map(VectorOp.class::cast)
                 .findFirst().orElse(null);
         return new SpacingOp(boundary(), matchedInputs, inputs, shape, vector,
-                quantity, reverted, fixedValue);
+                quantity, reverted, fixedValue, factoryBinding);
     }
 }

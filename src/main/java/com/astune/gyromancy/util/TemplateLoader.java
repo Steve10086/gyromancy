@@ -96,8 +96,10 @@ public final class TemplateLoader {
         int[][] raw = new int[32][32];
         for (int y = 0; y < 32 && y < h; y++) {
             for (int x = 0; x < 32 && x < w; x++) {
-                int rgb = img.getRGB(x, y) & 0xFFFFFF;
-                raw[y][x] = (rgb < 0x202020) ? 1 : 0;
+                int argb = img.getRGB(x, y);
+                int alpha = (argb >>> 24) & 0xFF;
+                int rgb = argb & 0xFFFFFF;
+                raw[y][x] = alpha == 0 ? 0 : (rgb < 0x202020 ? 1 : 0);
             }
         }
         return raw;

@@ -20,6 +20,9 @@ public final class ModSymbols {
         registerSymbol(ArrowSymbol.INSTANCE);
         registerSymbol(ArrowUpSymbol.INSTANCE);
         registerSymbol(CircleOuterSymbol.INSTANCE);
+        registerSymbol(IndexedCircleSymbol.ONE);
+        registerSymbol(IndexedCircleSymbol.TWO);
+        registerSymbol(IndexedCircleSymbol.THREE);
         registerSymbol(CrossSymbol.INSTANCE);
         registerSymbol(CurlSymbol.INSTANCE);
         registerSymbol(DarkSymbol.INSTANCE);

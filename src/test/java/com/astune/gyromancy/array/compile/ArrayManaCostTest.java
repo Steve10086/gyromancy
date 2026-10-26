@@ -130,7 +130,10 @@ class ArrayManaCostTest {
                 .withManaElements(mana(100.0));
         PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 3)
                 .withManaElements(mana(100.0));
-        GroupNode ast = group(circle, new SymbolNode(wind), new SymbolNode(arrow));
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 4)
+                .withManaElements(mana(100.0));
+        GroupNode ast = group(circle, new SymbolNode(wind), new SymbolNode(split),
+                new SymbolNode(arrow));
 
         CompileResult<RuntimeModel> result = new ArrayCompilePipeline(
                 OpDefinitionRegistry.definitions()).compile(ast);
