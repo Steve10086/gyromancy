@@ -6,7 +6,6 @@ import com.astune.gyromancy.api.symbol.SymbolTemplate;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasGlyph;
 import com.astune.gyromancy.ink.InkRegistry;
-import com.astune.gyromancy.symbol.CircleOuterSymbol;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -20,7 +19,8 @@ import java.util.UUID;
  * node is emitted with its final front, size, footprint, and pixel cells.
  *
  * <p>All glyphs carry a huge fixed mana value, so placed arrays have no
- * elemental shortage.
+ * elemental shortage. This class only bakes structure and pixels; operator
+ * matching and compilation remain on the mainline canvas compiler.
  */
 public final class SpellArrayRasterizer {
     public static final double INFINITE_MANA = 1.0E12;
@@ -82,18 +82,31 @@ public final class SpellArrayRasterizer {
                                    TemplateResolver resolver,
                                    List<CanvasGlyph> glyphs,
                                    List<UUID> preOrder) {
-        int centerPixelX = raster.pixelFor(0.5 + centerU / outerCircleSize);
-        int centerPixelY = raster.pixelFor(0.5 - centerV / outerCircleSize);
-        int radiusPixels = Math.max(1, (int) Math.round(group.radius() * pixelsPerBlock));
-        int thickness = Math.max(MIN_RING_THICKNESS,
-                (int) Math.round(radiusPixels * RING_THICKNESS_FRACTION));
-        List<Integer> ringCells = drawRing(raster, centerPixelX, centerPixelY,
-                radiusPixels, thickness);
+        SymbolTemplate circleTemplate = resolver.resolve(group.spec().circleSymbolId());
+        List<Integer> circleCells = null;
+        if (circleTemplate != null
+                && circleTemplate.defaultRole() == SymbolRole.OUTER_CIRCLE
+                && circleTemplate.pattern().length > 0) {
+            int color = circleTemplate.glyphColor();
+            if ((color >>> 24) == 0) color = 0xFFFFFFFF;
+            circleCells = stampPattern(raster, circleTemplate, centerU, centerV,
+                    group.radius() * 2.0, 0, pixelsPerBlock, color);
+        }
+        if (circleCells == null || circleCells.isEmpty()) {
+            int centerPixelX = raster.pixelFor(0.5 + centerU / outerCircleSize);
+            int centerPixelY = raster.pixelFor(0.5 - centerV / outerCircleSize);
+            int radiusPixels = Math.max(1,
+                    (int) Math.round(group.radius() * pixelsPerBlock));
+            int thickness = Math.max(MIN_RING_THICKNESS,
+                    (int) Math.round(radiusPixels * RING_THICKNESS_FRACTION));
+            circleCells = drawRing(raster, centerPixelX, centerPixelY,
+                    radiusPixels, thickness);
+        }
 
         UUID groupUuid = UUID.randomUUID();
         glyphs.add(new CanvasGlyph(
                 groupUuid,
-                CircleOuterSymbol.INSTANCE.id(),
+                group.spec().circleSymbolId(),
                 1.0F,
                 SymbolRole.OUTER_CIRCLE,
                 SpellSymbolOrientation.UP.frontX(),
@@ -104,7 +117,7 @@ public final class SpellArrayRasterizer {
                 0.5 + (centerU + group.radius()) / outerCircleSize,
                 0.5 - (centerV + group.radius()) / outerCircleSize,
                 0.5 - (centerV - group.radius()) / outerCircleSize,
-                toCellArray(ringCells),
+                toCellArray(circleCells),
                 infiniteMana()));
         preOrder.add(groupUuid);
 
@@ -134,18 +147,55 @@ public final class SpellArrayRasterizer {
         if (template == null || template.pattern().length == 0) return;
 
         double size = rune.spec().size();
+        int color = template.glyphColor();
+        if ((color >>> 24) == 0) color = 0xFFFFFFFF;
+        List<Integer> cells = stampPattern(raster, template, centerU, centerV, size,
+                rune.spec().orientation().rotationDegrees(), pixelsPerBlock, color);
+        if (cells == null || cells.isEmpty()) {
+            double boxLeft = raster.resolution * 0.5 + (centerU - size * 0.5) * pixelsPerBlock;
+            double boxTop = raster.resolution * 0.5 - (centerV + size * 0.5) * pixelsPerBlock;
+            int fallbackX = (int) Math.floor(boxLeft + size * pixelsPerBlock * 0.5);
+            int fallbackY = (int) Math.floor(boxTop + size * pixelsPerBlock * 0.5);
+            if (!raster.plot(fallbackX, fallbackY, color, RING_INK_EFFECT)) return;
+            cells = List.of(fallbackY * raster.resolution + fallbackX);
+        }
+
+        UUID runeUuid = UUID.randomUUID();
+        glyphs.add(new CanvasGlyph(
+                runeUuid,
+                rune.spec().symbolId(),
+                1.0F,
+                template.defaultRole(),
+                rune.spec().orientation().frontX(),
+                rune.spec().orientation().frontY(),
+                size,
+                size,
+                0.5 + (centerU - size * 0.5) / outerCircleSize,
+                0.5 + (centerU + size * 0.5) / outerCircleSize,
+                0.5 - (centerV + size * 0.5) / outerCircleSize,
+                0.5 - (centerV - size * 0.5) / outerCircleSize,
+                toCellArray(cells),
+                infiniteMana()));
+        preOrder.add(runeUuid);
+    }
+
+    private static List<Integer> stampPattern(Raster raster,
+                                              SymbolTemplate template,
+                                              double centerU,
+                                              double centerV,
+                                              double size,
+                                              int rotationDegrees,
+                                              double pixelsPerBlock,
+                                              int color) {
+        if (template == null || template.pattern().length == 0) return null;
         double boxLeft = raster.resolution * 0.5 + (centerU - size * 0.5) * pixelsPerBlock;
         double boxTop = raster.resolution * 0.5 - (centerV + size * 0.5) * pixelsPerBlock;
         double boxSize = size * pixelsPerBlock;
 
-        int[][] pattern = rotatePattern(template.pattern(),
-                rune.spec().orientation().rotationDegrees());
+        int[][] pattern = rotatePattern(template.pattern(), rotationDegrees);
         int patternHeight = pattern.length;
         int patternWidth = patternHeight == 0 ? 0 : pattern[0].length;
-        if (patternHeight == 0 || patternWidth == 0) return;
-
-        int color = template.glyphColor();
-        if ((color >>> 24) == 0) color = 0xFFFFFFFF;
+        if (patternHeight == 0 || patternWidth == 0) return null;
 
         int left = (int) Math.floor(boxLeft);
         int top = (int) Math.floor(boxTop);
@@ -166,33 +216,7 @@ public final class SpellArrayRasterizer {
                 }
             }
         }
-        if (cells.isEmpty()) {
-            int fallbackX = (int) Math.floor(boxLeft + boxSize * 0.5);
-            int fallbackY = (int) Math.floor(boxTop + boxSize * 0.5);
-            if (raster.plot(fallbackX, fallbackY, color, RING_INK_EFFECT)) {
-                cells.add(fallbackY * raster.resolution + fallbackX);
-            } else {
-                return;
-            }
-        }
-
-        UUID runeUuid = UUID.randomUUID();
-        glyphs.add(new CanvasGlyph(
-                runeUuid,
-                rune.spec().symbolId(),
-                1.0F,
-                template.defaultRole(),
-                rune.spec().orientation().frontX(),
-                rune.spec().orientation().frontY(),
-                size,
-                size,
-                0.5 + (centerU - size * 0.5) / outerCircleSize,
-                0.5 + (centerU + size * 0.5) / outerCircleSize,
-                0.5 - (centerV + size * 0.5) / outerCircleSize,
-                0.5 - (centerV - size * 0.5) / outerCircleSize,
-                toCellArray(cells),
-                infiniteMana()));
-        preOrder.add(runeUuid);
+        return List.copyOf(cells);
     }
 
     private static List<Integer> drawRing(Raster raster,

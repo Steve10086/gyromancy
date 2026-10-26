@@ -93,6 +93,10 @@ public final class SpellArrayPlacementService {
      * Bridges model geometry into the existing projection entity contract.
      * The 16x16 raster is an empty placeholder; the spell is defined by glyph
      * geometry and is neither generated from nor sent as canvas pixels.
+     *
+     * <p>This method only supplies structure. Op matching and compilation stay
+     * in {@code CanvasCompileService} / {@code ArrayCompilePipeline} when the
+     * projection is placed; no compiler is invoked here.</p>
      */
     private static CanvasDocument toProjectionDocument(SpellArrayModel model) {
         int physicalSize = (int) Math.clamp(

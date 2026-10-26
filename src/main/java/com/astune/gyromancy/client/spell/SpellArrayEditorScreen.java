@@ -39,6 +39,7 @@ public final class SpellArrayEditorScreen extends Screen {
     private static final UiKey<Button> ROOT_PLUS = UiKey.button("root_plus");
     private static final UiKey<Button> ADD_RUNE = UiKey.button("add_rune");
     private static final UiKey<Button> ADD_GROUP = UiKey.button("add_group");
+    private static final UiKey<Button> CIRCLE_VARIANT = UiKey.button("circle_variant");
     private static final UiKey<Button> GROUP_SELECTED = UiKey.button("group_selected");
     private static final UiKey<Button> DISSOLVE_GROUP = UiKey.button("dissolve_group");
     private static final UiKey<Button> MOVE_UP = UiKey.button("move_up");
@@ -66,6 +67,7 @@ public final class SpellArrayEditorScreen extends Screen {
     private final InteractionHand hand;
     private final int baseRevision;
     private final List<Symbol> pickerSymbols = new ArrayList<>();
+    private final List<Symbol> circleSymbols = new ArrayList<>();
     private final Map<ResourceLocation, Integer> symbolColors = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
 
@@ -92,7 +94,10 @@ public final class SpellArrayEditorScreen extends Screen {
         this.rootSize = config.rootSize();
         this.rootChildren = config.children();
         for (Symbol symbol : ModSymbols.symbols()) {
-            if (symbol.role() == SymbolRole.OUTER_CIRCLE) continue;
+            if (symbol.role() == SymbolRole.OUTER_CIRCLE) {
+                circleSymbols.add(symbol);
+                continue;
+            }
             pickerSymbols.add(symbol);
             symbolColors.put(symbol.id(), symbol.glyphColor());
         }
@@ -108,6 +113,8 @@ public final class SpellArrayEditorScreen extends Screen {
         addRenderableWidget(ui.addButton(ADD_RUNE, button -> pickerOpen = true));
         addRenderableWidget(ui.addButton(ADD_GROUP,
                 button -> insertNode(new SpellArrayNodeSpec.Group(List.of()))));
+        addRenderableWidget(ui.addButton(CIRCLE_VARIANT,
+                button -> cycleSelectedCircleVariant()));
         addRenderableWidget(ui.addButton(GROUP_SELECTED,
                 button -> groupSelectedNodes()));
         addRenderableWidget(ui.addButton(DISSOLVE_GROUP,
@@ -231,6 +238,7 @@ public final class SpellArrayEditorScreen extends Screen {
                             "screen.gyromancy.array_configurator.size_auto").getString();
             return Component.translatable(
                     "screen.gyromancy.array_configurator.group_row",
+                    symbolName(group.circleSymbolId()).getString(),
                     group.children().size(), size);
         }
         SpellArrayNodeSpec.Rune rune = (SpellArrayNodeSpec.Rune) row.node();
@@ -358,6 +366,25 @@ public final class SpellArrayEditorScreen extends Screen {
         SpellArrayNodeSpec node = nodeAtOrNull(path);
         if (!(node instanceof SpellArrayNodeSpec.Rune rune)) return;
         setNode(path, rune.withOrientation(rune.orientation().next()));
+        afterEdit();
+    }
+
+    private void cycleSelectedCircleVariant() {
+        List<Integer> path = singleSelection();
+        if (path == null) return;
+        SpellArrayNodeSpec node = nodeAtOrNull(path);
+        if (!(node instanceof SpellArrayNodeSpec.Group group)) return;
+        if (circleSymbols.isEmpty()) return;
+
+        int current = -1;
+        for (int index = 0; index < circleSymbols.size(); index++) {
+            if (circleSymbols.get(index).id().equals(group.circleSymbolId())) {
+                current = index;
+                break;
+            }
+        }
+        int next = (current + 1) % circleSymbols.size();
+        setNode(path, group.withCircleSymbol(circleSymbols.get(next).id()));
         afterEdit();
     }
 
@@ -565,6 +592,7 @@ public final class SpellArrayEditorScreen extends Screen {
         boolean runeSelected = selected instanceof SpellArrayNodeSpec.Rune;
         boolean groupSelected = selected instanceof SpellArrayNodeSpec.Group;
         rotate.active = runeSelected;
+        ui.require(CIRCLE_VARIANT).active = groupSelected && !circleSymbols.isEmpty();
         if (runeSelected) {
             SpellArrayNodeSpec.Rune rune = (SpellArrayNodeSpec.Rune) selected;
             sizeMinus.active = rune.size() > SpellArrayNodeSpec.Rune.MIN_SIZE;

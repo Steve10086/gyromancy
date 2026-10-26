@@ -5,6 +5,7 @@ import com.astune.gyromancy.api.symbol.SymbolTemplate;
 import com.astune.gyromancy.canvas.CanvasGlyph;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.symbol.CircleOuterSymbol;
+import com.astune.gyromancy.util.TemplateLoader;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +108,41 @@ class SpellArrayRasterizerTest {
                 .orElseThrow();
         assertEquals(2.0, inner.length(), 1.0E-9);
         assertEquals(2.0, inner.width(), 1.0E-9);
+    }
+
+    @Test
+    void childCircleKeepsItsConfiguredVariantSymbol() {
+        SpellArrayConfig config = new SpellArrayConfig(8.0, List.of(
+                new SpellArrayNodeSpec.Group(List.of(), 2.0, id("outer_circle_1"))));
+
+        SpellArrayRasterizer.Result result =
+                SpellArrayRasterizer.rasterize(config, symbol -> null);
+
+        List<CanvasGlyph> circles = result.document().glyphs().stream()
+                .filter(glyph -> glyph.role() == SymbolRole.OUTER_CIRCLE)
+                .toList();
+        assertEquals(2, circles.size());
+        assertEquals(CircleOuterSymbol.INSTANCE.id(), circles.get(0).symbolId());
+        assertEquals(id("outer_circle_1"), circles.get(1).symbolId());
+    }
+
+    @Test
+    void variantCircleUsesTheResolvedMainlineTemplate() {
+        SpellArrayConfig config = new SpellArrayConfig(8.0, List.of(
+                new SpellArrayNodeSpec.Group(List.of(), 2.0, id("outer_circle_1"))));
+        SymbolTemplate variant = new SymbolTemplate(
+                id("outer_circle_1"),
+                TemplateLoader.load("/assets/gyromancy/textures/symbol/outer_circle_1.png"),
+                0, false, false, SymbolRole.OUTER_CIRCLE, 0xFFFFFFFF);
+
+        SpellArrayRasterizer.Result result = SpellArrayRasterizer.rasterize(
+                config, symbol -> symbol.equals(id("outer_circle_1")) ? variant : null);
+
+        CanvasGlyph child = result.document().glyphs().stream()
+                .filter(glyph -> glyph.symbolId().equals(id("outer_circle_1")))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(child.cells().length > 0);
     }
 
     @Test

@@ -15,8 +15,8 @@ class SpellArrayEditorLayoutTest {
         UiLayout layout = UiLayout.load("spell_array_editor");
         assertEquals("spell_array_editor", layout.id());
         for (String key : List.of("root_minus", "root_plus", "add_rune", "add_group",
-                "group_selected", "dissolve_group", "move_up", "move_down", "remove",
-                "rotate", "size_minus", "size_plus", "done")) {
+                "circle_variant", "group_selected", "dissolve_group", "move_up",
+                "move_down", "remove", "rotate", "size_minus", "size_plus", "done")) {
             assertEquals("button", layout.element(key).type(), key);
         }
         for (String key : List.of("title", "root_size", "tree.title", "tree.area",

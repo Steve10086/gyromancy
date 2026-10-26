@@ -84,6 +84,29 @@ class SpellArrayConfigCodecTest {
     }
 
     @Test
+    void groupCircleSymbolDefaultsToPlainAndRoundTripsVariants() {
+        SpellArrayNodeSpec.Group plain = new SpellArrayNodeSpec.Group(List.of());
+        assertEquals(id("circle_outer"), plain.circleSymbolId());
+        assertEquals(id("circle_outer"),
+                new SpellArrayNodeSpec.Group(List.of(), 0.01).circleSymbolId());
+
+        SpellArrayNodeSpec.Group variant = new SpellArrayNodeSpec.Group(
+                List.of(), 2.0, id("outer_circle_2"));
+        SpellArrayConfig config = new SpellArrayConfig(4.0, List.of(variant));
+        JsonObject encoded = SpellArrayConfig.CODEC
+                .encodeStart(JsonOps.INSTANCE, config)
+                .getOrThrow(IllegalStateException::new)
+                .getAsJsonObject();
+        SpellArrayConfig decoded = SpellArrayConfig.CODEC
+                .parse(JsonOps.INSTANCE, encoded)
+                .getOrThrow(IllegalStateException::new);
+
+        assertEquals(config, decoded);
+        assertEquals(id("outer_circle_2"),
+                ((SpellArrayNodeSpec.Group) decoded.children().getFirst()).circleSymbolId());
+    }
+
+    @Test
     void groupCodecKeepsAutoWhenSizeMissing() {
         SpellArrayConfig config = new SpellArrayConfig(4.0, List.of(
                 new SpellArrayNodeSpec.Group(List.of(), 2.0),

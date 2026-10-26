@@ -3,7 +3,6 @@ package com.astune.gyromancy.array.spell;
 import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.api.symbol.SymbolTemplate;
-import com.astune.gyromancy.symbol.CircleOuterSymbol;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -63,7 +62,7 @@ public record SpellArrayModel(double outerCircleSize, List<Glyph> glyphs) {
         double radius = group.radius();
         glyphs.add(new Glyph(
                 UUID.randomUUID(),
-                CircleOuterSymbol.INSTANCE.id(),
+                group.spec().circleSymbolId(),
                 SymbolRole.OUTER_CIRCLE,
                 SpellSymbolOrientation.UP.frontX(),
                 SpellSymbolOrientation.UP.frontY(),

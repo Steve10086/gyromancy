@@ -29,12 +29,13 @@
     { "id": "add_group", "type": "button", "x": 100, "y": -74, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.add_group" },
     { "id": "group_selected", "type": "button", "x": 100, "y": -56, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.group_selected" },
     { "id": "dissolve_group", "type": "button", "x": 100, "y": -38, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.dissolve_group" },
-    { "id": "move_up", "type": "button", "x": 100, "y": -17, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.move_up" },
-    { "id": "move_down", "type": "button", "x": 100, "y": -1, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.move_down" },
-    { "id": "remove", "type": "button", "x": 100, "y": 15, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.remove" },
-    { "id": "rotate", "type": "button", "x": 100, "y": 31, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.rotate" },
-    { "id": "size_minus", "type": "button", "x": 100, "y": 47, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.size_minus" },
-    { "id": "size_plus", "type": "button", "x": 100, "y": 63, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.size_plus" },
-    { "id": "done", "type": "button", "x": 100, "y": 86, "width": 88, "height": 16, "anchor": "center", "text": "gui.done" }
+    { "id": "circle_variant", "type": "button", "x": 100, "y": -20, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.circle_variant" },
+    { "id": "move_up", "type": "button", "x": 100, "y": -2, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.move_up" },
+    { "id": "move_down", "type": "button", "x": 100, "y": 14, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.move_down" },
+    { "id": "remove", "type": "button", "x": 100, "y": 30, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.remove" },
+    { "id": "rotate", "type": "button", "x": 100, "y": 46, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.rotate" },
+    { "id": "size_minus", "type": "button", "x": 100, "y": 62, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.size_minus" },
+    { "id": "size_plus", "type": "button", "x": 100, "y": 78, "width": 88, "height": 16, "anchor": "center", "text": "screen.gyromancy.array_configurator.size_plus" },
+    { "id": "done", "type": "button", "x": 100, "y": 101, "width": 88, "height": 16, "anchor": "center", "text": "gui.done" }
   ]
 }

@@ -1,6 +1,7 @@
 package com.astune.gyromancy.array.spell;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.symbol.CircleOuterSymbol;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -83,7 +84,8 @@ public sealed interface SpellArrayNodeSpec {
      * keeps the layout-derived radius. Explicit sizes are requests: the parent
      * fit still shrinks them so containment invariants hold.
      */
-    record Group(List<SpellArrayNodeSpec> children, double size) implements SpellArrayNodeSpec {
+    record Group(List<SpellArrayNodeSpec> children, double size,
+                 ResourceLocation circleSymbolId) implements SpellArrayNodeSpec {
         public static final String TYPE = "group";
         public static final double MIN_SIZE = 0.5;
         public static final double MAX_SIZE = 8.0;
@@ -97,7 +99,10 @@ public sealed interface SpellArrayNodeSpec {
                                 .optionalFieldOf("children", List.of())
                                 .forGetter(Group::children),
                         Codec.DOUBLE.optionalFieldOf("size", AUTO_SIZE)
-                                .forGetter(Group::size))
+                                .forGetter(Group::size),
+                        ResourceLocation.CODEC.optionalFieldOf(
+                                        "circle", CircleOuterSymbol.INSTANCE.id())
+                                .forGetter(Group::circleSymbolId))
                         .apply(instance, Group::new));
 
         public static final Codec<Group> CODEC = MAP_CODEC.codec();
@@ -107,10 +112,16 @@ public sealed interface SpellArrayNodeSpec {
             this(children, AUTO_SIZE);
         }
 
+        public Group(List<SpellArrayNodeSpec> children, double size) {
+            this(children, size, CircleOuterSymbol.INSTANCE.id());
+        }
+
         public Group {
             children = children == null ? List.of() : List.copyOf(children);
             size = !Double.isFinite(size) || size <= 0.0
                     ? AUTO_SIZE : Math.clamp(size, MIN_SIZE, MAX_SIZE);
+            circleSymbolId = circleSymbolId == null
+                    ? CircleOuterSymbol.INSTANCE.id() : circleSymbolId;
         }
 
         public boolean hasExplicitSize() {
@@ -123,11 +134,15 @@ public sealed interface SpellArrayNodeSpec {
         }
 
         public Group withSize(double newSize) {
-            return new Group(children, newSize);
+            return new Group(children, newSize, circleSymbolId);
         }
 
         public Group withChildren(List<SpellArrayNodeSpec> newChildren) {
-            return new Group(newChildren, size);
+            return new Group(newChildren, size, circleSymbolId);
+        }
+
+        public Group withCircleSymbol(ResourceLocation newCircleSymbolId) {
+            return new Group(children, size, newCircleSymbolId);
         }
 
         @Override
