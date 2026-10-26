@@ -2,19 +2,14 @@ package com.astune.gyromancy.compile.position;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
-import com.astune.gyromancy.array.compile.ArrayNode;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.OpInputMatcher;
-import com.astune.gyromancy.array.compile.SequenceNode;
-import com.astune.gyromancy.array.compile.SymbolNode;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryBinder;
-import com.astune.gyromancy.array.compile.opfactory.OpFactoryMarkers;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryParameter;
 import com.astune.gyromancy.array.compile.opfactory.OpFactorySchema;
 import com.astune.gyromancy.compile.operator.CompiledOp;
@@ -25,7 +20,6 @@ import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import net.minecraft.resources.ResourceLocation;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Static factory definition for the migrated Spacing parameter layout. */
@@ -80,11 +74,6 @@ public final class SpacingFactoryDefinition implements OpDefinition {
                                              PositionedGlyph boundary,
                                              List<OpInput> matchedInputs,
                                              List<OpInput> inputs) {
-        if (!canUseFactory(inputs)) {
-            // Compatibility patch: old authored structures keep the legacy path.
-            return SpacingOp.DEFINITION.compile(context, boundary, matchedInputs, inputs);
-        }
-
         CompileResult<OpFactoryArguments> bound = BINDER.bind(inputs);
         if (bound instanceof CompileResult.Failure<OpFactoryArguments> failure) {
             return new CompileResult.Failure<>(failure.diagnostics());
@@ -131,39 +120,6 @@ public final class SpacingFactoryDefinition implements OpDefinition {
                 vector == null ? null : vector.originalInput(),
                 vector == null ? null : vector.payload(),
                 quantity, reverted));
-    }
-
-    private static boolean canUseFactory(List<OpInput> inputs) {
-        List<GroupNode> rawGroups = rawGroups(inputs);
-        if (rawGroups.stream().anyMatch(group ->
-                OpFactoryMarkers.isIndexed(group.boundary().symbolId()))) {
-            return true;
-        }
-        if (rawGroups.isEmpty()) return true;
-        if (rawGroups.size() == 1 && looksLikeShapePayload(rawGroups.getFirst())) {
-            return true;
-        }
-        return false;
-    }
-
-    private static List<GroupNode> rawGroups(List<OpInput> inputs) {
-        List<GroupNode> groups = new ArrayList<>();
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.RawGroup raw) groups.add(raw.group());
-        }
-        return List.copyOf(groups);
-    }
-
-    /** A shape payload owns exactly one direct fix rune and no other direct rune. */
-    private static boolean looksLikeShapePayload(GroupNode group) {
-        if (!(group.body() instanceof SequenceNode sequence)) return false;
-        int fixCount = 0;
-        for (ArrayNode child : sequence.children()) {
-            if (!(child instanceof SymbolNode symbol)) continue;
-            if (!FIX.equals(symbol.glyph().symbolId())) return false;
-            fixCount++;
-        }
-        return fixCount == 1;
     }
 
     private static ResourceLocation id(String path) {

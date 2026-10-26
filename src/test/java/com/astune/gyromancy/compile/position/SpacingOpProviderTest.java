@@ -67,7 +67,7 @@ class SpacingOpProviderTest {
         inputs.add(new OpInput.Rune(fix));
         inputs.add(new OpInput.Rune(secret));
         if (reverted) inputs.add(new OpInput.Rune(glyph("revert", SymbolRole.PARAMETER_RUNE, 4)));
-        CompileResult<CompiledOp> compiled = SpacingOp.DEFINITION.compile(
+        CompileResult<CompiledOp> compiled = SpacingFactoryDefinition.INSTANCE.compile(
                 OpResolveContext.forPosition(boundary), boundary,
                 List.of(new OpInput.Rune(fix)), inputs);
         return assertInstanceOf(SpacingOp.class,
