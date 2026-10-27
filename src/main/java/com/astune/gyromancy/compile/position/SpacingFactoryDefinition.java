@@ -1,21 +1,15 @@
 package com.astune.gyromancy.compile.position;
 
 import com.astune.gyromancy.Gyromancy;
-import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
-import com.astune.gyromancy.array.compile.opfactory.OpFactoryBinder;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryParameter;
 import com.astune.gyromancy.array.compile.opfactory.OpFactorySchema;
-import com.astune.gyromancy.compile.operator.CompiledOp;
-import com.astune.gyromancy.compile.operator.OpResolveContext;
-import com.astune.gyromancy.compile.operator.ShapeOp;
-import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import net.minecraft.resources.ResourceLocation;
@@ -23,9 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /** Static factory definition for the migrated Spacing parameter layout. */
-public final class SpacingFactoryDefinition implements OpDefinition {
-    public static final OpDefinition INSTANCE = new SpacingFactoryDefinition();
-
+public final class SpacingFactoryDefinition {
     private static final ResourceLocation FIX = id("fix");
     private static final ResourceLocation REVERT = id("revert");
 
@@ -38,57 +30,20 @@ public final class SpacingFactoryDefinition implements OpDefinition {
             .queue("structure", "shape", "vector")
             .build();
 
-    private static final OpFactoryBinder BINDER = new OpFactoryBinder(SCHEMA);
+    public static final OpDefinition INSTANCE = FactoryOpDefinition.builder(SpacingOp.ID)
+            .schema(SCHEMA)
+            .compile((context, boundary, matchedInputs, inputs, arguments) -> {
+                CompileResult<SpacingFactoryBinding> binding = binding(arguments);
+                if (binding instanceof CompileResult.Failure<SpacingFactoryBinding> failure) {
+                    return new CompileResult.Failure<>(failure.diagnostics());
+                }
+                return new CompileResult.Success<>(SpacingOp.fromFactory(
+                        boundary, matchedInputs, inputs,
+                        ((CompileResult.Success<SpacingFactoryBinding>) binding).value()));
+            })
+            .build();
 
     private SpacingFactoryDefinition() {}
-
-    @Override
-    public ResourceLocation id() {
-        return SpacingOp.ID;
-    }
-
-    @Override
-    public List<OpInputMatcher> match() {
-        return List.of(OpInputMatcher.rune("fix"), OpInputMatcher.secretText());
-    }
-
-    @Override
-    public List<OpInputMatcher> accepted() {
-        return List.of(
-                OpInputMatcher.secretText(),
-                OpInputMatcher.rune("revert"),
-                OpInputMatcher.op(ShapeOp.class),
-                OpInputMatcher.op(VectorOp.class),
-                OpInputMatcher.rawGroup());
-    }
-
-    @Override
-    public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                             List<OpInput> matchedInputs,
-                                             List<OpInput> inputs) {
-        return compile(OpResolveContext.forPosition(boundary), boundary, matchedInputs, inputs);
-    }
-
-    @Override
-    public CompileResult<CompiledOp> compile(OpResolveContext context,
-                                             PositionedGlyph boundary,
-                                             List<OpInput> matchedInputs,
-                                             List<OpInput> inputs) {
-        CompileResult<OpFactoryArguments> bound = BINDER.bind(inputs);
-        if (bound instanceof CompileResult.Failure<OpFactoryArguments> failure) {
-            return new CompileResult.Failure<>(failure.diagnostics());
-        }
-
-        CompileResult<SpacingFactoryBinding> binding =
-                binding(((CompileResult.Success<OpFactoryArguments>) bound).value());
-        if (binding instanceof CompileResult.Failure<SpacingFactoryBinding> failure) {
-            return new CompileResult.Failure<>(failure.diagnostics());
-        }
-
-        return new CompileResult.Success<>(SpacingOp.fromFactory(
-                boundary, matchedInputs, inputs,
-                ((CompileResult.Success<SpacingFactoryBinding>) binding).value()));
-    }
 
     private static CompileResult<SpacingFactoryBinding> binding(OpFactoryArguments arguments) {
         long quantity = 0L;

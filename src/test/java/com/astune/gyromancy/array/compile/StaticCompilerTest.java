@@ -55,10 +55,16 @@ class StaticCompilerTest {
         PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 13);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 14);
         PositionedGlyph rootSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 16);
+        GroupNode shapeGroup = group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 15),
+                new SymbolNode(fix), new SymbolNode(split),
+                group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 17),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 18))),
+                group(glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 19),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 20))),
+                group(glyph("outer_circle_2", SymbolRole.OUTER_CIRCLE, 21),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 22))));
         GroupNode ast = group(outer, new SymbolNode(wind), new SymbolNode(arrow),
-                new SymbolNode(rootSplit),
-                group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 15),
-                        new SymbolNode(fix), new SymbolNode(split)));
+                new SymbolNode(rootSplit), shapeGroup);
 
         CompileResult<CompiledArray> staticResult = new StaticCompiler(
                 OpDefinitionRegistry.definitions()).compile(ast);

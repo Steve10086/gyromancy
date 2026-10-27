@@ -5,8 +5,8 @@ import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.entity.ball.IlluminationEntity;
 import com.astune.gyromancy.symbol.SymbolCatalog;
@@ -25,33 +25,10 @@ public final class IlluminationOp extends ProjectileEntityOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "illumination");
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("star"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.rune("arrow"),
-                    OpInputMatcher.rune("engaging"),
-                    OpInputMatcher.rune("fix"),
-                    OpInputMatcher.op(CompiledOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            return rejectUnsupportedInputs(new IlluminationOp(boundary, matchedInputs, inputs), inputs);
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    rejectUnsupportedInputs(
+                            new IlluminationOp(boundary, matchedInputs, inputs), inputs));
 
     private IlluminationOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                            List<OpInput> inputs) {

@@ -5,11 +5,9 @@ import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.LocalCompileContext;
-import com.astune.gyromancy.array.compile.LocalCompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
@@ -46,63 +44,34 @@ public final class EngagingOp extends PositionOp {
                 new PositionCompiler(PositionOpDefinitions.definitions());
     }
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("engaging"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.op(PositionOp.class),
-                    OpInputMatcher.rawGroup(),
-                    OpInputMatcher.rune("revert"));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            return compile(OpResolveContext.forPosition(boundary), boundary,
-                    matchedInputs, inputs);
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(OpResolveContext context,
-                PositionedGlyph boundary, List<OpInput> matchedInputs,
-                List<OpInput> inputs) {
-            CompileResult<List<OpInput.Op>> compiled = PositionInputCompiler.compileGroups(
-                    inputs, CompilerHolder.INSTANCE, OpResolveContext.forPosition(boundary));
-            if (compiled instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
-                return new CompileResult.Failure<>(failure.diagnostics());
-            }
-
-            List<OpInput> resolved = new ArrayList<>();
-            boolean reverted = false;
-            for (OpInput input : inputs) {
-                if (input instanceof OpInput.Rune rune) {
-                    if ("engaging".equals(rune.symbolName())) continue;
-                    if ("revert".equals(rune.symbolName())) reverted = true;
-                    resolved.add(input);
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) -> {
+                CompileResult<List<OpInput.Op>> compiled = PositionInputCompiler.compileGroups(
+                        inputs, CompilerHolder.INSTANCE,
+                        OpResolveContext.forPosition(boundary));
+                if (compiled instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
+                    return new CompileResult.Failure<>(failure.diagnostics());
                 }
-            }
-            resolved.addAll(((CompileResult.Success<List<OpInput.Op>>) compiled).value());
-            if (resolved.stream().noneMatch(input -> input instanceof OpInput.Op op
-                    && op.operator() instanceof PositionOp)) {
-                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
-                        "missing_engaging_source",
-                        "Engaging requires at least one nested position group")));
-            }
-            return new CompileResult.Success<>(new EngagingOp(
-                    boundary, matchedInputs, resolved, reverted, null));
-        }
-    };
+
+                List<OpInput> resolved = new ArrayList<>();
+                boolean reverted = false;
+                for (OpInput input : inputs) {
+                    if (input instanceof OpInput.Rune rune) {
+                        if ("engaging".equals(rune.symbolName())) continue;
+                        if ("revert".equals(rune.symbolName())) reverted = true;
+                        resolved.add(input);
+                    }
+                }
+                resolved.addAll(((CompileResult.Success<List<OpInput.Op>>) compiled).value());
+                if (resolved.stream().noneMatch(input -> input instanceof OpInput.Op op
+                        && op.operator() instanceof PositionOp)) {
+                    return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                            "missing_engaging_source",
+                            "Engaging requires at least one nested position group")));
+                }
+                return new CompileResult.Success<>(new EngagingOp(
+                        boundary, matchedInputs, resolved, reverted, null));
+            });
 
     private final List<OpInput> matchedInputs;
     private final boolean reverted;
@@ -161,13 +130,6 @@ public final class EngagingOp extends PositionOp {
         if (facing.lengthSqr() < 1.0E-8) facing = unit(context.facing());
         if (facing.lengthSqr() < 1.0E-8) facing = new Vec3(0.0, 0.0, 1.0);
         return reverted ? facing.scale(-1.0) : facing;
-    }
-
-    @Override
-    public LocalCompileResult localCompile(LocalCompileContext context) {
-        List<OpInput> materialized = new ArrayList<>(inputs().size());
-        for (OpInput input : inputs()) materialized.add(context.materialize(input));
-        return LocalCompileResult.success(copy(materialized));
     }
 
     @Override

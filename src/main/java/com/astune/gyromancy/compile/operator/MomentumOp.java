@@ -4,15 +4,18 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.effect.MagicEffect;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
+import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.OpInput;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.LocalCompileContext;
-import com.astune.gyromancy.array.compile.LocalCompileResult;
 import com.astune.gyromancy.array.compile.VectorCompiler;
+import com.astune.gyromancy.compile.vector.StaticVectorDefinition;
 import com.astune.gyromancy.compile.vector.VectorContext;
 import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.compile.vector.VectorOpDefinitions;
+import com.astune.gyromancy.compile.operator.OpResolveContext;
 import com.astune.gyromancy.compile.vector.VectorOpSerialization;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import com.mojang.serialization.Codec;
@@ -37,8 +40,9 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
 
     private static final double MOMENTUM_SCALE = 1.0 / 10;
     private static final double DIRECTION_EPSILON = 1.0E-8;
-    private static final MomentumInputResolver INPUT_RESOLVER =
-            new MomentumInputResolver(new VectorCompiler(VectorOpDefinitions.definitions()));
+    private static final VectorCompiler VECTOR_COMPILER =
+            new VectorCompiler(VectorOpDefinitions.definitions());
+    private static final double DRAIN_ROTATION_SCALE = 18.0;
 
     /**
      * Applies the same lift used by the projectile momentum path.  Arrow
@@ -127,44 +131,108 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
     /** Snapshot acceleration vectors are sampled once on their first tick. */
     private List<Vec3> accelerationSnapshots;
 
-    /**
-     * Stage-1 symbolic node. Vector resolution is deliberately a stage-2
-     * local compile: every nested vector cluster stays a legally matched raw
-     * structure until the whole tree has been built, and only the recursive
-     * local pass turns it into real VectorOps.
-     */
-    static MomentumOp symbolic(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                               List<OpInput> inputs) {
-        Optional<SurfaceFrame> compileFrame = Optional.ofNullable(
-                boundary == null ? null : boundary.surface());
-        return new MomentumOp(boundary, matchedInputs, inputs, compileFrame,
-                List.of(), List.of(), Vec3.ZERO, 0,
-                INPUT_RESOLVER.drainRotationSpeed(inputs), ApplicationPhase.SPAWN,
-                false, Optional.empty());
+    static CompileResult<CompiledOp> create(PositionedGlyph boundary,
+                                            List<OpInput> matchedInputs,
+                                            List<OpInput> inputs,
+                                            OpFactoryArguments arguments) {
+        try {
+            List<VectorInput> velocityInputs = new ArrayList<>();
+            List<AccelerationInput> accelerationInputs = new ArrayList<>();
+
+            addDirectVectors(velocityInputs, boundary, arguments, "arrow",
+                    MotionMode.TANGENTIAL);
+            addDirectVectors(velocityInputs, boundary, arguments, "arrow_up",
+                    MotionMode.DIRECT);
+
+            for (OpFactoryArgument argument : arguments.all("vector")) {
+                OpInput original = argument.originalInput();
+                if (original instanceof OpInput.Op op
+                        && op.operator() instanceof VectorOp vector) {
+                    velocityInputs.add(new VectorInput(vector, MotionMode.DIRECT));
+                    continue;
+                }
+                if (original instanceof OpInput.RawGroup raw) {
+                    CompileResult<CompiledOp> compiled = VECTOR_COMPILER.compile(
+                            raw, OpResolveContext.forVector(boundary));
+                    if (compiled instanceof CompileResult.Success<CompiledOp> success
+                            && success.value() instanceof VectorOp vector) {
+                        velocityInputs.add(new VectorInput(vector, MotionMode.DIRECT));
+                        continue;
+                    }
+                    if (compiled instanceof CompileResult.Failure<CompiledOp> failure) {
+                        List<CompileDiagnostic> diagnostics = new ArrayList<>();
+                        diagnostics.addAll(failure.diagnostics());
+                        if (!raw.failures().isEmpty()) diagnostics.addAll(raw.failures());
+                        return new CompileResult.Failure<>(List.copyOf(diagnostics));
+                    }
+                    return failure("invalid_momentum_vector",
+                            "Momentum vector did not compile as a VectorOp");
+                }
+                return failure("invalid_momentum_vector",
+                        "Momentum vector must be a VectorOp or a raw vector group");
+            }
+
+            OpFactoryArgument acceleration = arguments.first("acceleration").orElse(null);
+            if (acceleration != null) {
+                if (!(acceleration.compiled() instanceof MomentumOp momentum)) {
+                    return failure("invalid_momentum_acceleration",
+                            "Momentum acceleration must be a nested MomentumOp");
+                }
+                addMomentumAcceleration(accelerationInputs, momentum);
+            }
+
+            boolean dynamic = arguments.has("loop");
+            List<OpInput> treeInputs = withVelocityTreeInputs(inputs, velocityInputs);
+            Optional<SurfaceFrame> compileFrame = Optional.ofNullable(
+                    boundary == null ? null : boundary.surface());
+            return new CompileResult.Success<>(new MomentumOp(
+                    boundary, matchedInputs, treeInputs, compileFrame,
+                    List.copyOf(velocityInputs), List.copyOf(accelerationInputs),
+                    Vec3.ZERO, 0, drainRotationSpeed(arguments),
+                    ApplicationPhase.SPAWN, dynamic, Optional.empty()));
+        } catch (RuntimeException exception) {
+            return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                    "invalid_momentum_inputs", exception.getMessage())));
+        }
     }
 
-    @Override
-    public LocalCompileResult localCompile(LocalCompileContext context) {
-        try {
-            List<OpInput> materialized = inputs.stream()
-                    .map(context::materialize)
-                    .toList();
-            CompileResult<MomentumInputResolver.ResolvedInputs> resolved =
-                    INPUT_RESOLVER.resolve(boundary, materialized);
-            if (resolved instanceof CompileResult.Failure<
-                    MomentumInputResolver.ResolvedInputs> failure) {
-                return new LocalCompileResult.Failure(failure.diagnostics());
-            }
-            MomentumInputResolver.ResolvedInputs value =
-                    ((CompileResult.Success<MomentumInputResolver.ResolvedInputs>) resolved).value();
-            return LocalCompileResult.success(new MomentumOp(
-                    boundary, matchedInputs, withVelocityTreeInputs(value), compileFrame,
-                    value.velocityInputs(), value.accelerationInputs(),
-                    acceleration, elapsedTicks, drainRotationSpeed, phase,
-                    value.dynamic(), activationFrame));
-        } catch (RuntimeException exception) {
-            return LocalCompileResult.failure("invalid_momentum_inputs", exception.getMessage());
+    private static void addDirectVectors(List<VectorInput> result,
+                                         PositionedGlyph boundary,
+                                         OpFactoryArguments arguments,
+                                         String runeName,
+                                         MotionMode mode) {
+        for (OpFactoryArgument argument : arguments.all(runeName)) {
+            if (!(argument.originalInput() instanceof OpInput.Rune rune)) continue;
+            StaticVectorDefinition.vectorFor(runeName, boundary, rune.glyph())
+                    .ifPresent(vector -> result.add(new VectorInput(vector, mode)));
         }
+    }
+
+    private static void addMomentumAcceleration(List<AccelerationInput> result,
+                                                MomentumOp momentum) {
+        UpdateMode updateMode = momentum.dynamic()
+                ? UpdateMode.DYNAMIC : UpdateMode.SNAPSHOT;
+        for (VectorInput input : momentum.velocityInputs()) {
+            result.add(new AccelerationInput(input.vector(), input.motionMode(), updateMode));
+        }
+        result.addAll(momentum.accelerationInputs());
+    }
+
+    private static double drainRotationSpeed(OpFactoryArguments arguments) {
+        return arguments.first("drain")
+                .map(argument -> ((OpInput.Rune) argument.originalInput()).glyph().length()
+                        * DRAIN_ROTATION_SCALE)
+                .orElse(0.0);
+    }
+
+    private static CompileResult<CompiledOp> failure(String code, String message) {
+        return new CompileResult.Failure<>(List.of(new CompileDiagnostic(code, message)));
+    }
+    @Override
+    public MomentumOp copyWithInputs(List<OpInput> inputs) {
+        return new MomentumOp(boundary, matchedInputs, inputs, compileFrame,
+                velocityInputs, accelerationInputs, acceleration, elapsedTicks,
+                drainRotationSpeed, phase, dynamic, activationFrame);
     }
 
     /**
@@ -173,12 +241,12 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
      * group replacement) are kept as-is; acceleration vectors stay reachable
      * through the nested MomentumOp that provided them.
      */
-    private static List<OpInput> withVelocityTreeInputs(
-            MomentumInputResolver.ResolvedInputs value) {
+    private static List<OpInput> withVelocityTreeInputs(List<OpInput> treeInputs,
+                                                        List<VectorInput> velocityInputs) {
         List<OpInput> result = new ArrayList<>(
-                value.treeInputs().size() + value.velocityInputs().size());
-        result.addAll(value.treeInputs());
-        for (VectorInput input : value.velocityInputs()) {
+                treeInputs.size() + velocityInputs.size());
+        result.addAll(treeInputs);
+        for (VectorInput input : velocityInputs) {
             boolean present = false;
             for (OpInput entry : result) {
                 if (entry instanceof OpInput.Op op && op.operator() == input.vector()) {
@@ -316,7 +384,7 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
     public EmitOp.Emission modifyEntityEmission(EmitOp.Emission emission,
                                                 OpRuntimeContext context) {
         if (phase != ApplicationPhase.SPAWN) return emission;
-        MomentumInputResolver.ResolvedInputs resolved = resolvedInputs(context);
+        ResolvedInputs resolved = resolvedInputs(context);
         List<VectorInput> runtimeVelocityInputs = resolved.velocityInputs();
         if (runtimeVelocityInputs.isEmpty()) return emission;
 
@@ -446,10 +514,15 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
         return result;
     }
 
-    private MomentumInputResolver.ResolvedInputs resolvedInputs(OpRuntimeContext context) {
-        return new MomentumInputResolver.ResolvedInputs(
+    private ResolvedInputs resolvedInputs(OpRuntimeContext context) {
+        return new ResolvedInputs(
                 velocityInputs, accelerationInputs, dynamic, List.of());
     }
+
+    private record ResolvedInputs(List<VectorInput> velocityInputs,
+                                  List<AccelerationInput> accelerationInputs,
+                                  boolean dynamic,
+                                  List<OpInput> treeInputs) {}
 
     private List<Vec3> spawnVectorSnapshots(VectorContext context,
                                             List<VectorInput> runtimeVelocityInputs) {

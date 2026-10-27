@@ -9,8 +9,8 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.entity.field.MagicFieldEntity;
@@ -29,35 +29,9 @@ public final class WindFieldOp extends FieldOp {
             Gyromancy.MODID, "wind_field");
     private static final double DIRECTION_EPSILON = 1.0E-8;
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("wind"), OpInputMatcher.rune("split"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.rune("arrow"),
-                    OpInputMatcher.rune("revert"),
-                    OpInputMatcher.op(ShapeOp.class),
-                    // Field operators forward every compiled payload except
-                    // MomentumOp, which has no stationary-field meaning.
-                    OpInputMatcher.op(CompiledOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                   List<OpInput> matchedInputs,
-                                                   List<OpInput> inputs) {
-            return WindFieldOp.create(boundary, matchedInputs, inputs);
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    WindFieldOp.create(boundary, matchedInputs, inputs));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;

@@ -5,8 +5,8 @@ import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.entity.ball.FireballEntity;
@@ -26,32 +26,9 @@ public final class FireProjectileOp extends ProjectileEntityOp {
     public static final String STORED_MANA_KEY = "storedMana";
 
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "fireball");
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("fire"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.rune("arrow"),
-                    OpInputMatcher.rune("engaging"),
-                    OpInputMatcher.rune("fix"),
-                    OpInputMatcher.op(CompiledOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                                               List<OpInput> inputs) {
-            return FireProjectileOp.create(boundary, matchedInputs, inputs);
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    FireProjectileOp.create(boundary, matchedInputs, inputs));
 
     private FireProjectileOp(PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs) {
         super(ID, ElementType.FIRE, boundary, matchedInputs, inputs);

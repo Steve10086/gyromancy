@@ -3,11 +3,10 @@ package com.astune.gyromancy.compile.operator;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
-import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -36,62 +35,37 @@ public final class PlacementEmitOp extends EmitOp {
     private static final PositionCompiler POSITION_COMPILER =
             new PositionCompiler(PositionOpDefinitions.definitions());
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    PlacementEmitOp.create(context, boundary, matchedInputs, inputs));
+
+    private static CompileResult<CompiledOp> create(OpResolveContext context,
+                                                    PositionedGlyph boundary,
+                                                    List<OpInput> matchedInputs,
+                                                    List<OpInput> inputs) {
+        CompileResult<List<OpInput.Op>> compiledPositions = PositionInputCompiler.compileGroups(
+                inputs, POSITION_COMPILER,
+                OpResolveContext.forPosition(boundary));
+        if (compiledPositions instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
+            return new CompileResult.Failure<>(failure.diagnostics());
         }
 
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("split"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.rune("arrow"),
-                    OpInputMatcher.rune("arrow_up"),
-                    OpInputMatcher.rune("loop"),
-                    OpInputMatcher.op(PositionOp.class),
-                    OpInputMatcher.rawGroup(SymbolRole.OUTER_CIRCLE));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                 List<OpInput> matchedInputs,
-                                                 List<OpInput> inputs) {
-            return compile(OpResolveContext.forPosition(boundary),
-                    boundary, matchedInputs, inputs);
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(OpResolveContext context,
-                PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs) {
-            CompileResult<List<OpInput.Op>> compiledPositions = PositionInputCompiler.compileGroups(
-                    inputs, POSITION_COMPILER,
-                    OpResolveContext.forPosition(boundary));
-            if (compiledPositions instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
-                return new CompileResult.Failure<>(failure.diagnostics());
+        List<OpInput> resolvedInputs = new ArrayList<>();
+        boolean dynamic = false;
+        for (OpInput input : inputs) {
+            if (input instanceof OpInput.RawGroup
+                    || input instanceof OpInput.Op op
+                    && op.operator() instanceof PositionOp) continue;
+            if (input instanceof OpInput.Rune rune
+                    && "loop".equals(rune.symbolName())) {
+                dynamic = true;
             }
-
-            List<OpInput> resolvedInputs = new ArrayList<>();
-            boolean dynamic = false;
-            for (OpInput input : inputs) {
-                if (input instanceof OpInput.RawGroup
-                        || input instanceof OpInput.Op op
-                        && op.operator() instanceof PositionOp) continue;
-                if (input instanceof OpInput.Rune rune
-                        && "loop".equals(rune.symbolName())) {
-                    dynamic = true;
-                }
-                resolvedInputs.add(input);
-            }
-            resolvedInputs.addAll(((CompileResult.Success<List<OpInput.Op>>) compiledPositions).value());
-            return new CompileResult.Success<>(new PlacementEmitOp(
-                    boundary, matchedInputs, resolvedInputs, dynamic));
+            resolvedInputs.add(input);
         }
-    };
+        resolvedInputs.addAll(((CompileResult.Success<List<OpInput.Op>>) compiledPositions).value());
+        return new CompileResult.Success<>(new PlacementEmitOp(
+                boundary, matchedInputs, resolvedInputs, dynamic));
+    }
 
     private final boolean dynamic;
 

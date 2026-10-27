@@ -8,11 +8,9 @@ import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.ArrayManaCost;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.LocalCompileContext;
-import com.astune.gyromancy.array.compile.LocalCompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -40,48 +38,17 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     private static final int MAX_INTERVAL = 40;
     private static final int FULL_CHECK_INTERVAL = 5;
     private static final String RUNTIME_KEY = "__loop_runtime";
-    private static final List<OpInputMatcher> CHILD_MATCHERS =
-            List.of(OpInputMatcher.op(PersistentOp.class));
-
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "loop");
     private static final ResourceLocation LOOP_SYMBOL =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "loop");
     public static final Codec<LoopOp> CODEC = Codec.unit(LoopOp::new);
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("loop"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return CHILD_MATCHERS;
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            List<OpInput> children = inputs.stream()
-                    .filter(OpInput.Op.class::isInstance)
-                    .toList();
-            if (children.size() != 1) {
-                return new CompileResult.Failure<>(List.of(
-                        new com.astune.gyromancy.array.compile.CompileDiagnostic(
-                                children.isEmpty() ? "missing_loop_effect" : "multiple_loop_effects",
-                                "Loop requires exactly one nested persistent effect")));
-            }
-            return new CompileResult.Success<>(new LoopOp(
-                    boundary, matchedInputs, inputs, children.getFirst()));
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    new CompileResult.Success<>(new LoopOp(
+                            boundary, matchedInputs, inputs,
+                            arguments.first("child").orElseThrow().originalInput())));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
@@ -135,23 +102,12 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     }
 
     @Override
-    public LocalCompileResult localCompile(LocalCompileContext context) {
-        if (childInput == null) {
-            return LocalCompileResult.failure("missing_loop_effect",
-                    "Loop requires exactly one nested persistent effect");
-        }
-        OpInput materialized = context.materialize(childInput);
-        if (!(materialized instanceof OpInput.Op child)
-                || !(child.operator() instanceof PersistentOp)) {
-            return LocalCompileResult.failure("loop_child_not_persistent",
-                    "Loop requires a PersistentOp after local compilation");
-        }
-
-        List<OpInput> materializedInputs = inputs.stream()
-                .map(input -> input == childInput ? materialized : context.materialize(input))
-                .toList();
-        return LocalCompileResult.success(new LoopOp(
-                boundary, matchedInputs, materializedInputs, materialized));
+    public LoopOp copyWithInputs(List<OpInput> inputs) {
+        OpInput child = inputs.stream()
+                .filter(OpInput.Op.class::isInstance)
+                .findFirst()
+                .orElse(childInput);
+        return new LoopOp(boundary, matchedInputs, inputs, child);
     }
 
     @Override

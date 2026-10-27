@@ -6,6 +6,7 @@ public enum OpFactoryParameterKind {
     SECRET_TEXT,
     SHAPE,
     VECTOR,
+    POSITION,
     COMPILED,
     RAW_GROUP
 }

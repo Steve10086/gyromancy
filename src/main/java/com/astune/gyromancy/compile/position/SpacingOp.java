@@ -12,16 +12,15 @@ import com.astune.gyromancy.array.compile.ArrayNode;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.FactoryRuntimeOp;
+import com.astune.gyromancy.array.compile.GlobalCompiler;
 import com.astune.gyromancy.array.compile.GroupNode;
-import com.astune.gyromancy.array.compile.LocalCompileContext;
-import com.astune.gyromancy.array.compile.LocalCompileResult;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.array.compile.SymbolNode;
 import com.astune.gyromancy.array.compile.VectorCompiler;
 import com.astune.gyromancy.compile.operator.CompiledOp;
-import com.astune.gyromancy.compile.operator.MomentumOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
+import com.astune.gyromancy.compile.operator.SecretTextOp;
 import com.astune.gyromancy.compile.operator.ShapeOp;
 import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.compile.vector.VectorOpDefinitions;
@@ -48,6 +47,8 @@ public final class SpacingOp extends PositionOp implements FactoryRuntimeOp {
 
     private static final VectorCompiler VECTOR_COMPILER =
             new VectorCompiler(VectorOpDefinitions.definitions());
+    private static final GlobalCompiler SHAPE_COMPILER =
+            new GlobalCompiler(List.of(ShapeOp.DEFINITION, SecretTextOp.DEFINITION));
     private static final int ACTIVATION_PARTICLES_PER_BLOCK = 3;
     private static final int MAX_ACTIVATION_PARTICLES = 150;
     private static final float ACTIVATION_PARTICLE_SIZE = 1.0F / 64.0F;
@@ -343,32 +344,9 @@ public final class SpacingOp extends PositionOp implements FactoryRuntimeOp {
     }
 
     private static CompileResult<CompiledOp> compileShapePayload(GroupNode group) {
-        if (!(group.body() instanceof SequenceNode sequence)) {
-            return failure("invalid_spacing_shape", "Shape group has no sequence body");
-        }
-        List<OpInput> inputs = new ArrayList<>();
-        List<OpInput> matched = new ArrayList<>();
-        int fixCount = 0;
-        for (ArrayNode child : sequence.children()) {
-            if (child instanceof SymbolNode symbol) {
-                OpInput.Rune rune = new OpInput.Rune(symbol.glyph());
-                inputs.add(rune);
-                if ("fix".equals(rune.symbolName())) {
-                    fixCount++;
-                    if (matched.isEmpty()) matched.add(rune);
-                }
-            } else if (child instanceof GroupNode nested) {
-                inputs.add(new OpInput.RawGroup(nested, List.of()));
-            }
-        }
-        if (fixCount != 1) {
-            return failure("invalid_spacing_shape",
-                    "Shape child requires exactly one direct fix rune");
-        }
-        return ShapeOp.DEFINITION.compile(OpResolveContext.forPosition(group.boundary()),
-                group.boundary(), matched, inputs);
+        return SHAPE_COMPILER.compile(group,
+                OpResolveContext.forPosition(group.boundary()));
     }
-
     private static CompileResult<CompiledOp> compileVectorPayload(GroupNode group) {
         CompileResult<CompiledOp> compiled = VECTOR_COMPILER.compile(
                 new OpInput.RawGroup(group, List.of()),
@@ -382,13 +360,6 @@ public final class SpacingOp extends PositionOp implements FactoryRuntimeOp {
         }
         return failure("invalid_spacing_vector",
                 "Nested structure did not compile as a vector");
-    }
-
-    @Override
-    public LocalCompileResult localCompile(LocalCompileContext context) {
-        List<OpInput> materialized = new ArrayList<>(rawInputs().size());
-        for (OpInput input : rawInputs()) materialized.add(context.materialize(input));
-        return LocalCompileResult.success(copy(materialized));
     }
 
     @Override

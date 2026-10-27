@@ -8,8 +8,8 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.array.runtime.RuntimeHandle;
@@ -31,33 +31,9 @@ public final class CrushSpellOp extends EntityEffectOp {
     private static final int ALIVE_TICKS = 10;
     private static final double DIRECTION_EPSILON = 1.0E-8;
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("earth"), OpInputMatcher.rune("revert"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(
-                    OpInputMatcher.rune("arrow"),
-                    OpInputMatcher.rune("arrow_up"),
-                    // Payload contributions stay on the regular protocol.
-                    OpInputMatcher.op(CompiledOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                 List<OpInput> matchedInputs,
-                                                 List<OpInput> inputs) {
-            return CrushSpellOp.create(boundary, matchedInputs, inputs);
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    CrushSpellOp.create(boundary, matchedInputs, inputs));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;

@@ -81,6 +81,7 @@ public final class OpHintCatalog {
         if (definition == null) return List.of();
         return definition.accepted().stream()
                 .filter(matcher -> matcher instanceof OpInputMatcher.Rune
+                        || matcher instanceof OpInputMatcher.RuneId
                         || matcher instanceof OpInputMatcher.SecretTextRune
                         || (matcher instanceof OpInputMatcher.Op op
                         && op.operatorType() != CompiledOp.class))
@@ -132,6 +133,7 @@ public final class OpHintCatalog {
         return switch (matcher) {
             case OpInputMatcher.Rune rune -> runeName(
                     ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, rune.symbolName()));
+            case OpInputMatcher.RuneId rune -> runeName(rune.symbolId());
             case OpInputMatcher.Op operator -> opTypeName(operator.operatorType());
             case OpInputMatcher.BoundaryRole role -> Component.translatable(
                     PREFIX + "matcher.boundary", layerName(role.role()));
@@ -141,6 +143,12 @@ public final class OpHintCatalog {
                     Component.translatable(PREFIX + "matcher.raw_group");
             case OpInputMatcher.SecretTextRune ignored ->
                     Component.translatable(PREFIX + "matcher.secret_text");
+            case OpInputMatcher.CompiledPredicate ignored ->
+                    Component.translatable(PREFIX + "matcher.compiled");
+            case OpInputMatcher.RawGroupPredicate ignored ->
+                    Component.translatable(PREFIX + "matcher.raw_group");
+            case OpInputMatcher.AnyOf anyOf ->
+                    describeMatcher(anyOf.matchers().getFirst());
         };
     }
 

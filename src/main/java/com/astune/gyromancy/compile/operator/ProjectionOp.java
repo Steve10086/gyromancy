@@ -6,11 +6,13 @@ import com.astune.gyromancy.api.array.MagicArrayManager;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.api.symbol.SymbolRole;
+import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
-import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.ArrayEffectLifecycle;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -20,8 +22,6 @@ import com.astune.gyromancy.array.runtime.emit.EmittedObject;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.canvas.CanvasEntity;
 import com.astune.gyromancy.canvas.CanvasGlyph;
-import com.astune.gyromancy.compile.position.PositionOp;
-import com.astune.gyromancy.compile.position.PositionOpDefinitions;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
@@ -56,72 +56,67 @@ import static java.lang.Math.max;
 public final class ProjectionOp implements CompiledOp, PersistentOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "projection");
-    private static final List<OpInputMatcher> SOURCE_MATCHERS = List.of(
-            OpInputMatcher.boundary(SymbolRole.OUTER_CIRCLE),
-            OpInputMatcher.rawGroup(SymbolRole.OUTER_CIRCLE));
-    private static final PositionCompiler POSITION_COMPILER =
-            new PositionCompiler(PositionOpDefinitions.definitions());
     private static final String RUNTIME_KEY = "__projection_runtime";
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("star"), OpInputMatcher.rune("split"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(OpInputMatcher.rune("arrow"), OpInputMatcher.rune("arrow_up"),
-                    OpInputMatcher.secretText(), OpInputMatcher.op(PositionOp.class),
-                    SOURCE_MATCHERS.getFirst(), SOURCE_MATCHERS.getLast());
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            if (!hasStaticSourceCircle(inputs)) {
-                return new CompileResult.Failure<>(List.of(
-                        new com.astune.gyromancy.array.compile.CompileDiagnostic(
-                                "missing_projection_source",
-                                "Projection requires a nested outer circle on a canvas")));
-            }
-            return new CompileResult.Success<>(new ProjectionOp(boundary, matchedInputs, inputs));
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    create(boundary, matchedInputs, inputs, arguments));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> inputs;
     private final List<OpInput> matchedInputs;
-    private final List<PositionOp> positionOps;
+    private final OpInput.RawGroup source;
+    private final OpInput.Op emit;
     private final int sourceIndex;
+    private final int emitIndex;
     private final float sizeOverride;
     private final boolean dynamicPlacement;
 
     private ProjectionOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                         List<OpInput> inputs) {
+                         List<OpInput> inputs, OpInput.RawGroup source, OpInput.Op emit,
+                         int sourceIndex, int emitIndex, float sizeOverride,
+                         boolean dynamicPlacement) {
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
-        ResolvedParts parts = resolveParts(this.inputs);
-        this.positionOps = parts.positionOps();
-        this.sourceIndex = parts.sourceIndex();
-        this.sizeOverride = parts.sizeOverride();
-        this.dynamicPlacement = hasDynamicPlacement(this.inputs);
+        this.source = source;
+        this.emit = emit;
+        this.sourceIndex = sourceIndex;
+        this.emitIndex = emitIndex;
+        this.sizeOverride = sizeOverride;
+        this.dynamicPlacement = dynamicPlacement;
     }
 
-    /**
-     * Position providers found inside the authored inputs. They are compile
-     * metadata used to distinguish placement groups from the source circle;
-     * runtime placement is consumed by the emit pipeline.
-     */
-    public List<PositionOp> positionOps() {
-        return positionOps;
+    private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
+                                                    List<OpInput> matchedInputs,
+                                                    List<OpInput> inputs,
+                                                    OpFactoryArguments arguments) {
+        OpFactoryArgument sourceArgument = arguments.first("source").orElse(null);
+        if (sourceArgument == null
+                || !(sourceArgument.originalInput() instanceof OpInput.RawGroup source)) {
+            return failure("missing_projection_source",
+                    "Projection requires one raw outer-circle source");
+        }
+        OpFactoryArgument emitArgument = arguments.first("emit").orElse(null);
+        OpInput.Op emit = null;
+        if (emitArgument != null) {
+            if (!(emitArgument.originalInput() instanceof OpInput.Op op)
+                    || !(op.operator() instanceof EmitOp)) {
+                return failure("invalid_projection_emit",
+                        "Projection emit must be a compiled EmitOp");
+            }
+            emit = op;
+        }
+        int sourceIndex = indexOfIdentity(inputs, sourceArgument.originalInput());
+        int emitIndex = emit == null ? -1 : indexOfIdentity(inputs, emitArgument.originalInput());
+        if (sourceIndex < 0 || emit != null && emitIndex < 0) {
+            return failure("invalid_projection_binding",
+                    "Projection source or emit is missing from the direct inputs");
+        }
+        return new CompileResult.Success<>(new ProjectionOp(
+                boundary, matchedInputs, inputs, source, emit,
+                sourceIndex, emitIndex, sizeOverride(arguments),
+                hasDynamicPlacement(emit)));
     }
 
     /** Decoded direct secret-text size override; {@code 0} keeps the document size. */
@@ -129,14 +124,28 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         return sizeOverride;
     }
 
-    /** Whether a direct placement uses the live source normal for its initial orientation. */
+    /** Whether the bound placement uses the live source normal for its initial orientation. */
     public boolean dynamicPlacement() {
         return dynamicPlacement;
     }
 
     @Override
     public ProjectionOp copyWithInputs(List<OpInput> inputs) {
-        return new ProjectionOp(boundary, matchedInputs, inputs);
+        if (sourceIndex < 0 || sourceIndex >= inputs.size()
+                || !(inputs.get(sourceIndex) instanceof OpInput.RawGroup source)) {
+            throw new IllegalStateException("Projection source binding moved");
+        }
+        OpInput.Op emit = null;
+        if (emitIndex >= 0) {
+            if (emitIndex >= inputs.size()
+                    || !(inputs.get(emitIndex) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof EmitOp)) {
+                throw new IllegalStateException("Projection emit binding moved");
+            }
+            emit = op;
+        }
+        return new ProjectionOp(boundary, matchedInputs, inputs, source, emit,
+                sourceIndex, emitIndex, sizeOverride, hasDynamicPlacement(emit));
     }
 
     @Override
@@ -167,16 +176,11 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     @Override
     public RuntimeHandle activate(OpRuntimeContext context) {
         ServerLevel level = context.level();
-        Optional<SourceCircle> sourceInput = resolveSourceCircle(context);
-        if (sourceInput.isEmpty()) {
-            Gyromancy.LOGGER.warn(
-                    "[Projection] Root glyph #{} has no outer-circle source input",
-                    boundary.glyphId());
-            return new RuntimeHandle(Map.of());
-        }
-        Optional<SourceCircle> source = sourceInput.flatMap(circle -> resolveSource(level, circle));
+        SourceCircle sourceInput = new SourceCircle(
+                context.liveGlyph(source.boundary()), null);
+        Optional<SourceCircle> source = resolveSource(level, sourceInput);
         if (source.isEmpty()) {
-            SourceCircle sourceCircle = sourceInput.get();
+            SourceCircle sourceCircle = sourceInput;
             String canvasDescription = sourceCircle.circle().sourceCanvasId()
                     .map(id -> {
                         var entity = level.getEntity(id);
@@ -315,9 +319,8 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     }
 
     /**
-     * Applies the effect's own emit operators (arrows and placement
-     * structures) to one base projection emission, exactly like
-     * {@link EntityEffectOp#emissions}.
+     * Applies the bound emit operator to one base projection emission, exactly
+     * like {@link EntityEffectOp#emissions}.
      */
     private List<EmitOp.Emission> emissions(OpRuntimeContext context, Vec3 basePosition) {
         OpRuntimeContext emissionContext = context == null
@@ -325,18 +328,16 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                 : context.withEmissionOrigin(basePosition);
         List<EmitOp.Emission> resolved = List.of(new EmitOp.Emission(
                 basePosition, sourceNormal(context), 0.0, 1.0F, false));
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Op op)
-                    || !(op.operator() instanceof EmitOp emitOp)) continue;
-            List<EmitOp.Emission> transformed = new ArrayList<>();
-            for (EmitOp.Emission emission : resolved) {
-                transformed.addAll(emitOp.transformEmissions(
-                        List.of(emission),
-                        emissionContext.withEmissionOrigin(emission.position())));
-            }
-            resolved = List.copyOf(transformed);
+        if (emit == null) return resolved;
+
+        EmitOp emitOp = (EmitOp) emit.operator();
+        List<EmitOp.Emission> transformed = new ArrayList<>();
+        for (EmitOp.Emission emission : resolved) {
+            transformed.addAll(emitOp.transformEmissions(
+                    List.of(emission),
+                    emissionContext.withEmissionOrigin(emission.position())));
         }
-        return resolved;
+        return List.copyOf(transformed);
     }
 
     private Vec3 sourceNormal(OpRuntimeContext context) {
@@ -351,13 +352,31 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         return frame == null ? sourceNormal(context) : frame.normal();
     }
 
-    private static boolean hasDynamicPlacement(List<OpInput> inputs) {
-        return inputs.stream()
-                .filter(OpInput.Op.class::isInstance)
-                .map(OpInput.Op.class::cast)
-                .map(OpInput.Op::operator)
-                .anyMatch(op -> op instanceof PlacementEmitOp placement
-                        && placement.dynamic());
+    private static boolean hasDynamicPlacement(OpInput.Op emit) {
+        return emit != null
+                && emit.operator() instanceof PlacementEmitOp placement
+                && placement.dynamic();
+    }
+
+    private static float sizeOverride(OpFactoryArguments arguments) {
+        List<SecretText> sizeBits = new ArrayList<>();
+        for (OpFactoryArgument argument : arguments.all("secret")) {
+            if (!(argument.originalInput() instanceof OpInput.Rune rune)) continue;
+            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
+            if (secret != null) sizeBits.add(secret.type());
+        }
+        return sizeBits.isEmpty() ? 0.0F : ShapeOp.sizeForBits(sizeBits);
+    }
+
+    private static int indexOfIdentity(List<OpInput> inputs, OpInput target) {
+        for (int index = 0; index < inputs.size(); index++) {
+            if (inputs.get(index) == target) return index;
+        }
+        return -1;
+    }
+
+    private static CompileResult<CompiledOp> failure(String code, String message) {
+        return new CompileResult.Failure<>(List.of(new CompileDiagnostic(code, message)));
     }
 
     @Override
@@ -452,81 +471,6 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
         return offset.add(normal.scale((arrowSizeSum - speed) + 0.2 * speed));
     }
 
-    private static ResolvedParts resolveParts(List<OpInput> inputs) {
-        List<PositionOp> positions = new ArrayList<>();
-        List<SecretText> sizeBits = new ArrayList<>();
-        int sourceIndex = -1;
-        for (int index = 0; index < inputs.size(); index++) {
-            OpInput input = inputs.get(index);
-            if (input instanceof OpInput.Rune rune) {
-                SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
-                if (secret != null) sizeBits.add(secret.type());
-                continue;
-            }
-            boolean provided = false;
-            for (PositionOp position : positionOpsOf(input)) {
-                if (positions.contains(position)) continue;
-                positions.add(position);
-                provided = true;
-            }
-            if (provided) continue;
-            if (sourceIndex < 0 && isOuterCircleInput(input)) sourceIndex = index;
-        }
-        float size = sizeBits.isEmpty() ? 0.0F : ShapeOp.decodeBinary(sizeBits);
-        return new ResolvedParts(List.copyOf(positions), sourceIndex, size);
-    }
-
-    /**
-     * Lenient position classification: a direct PositionOp, a placement
-     * structure carrying compiled PositionOp children, or a group that
-     * compiles into a PositionOp provides poses; anything else stays a
-     * source-circle candidate.
-     */
-    private static List<PositionOp> positionOpsOf(OpInput input) {
-        if (input instanceof OpInput.Op op) {
-            if (op.operator() instanceof PositionOp position) return List.of(position);
-            List<PositionOp> nested = new ArrayList<>();
-            for (OpInput child : op.operator().inputs()) {
-                if (child instanceof OpInput.Op childOp
-                        && childOp.operator() instanceof PositionOp position) {
-                    nested.add(position);
-                }
-            }
-            return List.copyOf(nested);
-        }
-        if (!(input instanceof OpInput.RawGroup raw)) return List.of();
-        try {
-            CompileResult<CompiledOp> compiled = POSITION_COMPILER.compile(raw);
-            if (compiled instanceof CompileResult.Success<CompiledOp> success
-                    && success.value() instanceof PositionOp position) {
-                return List.of(position);
-            }
-        } catch (RuntimeException exception) {
-            Gyromancy.LOGGER.debug("[Projection] Rejected position group: {}",
-                    exception.getMessage());
-        }
-        return List.of();
-    }
-
-    private static boolean isOuterCircleInput(OpInput input) {
-        return switch (input) {
-            case OpInput.RawGroup raw -> raw.boundary() != null
-                    && raw.boundary().role() == SymbolRole.OUTER_CIRCLE;
-            case OpInput.Op op -> {
-                boolean fromSourceGroup = op.sourceGroup() != null
-                        && op.sourceGroup().boundary() != null
-                        && op.sourceGroup().boundary().role() == SymbolRole.OUTER_CIRCLE;
-                PositionedGlyph circle = op.operator().boundary();
-                yield fromSourceGroup
-                        || circle != null && circle.role() == SymbolRole.OUTER_CIRCLE;
-            }
-            case OpInput.Rune ignored -> false;
-        };
-    }
-
-    private record ResolvedParts(List<PositionOp> positionOps, int sourceIndex,
-                                 float sizeOverride) {}
-
     private static boolean inside(PositionedGlyph outer, PositionedGlyph glyph) {
         SurfaceFrame.SurfaceBounds bounds = glyph.boundsOn(outer.surface());
         if (glyph.role() == SymbolRole.OUTER_CIRCLE) {
@@ -581,28 +525,6 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                         (circle.maxX() - circle.minX()) * (circle.maxY() - circle.minY())))
                 .map(CanvasGlyph::glyphUuid)
                 .orElse(fallback.glyphUuid());
-    }
-
-    private static boolean hasStaticSourceCircle(List<OpInput> inputs) {
-        return resolveParts(inputs).sourceIndex() >= 0;
-    }
-
-    private Optional<SourceCircle> resolveSourceCircle(OpRuntimeContext context) {
-        if (sourceIndex < 0 || sourceIndex >= inputs.size()) return Optional.empty();
-        OpInput input = inputs.get(sourceIndex);
-        if (input instanceof OpInput.RawGroup raw) {
-            return Optional.of(new SourceCircle(context.liveGlyph(raw.boundary()), null));
-        }
-        if (input instanceof OpInput.Op op) {
-            PositionedGlyph circle = op.sourceGroup() != null
-                    && op.sourceGroup().boundary() != null
-                    ? op.sourceGroup().boundary() : op.operator().boundary();
-            if (circle == null || circle.role() != SymbolRole.OUTER_CIRCLE) {
-                return Optional.empty();
-            }
-            return Optional.of(new SourceCircle(context.liveGlyph(circle), null));
-        }
-        return Optional.empty();
     }
 
     private static Optional<SourceCircle> resolveSource(ServerLevel level, SourceCircle source) {

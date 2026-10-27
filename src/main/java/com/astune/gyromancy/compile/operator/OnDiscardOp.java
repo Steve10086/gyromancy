@@ -5,8 +5,8 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.symbol.SymbolCatalog;
@@ -22,28 +22,10 @@ public final class OnDiscardOp implements CompiledOp, EntityPayloadContributor {
     private static final ResourceLocation CROSS_SYMBOL =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "cross");
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("cross"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(OpInputMatcher.op(EntityEffectOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            return new CompileResult.Success<>(new OnDiscardOp(boundary, matchedInputs, inputs));
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    new CompileResult.Success<>(new OnDiscardOp(
+                            boundary, matchedInputs, inputs)));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;

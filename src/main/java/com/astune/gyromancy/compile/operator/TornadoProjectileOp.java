@@ -6,8 +6,8 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.entity.ball.TornadoBallEntity;
 import net.minecraft.resources.ResourceLocation;
@@ -21,34 +21,9 @@ import java.util.*;
 public final class TornadoProjectileOp extends ProjectileEntityOp {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "tornado_projectile");
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("wind"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            // Direct arrows are deliberately excluded. Motion may still be
-            // authored through a nested motion or emission op.
-            return List.of(
-                    OpInputMatcher.rune("engaging"),
-                    OpInputMatcher.rune("revert"),
-                    OpInputMatcher.op(CompiledOp.class));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            return TornadoProjectileOp.create(boundary, matchedInputs, inputs);
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    TornadoProjectileOp.create(boundary, matchedInputs, inputs));
 
     private TornadoProjectileOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                                 List<OpInput> inputs) {

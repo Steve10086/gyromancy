@@ -29,7 +29,8 @@ class LightSwordSpellOpTest {
 
     @Test
     void discoveredDefinitionWinsOverBothSingleRuneSpells() {
-        assertTrue(OpDefinitionRegistry.definitions().contains(LightSwordSpellOp.DEFINITION));
+        assertTrue(OpDefinitionRegistry.definitions().stream()
+                .anyMatch(definition -> definition.id().equals(LightSwordSpellOp.ID)));
         assertTrue(LightSwordSpellOp.DEFINITION.accepted().isEmpty());
         LightSwordSpellOp op = assertInstanceOf(LightSwordSpellOp.class, compiled(group(star, motion)).root());
         assertEquals(2F, op.scale());

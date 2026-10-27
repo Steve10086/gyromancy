@@ -8,6 +8,7 @@ import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.ShapeOp;
+import com.astune.gyromancy.compile.position.PositionOp;
 import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 
@@ -83,17 +84,38 @@ public final class OpFactoryBinder {
     private CompileResult<OpFactoryParameter> compiledParameter(OpInput.Op input) {
         List<OpFactoryParameter> candidates = new ArrayList<>();
         CompiledOp operator = input.operator();
+        int marker = markerOf(input);
         for (OpFactoryParameter parameter : schema.parameters()) {
             boolean match = switch (parameter.kind()) {
-                case SHAPE -> operator instanceof ShapeOp;
-                case VECTOR -> operator instanceof VectorOp;
-                case COMPILED -> parameter.compiledType() != null
-                        && parameter.compiledType().isInstance(operator);
+                case SHAPE -> operator instanceof ShapeOp
+                        && parameter.compiledFilter().test(operator);
+                case VECTOR -> operator instanceof VectorOp
+                        && parameter.compiledFilter().test(operator);
+                case POSITION -> operator instanceof PositionOp
+                        && parameter.compiledFilter().test(operator);
+                case COMPILED -> parameter.compiledFilter().test(operator);
                 default -> false;
             };
-            if (match) candidates.add(parameter);
+            if (!match) continue;
+
+            OpFactoryQueue queue = schema.queueFor(parameter.name()).orElse(null);
+            if (queue != null && queue.ordinalOf(parameter.name()) != marker) continue;
+            candidates.add(parameter);
         }
         return unique(candidates, "compiled child " + operator.getClass().getSimpleName());
+    }
+
+    private static int markerOf(OpInput.Op input) {
+        GroupNode sourceGroup = input.sourceGroup();
+        if (sourceGroup != null) {
+            int ordinal = OpFactoryMarkers.ordinalOf(sourceGroup.boundary().symbolId());
+            if (ordinal >= 0) return ordinal;
+        }
+        if (input.operator().boundary() != null) {
+            int ordinal = OpFactoryMarkers.ordinalOf(input.operator().boundary().symbolId());
+            if (ordinal >= 0) return ordinal;
+        }
+        return 0;
     }
 
     private CompileResult<OpFactoryParameter> groupParameter(OpInput.RawGroup raw) {
@@ -104,7 +126,7 @@ public final class OpFactoryBinder {
         }
 
         List<OpFactoryParameter> candidates = marker == 0
-                ? plainGroupParameters()
+                ? plainGroupParameters(raw.group())
                 : schema.queueMembersAt(marker);
         if (candidates.isEmpty()) {
             return failure("factory_unknown_marker",
@@ -113,17 +135,29 @@ public final class OpFactoryBinder {
         return unique(candidates, "raw group ordinal " + marker);
     }
 
-    private List<OpFactoryParameter> plainGroupParameters() {
-        List<OpFactoryParameter> queueMembers = schema.queueMembersAt(0);
+    private List<OpFactoryParameter> plainGroupParameters(GroupNode group) {
+        List<OpFactoryParameter> queueMembers = schema.queueMembersAt(0).stream()
+                .filter(parameter -> isGroupParameter(parameter.kind()))
+                .filter(parameter -> parameter.groupFilter().test(group))
+                .toList();
         if (!queueMembers.isEmpty()) return queueMembers;
 
         List<OpFactoryParameter> ungrouped = new ArrayList<>();
         for (OpFactoryParameter parameter : schema.parameters()) {
-            if (parameter.kind() == OpFactoryParameterKind.RAW_GROUP) {
+            if (isGroupParameter(parameter.kind())
+                    && schema.queueFor(parameter.name()).isEmpty()
+                    && parameter.groupFilter().test(group)) {
                 ungrouped.add(parameter);
             }
         }
         return ungrouped;
+    }
+
+    private static boolean isGroupParameter(OpFactoryParameterKind kind) {
+        return switch (kind) {
+            case SHAPE, VECTOR, POSITION, RAW_GROUP -> true;
+            default -> false;
+        };
     }
 
     private static CompileResult<OpFactoryParameter> unique(

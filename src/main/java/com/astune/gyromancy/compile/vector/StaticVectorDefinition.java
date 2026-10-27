@@ -4,8 +4,9 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactorySchemas;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
 import net.minecraft.resources.ResourceLocation;
@@ -19,12 +20,9 @@ public final class StaticVectorDefinition {
     static final ResourceLocation VELOCITY_ID = id("vector_velocity");
     static final ResourceLocation RAW_GROUP_ID = id("vector_raw_group");
 
-    static final OpDefinition DIRECTION = definition(DIRECTION_ID,
-            OpInputMatcher.rune("arrow"), VectorDefinitionSupport.staticAccepted());
-    static final OpDefinition VELOCITY = definition(VELOCITY_ID,
-            OpInputMatcher.rune("arrow_up"), VectorDefinitionSupport.staticAccepted());
-    static final OpDefinition RAW_GROUP = definition(RAW_GROUP_ID,
-            OpInputMatcher.rawGroup(), VectorDefinitionSupport.rawGroupAccepted());
+    static final OpDefinition DIRECTION = definition(DIRECTION_ID);
+    static final OpDefinition VELOCITY = definition(VELOCITY_ID);
+    static final OpDefinition RAW_GROUP = definition(RAW_GROUP_ID);
 
     private StaticVectorDefinition() {}
 
@@ -41,54 +39,30 @@ public final class StaticVectorDefinition {
         };
     }
 
-    private static OpDefinition definition(ResourceLocation id, OpInputMatcher requiredInput,
-                                           List<OpInputMatcher> accepted) {
-        return new OpDefinition() {
-            @Override
-            public ResourceLocation id() {
-                return id;
-            }
-
-            @Override
-            public List<OpInputMatcher> match() {
-                return List.of(requiredInput);
-            }
-
-            @Override
-            public List<OpInputMatcher> accepted() {
-                return accepted;
-            }
-
-            @Override
-            public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                     List<OpInput> matchedInputs,
-                                                     List<OpInput> inputs) {
-                return compile(OpResolveContext.forVector(boundary), boundary, matchedInputs, inputs);
-            }
-
-            @Override
-            public CompileResult<CompiledOp> compile(OpResolveContext context,
-                                                     PositionedGlyph boundary,
-                                                     List<OpInput> matchedInputs,
-                                                     List<OpInput> inputs) {
-                OpResolveContext effectiveContext = context == null
-                        ? OpResolveContext.forVector(boundary) : context;
-                CompileResult<List<VectorComposition.Input>> resolved = VectorInputCompiler.all(
-                        boundary, inputs, VectorDefinitionSupport.compiler(), effectiveContext);
-                if (resolved instanceof CompileResult.Failure<
-                        List<VectorComposition.Input>> failure) {
-                    return new CompileResult.Failure<>(failure.diagnostics());
-                }
-                return new CompileResult.Success<>(new StaticVectorOp(
-                        id, boundary, inputs, 0,
-                        ((CompileResult.Success<List<VectorComposition.Input>>) resolved).value(),
-                        VectorDefinitionSupport.containsRune(inputs, "curl"),
-                        VectorOp.secretScale(inputs),
-                        VectorDefinitionSupport.containsRune(inputs, "revert")));
-            }
-        };
+    private static OpDefinition definition(ResourceLocation id) {
+        return FactoryOpDefinition.builder(id)
+                .schema(FactorySchemas.schemaFor(id))
+                .compile((context, boundary, matchedInputs, inputs, arguments) -> {
+                    OpResolveContext effectiveContext = context == null
+                            ? OpResolveContext.forVector(boundary) : context;
+                    CompileResult<List<VectorComposition.Input>> resolved =
+                            VectorInputCompiler.all(
+                                    boundary, inputs, VectorDefinitionSupport.compiler(),
+                                    effectiveContext);
+                    if (resolved instanceof CompileResult.Failure<
+                            List<VectorComposition.Input>> failure) {
+                        return new CompileResult.Failure<>(failure.diagnostics());
+                    }
+                    return new CompileResult.Success<>(new StaticVectorOp(
+                            id, boundary, inputs, 0,
+                            ((CompileResult.Success<List<VectorComposition.Input>>) resolved)
+                                    .value(),
+                            VectorDefinitionSupport.containsRune(inputs, "curl"),
+                            VectorOp.secretScale(inputs),
+                            VectorDefinitionSupport.containsRune(inputs, "revert")));
+                })
+                .build();
     }
-
     private static StaticVectorOp.Term directionTerm(PositionedGlyph boundary,
                                                       PositionedGlyph glyph) {
         Vec3 world = glyph.front();

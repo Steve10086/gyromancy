@@ -1,6 +1,7 @@
 package com.astune.gyromancy.array.compile;
 
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
+import com.astune.gyromancy.array.compile.opfactory.OpFactorySchema;
 import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.OpResolveContext;
 import net.minecraft.resources.ResourceLocation;
@@ -14,6 +15,11 @@ public interface OpDefinition {
 
     default List<OpInputMatcher> accepted() {
         return List.of();
+    }
+
+    /** Optional static factory layout; registry wrappers fall back to built-in schemas. */
+    default OpFactorySchema factorySchema() {
+        return null;
     }
 
     CompileResult<CompiledOp> compile(PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs);

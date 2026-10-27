@@ -4,8 +4,8 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.symbol.SymbolCatalog;
@@ -36,28 +36,10 @@ public final class RotationOp extends OnEntityTickOp implements CompiledOp,
             Codec.INT.optionalFieldOf("elapsed_ticks", 0).forGetter(RotationOp::elapsedTicks)
     ).apply(instance, RotationOp::new));
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
-        }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("drain"));
-        }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(OpInputMatcher.rune("revert"));
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                                                 List<OpInput> inputs) {
-            return new CompileResult.Success<>(new RotationOp(boundary, matchedInputs, inputs));
-        }
-    };
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    new CompileResult.Success<>(new RotationOp(
+                            boundary, matchedInputs, inputs)));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;

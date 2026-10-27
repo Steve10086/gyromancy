@@ -22,7 +22,6 @@ import com.astune.gyromancy.compile.operator.RotationOp;
 import com.astune.gyromancy.compile.operator.PlacementEmitOp;
 import com.astune.gyromancy.compile.operator.WaterProjectileOp;
 import com.astune.gyromancy.compile.operator.WirelessOp;
-import com.astune.gyromancy.compile.position.SpacingOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -488,7 +487,7 @@ class ArrayNodeCompilerTest {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph inner = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph inner = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 4);
         PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 5);
         GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
                 group(inner, new SymbolNode(unsupported)));
@@ -508,7 +507,7 @@ class ArrayNodeCompilerTest {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph inner = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph inner = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 4);
         PositionedGlyph secret = glyph("secret_text_1", SymbolRole.PARAMETER_RUNE, 5);
         GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
                 group(inner, new SymbolNode(secret)));
@@ -522,75 +521,62 @@ class ArrayNodeCompilerTest {
     }
 
     @Test
-    void projectionClassifiesSpacingGroupAsPoseProviderWithoutRewritingInputs() {
+    void projectionRejectsAnExtraRawGroup() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 4);
-        PositionedGlyph quantity = glyph("secret_text_1", SymbolRole.PARAMETER_RUNE, 5);
-        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
-        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 7);
-        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 8);
+        PositionedGlyph sourceCircle = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph extraCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 5);
         GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
-                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity)),
-                group(sourceCircle, new SymbolNode(unsupported)));
+                group(sourceCircle, new SymbolNode(
+                        glyph("unsupported", SymbolRole.PARAMETER_RUNE, 6))),
+                group(extraCircle, new SymbolNode(
+                        glyph("unsupported", SymbolRole.PARAMETER_RUNE, 7))));
 
-        @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
+        assertInstanceOf(CompileResult.Failure.class,
                 ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
-        ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
-
-        assertEquals(1, root.positionOps().size());
-        assertInstanceOf(SpacingOp.class, root.positionOps().getFirst());
-        assertEquals(0.0F, root.sizeOverride());
-        // inputs() stays authored: the position group is not rewritten away.
-        assertEquals(4, root.inputs().size());
-        assertInstanceOf(OpInput.RawGroup.class, root.inputs().get(2));
-        assertInstanceOf(OpInput.RawGroup.class, root.inputs().get(3));
-        assertEquals(spacingCircle, ((OpInput.RawGroup) root.inputs().get(2)).boundary());
-        assertEquals(sourceCircle, ((OpInput.RawGroup) root.inputs().get(3)).boundary());
     }
 
     @Test
-    void projectionUsesNestedPlacementEmitterPositions() {
+    void projectionBindsPlainEmitAndOuterCircleSource() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
-        PositionedGlyph star = glyph("star", SymbolRole.CENTER_SYMBOL, 2);
+        PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
         PositionedGlyph emitterCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
         PositionedGlyph emitterSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 5);
-        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
-        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 7);
-        PositionedGlyph quantity = glyph("secret_text_5", SymbolRole.PARAMETER_RUNE, 8);
-        PositionedGlyph shapeCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 9);
-        PositionedGlyph shapeFix = glyph("fix", SymbolRole.PARAMETER_RUNE, 10);
-        PositionedGlyph emptyCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 11);
-        PositionedGlyph sizeLayerOne = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 12);
-        PositionedGlyph sizeBitOne = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 13);
-        PositionedGlyph sizeLayerTwo = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 14);
-        PositionedGlyph sizeBitTwo = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 15);
-        PositionedGlyph sizeLayerThree = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 16);
-        PositionedGlyph sizeBitThree = glyph("secret_text_13", SymbolRole.PARAMETER_RUNE, 17);
-        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 18);
-        PositionedGlyph projectedCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 19);
-        PositionedGlyph projectedStar = glyph("star", SymbolRole.CENTER_SYMBOL, 20);
-
-        GroupNode emitter = group(emitterCircle, new SymbolNode(emitterSplit),
-                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity),
-                        group(shapeCircle, new SymbolNode(shapeFix), group(emptyCircle),
-                                group(sizeLayerOne, new SymbolNode(sizeBitOne),
-                                        group(sizeLayerTwo, new SymbolNode(sizeBitTwo),
-                                                group(sizeLayerThree, new SymbolNode(sizeBitThree)))))));
-        GroupNode source = group(sourceCircle,
-                group(projectedCircle, new SymbolNode(projectedStar)));
-        GroupNode ast = group(outer, emitter, new SymbolNode(star), source, new SymbolNode(split));
+        PositionedGlyph sourceCircle = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 6);
+        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 7);
+        GroupNode emitter = group(emitterCircle, new SymbolNode(emitterSplit));
+        GroupNode source = group(sourceCircle, new SymbolNode(unsupported));
+        GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
+                emitter, source);
 
         @SuppressWarnings("unchecked")
         var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
                 ArrayNodeCompiler.compile(ast));
         ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
 
-        assertEquals(1, root.positionOps().size());
-        assertInstanceOf(SpacingOp.class, root.positionOps().getFirst());
+        assertTrue(root.inputs().stream().anyMatch(input -> input instanceof OpInput.Op op
+                && op.operator() instanceof PlacementEmitOp));
+        OpInput.RawGroup sourceInput = assertInstanceOf(OpInput.RawGroup.class,
+                root.inputs().get(3));
+        assertEquals(sourceCircle, sourceInput.boundary());
+    }
+
+    @Test
+    void projectionRejectsEmitWrappedInOuterCircleOne() {
+        PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
+        PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
+        PositionedGlyph emitterCircle = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph emitterSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 5);
+        PositionedGlyph sourceCircle = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 6);
+        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 7);
+        GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
+                group(emitterCircle, new SymbolNode(emitterSplit)),
+                group(sourceCircle, new SymbolNode(unsupported)));
+
+        assertInstanceOf(CompileResult.Failure.class, ArrayNodeCompiler.compile(ast));
     }
 
     @Test
@@ -599,7 +585,7 @@ class ArrayNodeCompilerTest {
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
         PositionedGlyph size = glyph("secret_text_9", SymbolRole.PARAMETER_RUNE, 4);
-        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 5);
+        PositionedGlyph sourceCircle = glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 5);
         PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 6);
         GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
                 new SymbolNode(size), group(sourceCircle, new SymbolNode(unsupported)));
@@ -609,26 +595,21 @@ class ArrayNodeCompilerTest {
                 ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
         ProjectionOp root = assertInstanceOf(ProjectionOp.class, success.value().root());
 
-        assertEquals(List.of(), root.positionOps());
         assertEquals(16.0F, root.sizeOverride());
     }
 
     @Test
-    void projectionRequiresASourceCircleEvenWhenAPositionGroupExists() {
+    void projectionRejectsPlainSourceGroup() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph star = glyph("star", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph split = glyph("split", SymbolRole.PARAMETER_RUNE, 3);
-        PositionedGlyph fix = glyph("fix", SymbolRole.PARAMETER_RUNE, 4);
-        PositionedGlyph quantity = glyph("secret_text_1", SymbolRole.PARAMETER_RUNE, 5);
-        PositionedGlyph spacingCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
+        PositionedGlyph sourceCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
+        PositionedGlyph unsupported = glyph("unsupported", SymbolRole.PARAMETER_RUNE, 5);
         GroupNode ast = group(outer, new SymbolNode(star), new SymbolNode(split),
-                group(spacingCircle, new SymbolNode(fix), new SymbolNode(quantity)));
+                group(sourceCircle, new SymbolNode(unsupported)));
 
-        @SuppressWarnings("unchecked")
-        var failure = (CompileResult.Failure<CompiledArray>) assertInstanceOf(CompileResult.Failure.class,
+        assertInstanceOf(CompileResult.Failure.class,
                 ArrayNodeCompiler.compile(ast, List.of(ProjectionOp.DEFINITION)));
-
-        assertEquals("missing_projection_source", failure.diagnostics().getFirst().code());
     }
 
     @Test
@@ -775,17 +756,10 @@ class ArrayNodeCompilerTest {
                 group(inner, new SymbolNode(unsupported)));
 
         @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
-                ArrayNodeCompiler.compile(ast));
+        CompileResult.Failure<CompiledArray> failure =
+                assertInstanceOf(CompileResult.Failure.class, ArrayNodeCompiler.compile(ast));
 
-        CompileResult<RuntimeModel> result = new LocalCompiler().compile(success.value());
-        CompileResult.Failure<RuntimeModel> failure =
-                assertInstanceOf(CompileResult.Failure.class, result);
-
-        assertEquals(CompileDiagnostic.RUNTIME_ERROR, failure.diagnostics().getFirst().code());
-        assertTrue(failure.diagnostics().stream()
-                        .anyMatch(diagnostic -> "missing_primary_element".equals(diagnostic.code())),
-                "the nested raw group failure must be carried into the runtime error");
+        assertEquals("missing_primary_element", failure.diagnostics().getFirst().code());
     }
 
     @Test
@@ -801,18 +775,14 @@ class ArrayNodeCompilerTest {
                         group(vectorCircle, new SymbolNode(unsupported))));
 
         @SuppressWarnings("unchecked")
-        var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
-                ArrayNodeCompiler.compile(ast));
+        CompileResult.Failure<CompiledArray> failure =
+                assertInstanceOf(CompileResult.Failure.class, ArrayNodeCompiler.compile(ast));
 
-        CompileResult<RuntimeModel> result = new LocalCompiler().compile(success.value());
-        CompileResult.Failure<RuntimeModel> failure =
-                assertInstanceOf(CompileResult.Failure.class, result);
-
-        assertEquals(CompileDiagnostic.RUNTIME_ERROR, failure.diagnostics().getFirst().code());
+        assertEquals("definition_rejected", failure.diagnostics().getFirst().code());
     }
 
     @Test
-    void nestedVectorClustersStayRawUntilStageTwo() {
+    void nestedVectorClustersResolveAtFactory() {
         PositionedGlyph outer = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph motion = glyph("motion", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph vectorCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 3);
@@ -826,16 +796,9 @@ class ArrayNodeCompilerTest {
         @SuppressWarnings("unchecked")
         var success = (CompileResult.Success<CompiledArray>) assertInstanceOf(CompileResult.Success.class,
                 ArrayNodeCompiler.compile(ast));
-        MomentumOp symbolic = assertInstanceOf(MomentumOp.class, success.value().root());
+        MomentumOp resolved = assertInstanceOf(MomentumOp.class, success.value().root());
 
-        // Stage 1 keeps the multi-layer vector cluster as a legally matched
-        // raw structure; no VectorOp exists yet.
-        assertEquals(List.of(), symbolic.velocityInputs());
-        assertTrue(symbolic.inputs().stream().anyMatch(OpInput.RawGroup.class::isInstance),
-                "the nested vector cluster must survive stage 1 as a raw group");
-
-        // Stage 2 recursively compiles the cluster into real VectorOps.
-        MomentumOp resolved = assertInstanceOf(MomentumOp.class, materializedRoot(success.value()));
+        // The factory resolves the nested vector cluster into VectorOps.
         assertEquals(1, resolved.velocityInputs().size());
     }
 
@@ -854,6 +817,55 @@ class ArrayNodeCompilerTest {
         assertEquals(4.0, success.value().manaElements().at(ElementType.MANA), 1.0E-9);
     }
 
+    @Test
+    void loopRequiresExactlyOnePersistentChild() {
+        PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph loop = glyph("loop", SymbolRole.PARAMETER_RUNE, 2);
+        assertInstanceOf(CompileResult.Failure.class,
+                ArrayNodeCompiler.compile(group(circle, new SymbolNode(loop))));
+
+        PositionedGlyph firstCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 3);
+        PositionedGlyph firstFire = glyph("fire", SymbolRole.CENTER_SYMBOL, 4);
+        PositionedGlyph secondCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 5);
+        PositionedGlyph secondFire = glyph("fire", SymbolRole.CENTER_SYMBOL, 6);
+        assertInstanceOf(CompileResult.Failure.class,
+                ArrayNodeCompiler.compile(group(circle, new SymbolNode(loop),
+                        group(firstCircle, new SymbolNode(firstFire)),
+                        group(secondCircle, new SymbolNode(secondFire)))));
+    }
+
+    @Test
+    void momentumAcceptsMultipleVectorInputsButOnlyOneNestedMomentum() {
+        PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
+        PositionedGlyph motion = glyph("motion", SymbolRole.PARAMETER_RUNE, 2);
+        PositionedGlyph firstVector = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 3);
+        PositionedGlyph firstArrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 4);
+        PositionedGlyph secondVector = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 5);
+        PositionedGlyph secondArrowUp = glyph("arrow_up", SymbolRole.PARAMETER_RUNE, 6);
+        GroupNode multipleVectors = group(circle, new SymbolNode(motion),
+                group(firstVector, new SymbolNode(firstArrow)),
+                group(secondVector, new SymbolNode(secondArrowUp)));
+        @SuppressWarnings("unchecked")
+        var vectorSuccess = (CompileResult.Success<CompiledArray>) assertInstanceOf(
+                CompileResult.Success.class, ArrayNodeCompiler.compile(multipleVectors));
+        MomentumOp vectorMomentum = assertInstanceOf(MomentumOp.class,
+                vectorSuccess.value().root());
+        assertEquals(2, vectorMomentum.velocityInputs().size());
+
+        PositionedGlyph firstMomentum = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 7);
+        PositionedGlyph firstMotion = glyph("motion", SymbolRole.PARAMETER_RUNE, 8);
+        PositionedGlyph firstInnerArrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 9);
+        PositionedGlyph secondMomentum = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 10);
+        PositionedGlyph secondMotion = glyph("motion", SymbolRole.PARAMETER_RUNE, 11);
+        PositionedGlyph secondInnerArrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 12);
+        GroupNode multipleAcceleration = group(circle, new SymbolNode(motion),
+                group(firstMomentum, new SymbolNode(firstMotion),
+                        new SymbolNode(firstInnerArrow)),
+                group(secondMomentum, new SymbolNode(secondMotion),
+                        new SymbolNode(secondInnerArrow)));
+        assertInstanceOf(CompileResult.Failure.class,
+                ArrayNodeCompiler.compile(multipleAcceleration));
+    }
     private static ManaElements mana(double mana) {
         double[] values = new double[ElementType.COUNT];
         values[ElementType.MANA.ordinal()] = mana;

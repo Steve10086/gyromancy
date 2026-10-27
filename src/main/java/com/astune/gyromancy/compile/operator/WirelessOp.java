@@ -10,8 +10,8 @@ import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.MissingDependency;
 import com.astune.gyromancy.array.compile.OpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.OpInputMatcher;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.compile.SourceFrameRef;
 import com.astune.gyromancy.array.compile.StaticResolveContext;
@@ -45,47 +45,28 @@ public final class WirelessOp implements PersistentOp, DynamicStructure {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "wireless");
 
-    private static final List<OpInputMatcher> SOURCE_MATCHERS = List.of(
-            OpInputMatcher.boundary(SymbolRole.OUTER_CIRCLE),
-            OpInputMatcher.rawGroup(SymbolRole.OUTER_CIRCLE));
+    public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
+            (context, boundary, matchedInputs, inputs, arguments) ->
+                    WirelessOp.create(boundary, matchedInputs, inputs));
 
-    public static final OpDefinition DEFINITION = new OpDefinition() {
-        @Override
-        public ResourceLocation id() {
-            return ID;
+    private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
+                                                    List<OpInput> matchedInputs,
+                                                    List<OpInput> inputs) {
+        List<GroupNode> sources = directSourceGroups(inputs);
+        if (sources.size() > 1) {
+            return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                    "ambiguous_wireless_source",
+                    "Wireless accepts at most one direct outer-circle source")));
         }
-
-        @Override
-        public List<OpInputMatcher> match() {
-            return List.of(OpInputMatcher.rune("space"), OpInputMatcher.secretText());
+        List<SecretText> secretTexts = secretTexts(inputs);
+        if (secretTexts.isEmpty()) {
+            return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                    "missing_wireless_key", "Wireless requires at least one secret-text rune")));
         }
-
-        @Override
-        public List<OpInputMatcher> accepted() {
-            return List.of(OpInputMatcher.secretText(),
-                    SOURCE_MATCHERS.getFirst(), SOURCE_MATCHERS.getLast());
-        }
-
-        @Override
-        public CompileResult<CompiledOp> compile(PositionedGlyph boundary,
-                                                  List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-            List<GroupNode> sources = directSourceGroups(inputs);
-            if (sources.size() > 1) {
-                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
-                        "ambiguous_wireless_source",
-                        "Wireless accepts at most one direct outer-circle source")));
-            }
-            List<SecretText> secretTexts = secretTexts(inputs);
-            if (secretTexts.isEmpty()) {
-                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
-                        "missing_wireless_key", "Wireless requires at least one secret-text rune")));
-            }
-            return new CompileResult.Success<>(new WirelessOp(boundary, matchedInputs, inputs,
-                    WirelessRegistry.keyFor(secretTexts),
-                    sources.isEmpty() ? null : sources.getFirst()));
-        }
-    };
+        return new CompileResult.Success<>(new WirelessOp(boundary, matchedInputs, inputs,
+                WirelessRegistry.keyFor(secretTexts),
+                sources.isEmpty() ? null : sources.getFirst()));
+    }
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;

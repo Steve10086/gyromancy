@@ -9,6 +9,7 @@ import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.array.compile.SymbolNode;
+import com.astune.gyromancy.compile.operator.EmitOp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -28,6 +29,14 @@ class OpFactoryBinderTest {
             .parameter(OpFactoryParameter.shape("shape", 0, 1))
             .parameter(OpFactoryParameter.vector("vector", 0, 1))
             .queue("structure", "shape", "vector")
+            .build();
+
+    private static final OpFactorySchema PROJECTION = OpFactorySchema.builder()
+            .parameter(OpFactoryParameter.compiled("emit", EmitOp.class, 0, 1))
+            .parameter(OpFactoryParameter.rawGroup("source", 1, 1,
+                    group -> group.boundary() != null
+                            && group.boundary().role() == SymbolRole.OUTER_CIRCLE))
+            .queue("projection", "emit", "source")
             .build();
 
     @Test
@@ -62,6 +71,28 @@ class OpFactoryBinderTest {
         CompileResult<OpFactoryArguments> unknownResult = new OpFactoryBinder(SCHEMA).bind(
                 List.of(new OpInput.RawGroup(unknown, List.of())));
         assertTrue(unknownResult instanceof CompileResult.Failure);
+    }
+
+    @Test
+    void queuedRawGroupAfterCompiledMemberDoesNotBindAtPlainOrdinal() {
+        GroupNode plain = group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1));
+
+        CompileResult<OpFactoryArguments> result = new OpFactoryBinder(PROJECTION).bind(
+                List.of(new OpInput.RawGroup(plain, List.of())));
+
+        assertTrue(result instanceof CompileResult.Failure);
+    }
+
+    @Test
+    void queuedRawGroupBindsAtItsDeclaredOrdinal() {
+        GroupNode wrapped = group(glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 1));
+
+        CompileResult<OpFactoryArguments> result = new OpFactoryBinder(PROJECTION).bind(
+                List.of(new OpInput.RawGroup(wrapped, List.of())));
+
+        OpFactoryArguments arguments = assertInstanceOf(OpFactoryArguments.class,
+                assertInstanceOf(CompileResult.Success.class, result).value());
+        assertEquals(1, arguments.first("source").orElseThrow().markerOrdinal());
     }
 
     private static GroupNode group(PositionedGlyph boundary, ArrayNode... children) {

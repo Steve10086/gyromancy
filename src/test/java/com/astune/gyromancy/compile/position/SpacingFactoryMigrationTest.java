@@ -106,8 +106,15 @@ class SpacingFactoryMigrationTest {
         PositionedGlyph quantity = glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 3);
         PositionedGlyph shapeCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 4);
         PositionedGlyph shapeFix = glyph("fix", SymbolRole.PARAMETER_RUNE, 5);
-        PositionedGlyph selector = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 6);
-        GroupNode shape = group(shapeCircle, new SymbolNode(shapeFix), group(selector));
+        PositionedGlyph shapeSplit = glyph("split", SymbolRole.PARAMETER_RUNE, 6);
+        GroupNode shape = group(shapeCircle, new SymbolNode(shapeFix),
+                new SymbolNode(shapeSplit),
+                group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 21),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 22))),
+                group(glyph("outer_circle_1", SymbolRole.OUTER_CIRCLE, 23),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 24))),
+                group(glyph("outer_circle_2", SymbolRole.OUTER_CIRCLE, 25),
+                        new SymbolNode(glyph("secret_text_3", SymbolRole.PARAMETER_RUNE, 26))));
 
         java.util.List<ArrayNode> children = new java.util.ArrayList<>();
         children.add(new SymbolNode(fix));
