@@ -31,6 +31,11 @@ public record OpFactoryArgument(
         };
     }
 
+    public OpFactoryArgument withCompiled(CompiledOp compiled) {
+        return new OpFactoryArgument(parameter, originalInput, payload, compiled,
+                markerOrdinal);
+    }
+
     public boolean draft() {
         return compiled == null;
     }

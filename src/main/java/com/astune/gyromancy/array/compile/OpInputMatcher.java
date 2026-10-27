@@ -11,8 +11,8 @@ import java.util.function.Predicate;
 public sealed interface OpInputMatcher permits OpInputMatcher.Rune, OpInputMatcher.RuneId,
         OpInputMatcher.Op, OpInputMatcher.BoundaryRole, OpInputMatcher.RawGroupRole,
         OpInputMatcher.RawGroup, OpInputMatcher.SecretTextRune,
-        OpInputMatcher.CompiledPredicate, OpInputMatcher.RawGroupPredicate,
-        OpInputMatcher.AnyOf {
+        OpInputMatcher.CompiledPredicate, OpInputMatcher.SourceGroupPredicate,
+        OpInputMatcher.RawGroupPredicate, OpInputMatcher.AnyOf {
     boolean matches(OpInput input);
 
     static OpInputMatcher rune(String symbolName) {
@@ -47,6 +47,10 @@ public sealed interface OpInputMatcher permits OpInputMatcher.Rune, OpInputMatch
 
     static OpInputMatcher opMatching(Predicate<CompiledOp> predicate) {
         return new CompiledPredicate(predicate);
+    }
+
+    static OpInputMatcher sourceGroupMatching(Predicate<GroupNode> predicate) {
+        return new SourceGroupPredicate(predicate);
     }
 
     static OpInputMatcher rawGroupMatching(Predicate<GroupNode> predicate) {
@@ -128,6 +132,19 @@ public sealed interface OpInputMatcher permits OpInputMatcher.Rune, OpInputMatch
         @Override
         public boolean matches(OpInput input) {
             return input instanceof OpInput.Op op && predicate.test(op.operator());
+        }
+    }
+
+    record SourceGroupPredicate(Predicate<GroupNode> predicate) implements OpInputMatcher {
+        public SourceGroupPredicate {
+            if (predicate == null) throw new IllegalArgumentException("predicate cannot be null");
+        }
+
+        @Override
+        public boolean matches(OpInput input) {
+            return input instanceof OpInput.Op op
+                    && op.sourceGroup() != null
+                    && predicate.test(op.sourceGroup());
         }
     }
 

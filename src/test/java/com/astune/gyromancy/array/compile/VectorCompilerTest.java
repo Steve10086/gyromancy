@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class VectorCompilerTest {
     @Test
-    void compilesCircleBoundedVectorAndLeavesNestedGroupsRaw() {
+    void compilesCircleBoundedVectorAndResolvesNestedGroupsAtFactory() {
         PositionedGlyph circle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1);
         PositionedGlyph arrow = glyph("arrow", SymbolRole.PARAMETER_RUNE, 2);
         PositionedGlyph nestedCircle = glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 3);
@@ -38,8 +38,8 @@ class VectorCompilerTest {
 
         StaticVectorOp vector = assertInstanceOf(StaticVectorOp.class,
                 assertInstanceOf(CompileResult.Success.class, result).value());
-        assertInstanceOf(OpInput.RawGroup.class, vector.inputs().get(1));
-        assertEquals(1, vector.inputs().stream()
+        assertInstanceOf(OpInput.Op.class, vector.inputs().get(1));
+        assertEquals(0, vector.inputs().stream()
                 .filter(OpInput.RawGroup.class::isInstance)
                 .count());
     }

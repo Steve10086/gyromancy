@@ -7,9 +7,6 @@ import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.compile.operator.CompiledOp;
-import com.astune.gyromancy.compile.operator.ShapeOp;
-import com.astune.gyromancy.compile.position.PositionOp;
-import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 
 import java.util.ArrayList;
@@ -86,16 +83,17 @@ public final class OpFactoryBinder {
         CompiledOp operator = input.operator();
         int marker = markerOf(input);
         for (OpFactoryParameter parameter : schema.parameters()) {
-            boolean match = switch (parameter.kind()) {
-                case SHAPE -> operator instanceof ShapeOp
-                        && parameter.compiledFilter().test(operator);
-                case VECTOR -> operator instanceof VectorOp
-                        && parameter.compiledFilter().test(operator);
-                case POSITION -> operator instanceof PositionOp
-                        && parameter.compiledFilter().test(operator);
-                case COMPILED -> parameter.compiledFilter().test(operator);
-                default -> false;
-            };
+            boolean match;
+            if (parameter.compilerClass() != null) {
+                match = parameter.outputType().isInstance(operator);
+            } else {
+                match = switch (parameter.kind()) {
+                    case SOURCE -> input.sourceGroup() != null
+                            && parameter.groupFilter().test(input.sourceGroup());
+                    case COMPILED -> parameter.compiledFilter().test(operator);
+                    default -> false;
+                };
+            }
             if (!match) continue;
 
             OpFactoryQueue queue = schema.queueFor(parameter.name()).orElse(null);
@@ -137,14 +135,14 @@ public final class OpFactoryBinder {
 
     private List<OpFactoryParameter> plainGroupParameters(GroupNode group) {
         List<OpFactoryParameter> queueMembers = schema.queueMembersAt(0).stream()
-                .filter(parameter -> isGroupParameter(parameter.kind()))
+                .filter(OpFactoryBinder::isGroupParameter)
                 .filter(parameter -> parameter.groupFilter().test(group))
                 .toList();
         if (!queueMembers.isEmpty()) return queueMembers;
 
         List<OpFactoryParameter> ungrouped = new ArrayList<>();
         for (OpFactoryParameter parameter : schema.parameters()) {
-            if (isGroupParameter(parameter.kind())
+            if (isGroupParameter(parameter)
                     && schema.queueFor(parameter.name()).isEmpty()
                     && parameter.groupFilter().test(group)) {
                 ungrouped.add(parameter);
@@ -153,11 +151,10 @@ public final class OpFactoryBinder {
         return ungrouped;
     }
 
-    private static boolean isGroupParameter(OpFactoryParameterKind kind) {
-        return switch (kind) {
-            case SHAPE, VECTOR, POSITION, RAW_GROUP -> true;
-            default -> false;
-        };
+    private static boolean isGroupParameter(OpFactoryParameter parameter) {
+        if (parameter.compilerClass() != null) return true;
+        return parameter.kind() == OpFactoryParameterKind.SOURCE
+                || parameter.kind() == OpFactoryParameterKind.RAW_GROUP;
     }
 
     private static CompileResult<OpFactoryParameter> unique(

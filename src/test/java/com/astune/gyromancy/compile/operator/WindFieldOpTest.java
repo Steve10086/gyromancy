@@ -36,7 +36,7 @@ class WindFieldOpTest {
         assertTrue(WindFieldOp.DEFINITION.accepted().stream().anyMatch(m -> m.matches(revert)));
         assertTrue(WindFieldOp.DEFINITION.accepted().stream().noneMatch(m -> m.matches(arrowUp)));
         assertTrue(WindFieldOp.DEFINITION.accepted().stream()
-                .anyMatch(m -> m.matches(new OpInput.Op(new MomentumOp(List.of())))));
+                .noneMatch(m -> m.matches(new OpInput.Op(new MomentumOp(List.of())))));
     }
 
     @Test
@@ -67,7 +67,8 @@ class WindFieldOpTest {
     void requiresAtLeastOneArrowAndMapsEnergyToWindForce() {
         OpInput.Rune wind = new OpInput.Rune(glyph("wind", SymbolRole.CENTER_SYMBOL,
                 1, new Vec3(0.0, 0.0, 1.0), 1.0));
-        CompileResult<CompiledOp> result = WindFieldOp.create(wind.glyph(), List.of(wind), List.of(wind));
+        CompileResult<CompiledOp> result = WindFieldOp.DEFINITION.compile(
+                wind.glyph(), List.of(wind), List.of(wind));
         assertInstanceOf(CompileResult.Failure.class, result);
         assertEquals(0.0, WindFieldPushOp.forceFor(0.0));
         assertEquals(0.7, WindFieldPushOp.forceFor(7.0), 1.0E-9);
@@ -81,10 +82,11 @@ class WindFieldOpTest {
         OpInput.Rune wind = new OpInput.Rune(boundary);
         OpInput.Rune arrow = new OpInput.Rune(glyph("arrow", SymbolRole.PARAMETER_RUNE,
                 2, new Vec3(0.0, 0.0, 1.0), 1.0));
-        CompileResult<CompiledOp> result = WindFieldOp.create(boundary, List.of(wind),
+        CompileResult<CompiledOp> result = WindFieldOp.DEFINITION.compile(boundary,
+                List.of(wind),
                 List.of(wind, arrow, new OpInput.Op(new MomentumOp(List.of()))));
         CompileResult.Failure<CompiledOp> failure = assertInstanceOf(CompileResult.Failure.class, result);
-        assertEquals("field_rejects_momentum", failure.diagnostics().getFirst().code());
+        assertEquals("factory_unknown_parameter", failure.diagnostics().getFirst().code());
     }
 
     private static PositionedGlyph glyph(String name, SymbolRole role, int id,

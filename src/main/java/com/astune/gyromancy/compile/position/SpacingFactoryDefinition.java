@@ -10,6 +10,8 @@ import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryParameter;
 import com.astune.gyromancy.array.compile.opfactory.OpFactorySchema;
+import com.astune.gyromancy.compile.operator.ShapeOp;
+import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import net.minecraft.resources.ResourceLocation;
@@ -67,14 +69,22 @@ public final class SpacingFactoryDefinition {
         }
 
         boolean reverted = !arguments.all("revert").isEmpty();
-        OpFactoryArgument shape = arguments.first("shape").orElse(null);
-        OpFactoryArgument vector = arguments.first("vector").orElse(null);
+        OpFactoryArgument shapeArgument = arguments.first("shape").orElse(null);
+        OpFactoryArgument vectorArgument = arguments.first("vector").orElse(null);
+        ShapeOp shape = shapeArgument == null
+                ? null : (ShapeOp) shapeArgument.compiled();
+        VectorOp vector = vectorArgument == null
+                ? null : (VectorOp) vectorArgument.compiled();
+        if (shapeArgument != null && shape == null) {
+            return failure("invalid_spacing_shape",
+                    "Factory shape parameter did not compile as a ShapeOp");
+        }
+        if (vectorArgument != null && vector == null) {
+            return failure("invalid_spacing_vector",
+                    "Factory vector parameter did not compile as a VectorOp");
+        }
         return new CompileResult.Success<>(new SpacingFactoryBinding(
-                shape == null ? null : shape.originalInput(),
-                shape == null ? null : shape.payload(),
-                vector == null ? null : vector.originalInput(),
-                vector == null ? null : vector.payload(),
-                quantity, reverted));
+                shape, vector, quantity, reverted));
     }
 
     private static ResourceLocation id(String path) {

@@ -3,18 +3,18 @@ package com.astune.gyromancy.compile.operator;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
+import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.api.effect.MagicEffect;
 import com.astune.gyromancy.compile.position.PositionContext;
-import com.astune.gyromancy.compile.position.PositionInputCompiler;
 import com.astune.gyromancy.compile.position.PositionOp;
-import com.astune.gyromancy.compile.position.PositionOpDefinitions;
 import com.astune.gyromancy.compile.position.PositionValue;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import net.minecraft.resources.ResourceLocation;
@@ -32,46 +32,86 @@ public final class PlacementEmitOp extends EmitOp {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "placement_emit");
     private static final ResourceLocation ENTRY_SYMBOL =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "split");
-    private static final PositionCompiler POSITION_COMPILER =
-            new PositionCompiler(PositionOpDefinitions.definitions());
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
-                    PlacementEmitOp.create(context, boundary, matchedInputs, inputs));
+                    PlacementEmitOp.create(boundary, matchedInputs, inputs, arguments));
 
-    private static CompileResult<CompiledOp> create(OpResolveContext context,
-                                                    PositionedGlyph boundary,
+    private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
                                                     List<OpInput> matchedInputs,
-                                                    List<OpInput> inputs) {
-        CompileResult<List<OpInput.Op>> compiledPositions = PositionInputCompiler.compileGroups(
-                inputs, POSITION_COMPILER,
-                OpResolveContext.forPosition(boundary));
-        if (compiledPositions instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
-            return new CompileResult.Failure<>(failure.diagnostics());
+                                                    List<OpInput> inputs,
+                                                    OpFactoryArguments arguments) {
+        List<PositionOp> positions = new ArrayList<>();
+        for (OpFactoryArgument argument : arguments.all("positions")) {
+            if (!(argument.compiled() instanceof PositionOp position)) {
+                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                        "invalid_placement_position",
+                        "Factory position parameter did not compile as a PositionOp")));
+            }
+            positions.add(position);
         }
 
-        List<OpInput> resolvedInputs = new ArrayList<>();
-        boolean dynamic = false;
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.RawGroup
-                    || input instanceof OpInput.Op op
-                    && op.operator() instanceof PositionOp) continue;
-            if (input instanceof OpInput.Rune rune
-                    && "loop".equals(rune.symbolName())) {
-                dynamic = true;
+        List<OpInput> resolvedInputs = List.copyOf(inputs);
+        List<OpInput.Rune> arrows = new ArrayList<>();
+        for (String name : List.of("arrow", "arrow_up")) {
+            for (OpFactoryArgument argument : arguments.all(name)) {
+                if (argument.originalInput() instanceof OpInput.Rune rune) arrows.add(rune);
             }
-            resolvedInputs.add(input);
         }
-        resolvedInputs.addAll(((CompileResult.Success<List<OpInput.Op>>) compiledPositions).value());
+        List<Integer> positionIndices = indicesOfOperators(resolvedInputs, positions);
+        List<Integer> arrowIndices = indicesOf(resolvedInputs, arrows);
         return new CompileResult.Success<>(new PlacementEmitOp(
-                boundary, matchedInputs, resolvedInputs, dynamic));
+                boundary, matchedInputs, resolvedInputs, arrows, positions,
+                positionIndices, arrowIndices, arguments.has("loop")));
     }
 
+    private static List<Integer> indicesOfOperators(List<OpInput> inputs,
+                                                    List<PositionOp> positions) {
+        List<Integer> indices = new ArrayList<>();
+        for (PositionOp position : positions) {
+            int index = -1;
+            for (int i = 0; i < inputs.size(); i++) {
+                if (inputs.get(i) instanceof OpInput.Op op
+                        && op.operator() == position) {
+                    index = i;
+                    break;
+                }
+            }
+            indices.add(index);
+        }
+        return List.copyOf(indices);
+    }
+
+    private static List<Integer> indicesOf(List<OpInput> inputs, List<? extends OpInput> targets) {
+        List<Integer> indices = new ArrayList<>();
+        for (OpInput target : targets) {
+            int index = -1;
+            for (int i = 0; i < inputs.size(); i++) {
+                if (inputs.get(i) == target) {
+                    index = i;
+                    break;
+                }
+            }
+            indices.add(index);
+        }
+        return List.copyOf(indices);
+    }
+
+    private final List<OpInput.Rune> arrows;
+    private final List<PositionOp> positions;
+    private final List<Integer> positionIndices;
+    private final List<Integer> arrowIndices;
     private final boolean dynamic;
 
     private PlacementEmitOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                            List<OpInput> inputs, boolean dynamic) {
+                            List<OpInput> inputs, List<OpInput.Rune> arrows,
+                            List<PositionOp> positions, List<Integer> positionIndices,
+                            List<Integer> arrowIndices, boolean dynamic) {
         super(ID, boundary, matchedInputs, inputs);
+        this.arrows = List.copyOf(arrows);
+        this.positions = List.copyOf(positions);
+        this.positionIndices = List.copyOf(positionIndices);
+        this.arrowIndices = List.copyOf(arrowIndices);
         this.dynamic = dynamic;
     }
 
@@ -82,29 +122,31 @@ public final class PlacementEmitOp extends EmitOp {
 
     @Override
     public PlacementEmitOp copyWithInputs(List<OpInput> inputs) {
-        boolean dynamic = inputs.stream()
-                .filter(OpInput.Rune.class::isInstance)
-                .map(OpInput.Rune.class::cast)
-                .anyMatch(rune -> "loop".equals(rune.symbolName()));
-        return new PlacementEmitOp(boundary(), matchedInputs(), inputs, dynamic);
+        List<PositionOp> positions = new ArrayList<>(positionIndices.size());
+        for (int index : positionIndices) {
+            if (index < 0 || index >= inputs.size()
+                    || !(inputs.get(index) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof PositionOp position)) {
+                throw new IllegalStateException("Placement position binding moved");
+            }
+            positions.add(position);
+        }
+        List<OpInput.Rune> arrows = new ArrayList<>(arrowIndices.size());
+        for (int index : arrowIndices) {
+            if (index < 0 || index >= inputs.size()
+                    || !(inputs.get(index) instanceof OpInput.Rune rune)) {
+                throw new IllegalStateException("Placement arrow binding moved");
+            }
+            arrows.add(rune);
+        }
+        return new PlacementEmitOp(boundary(), matchedInputs(), inputs, arrows,
+                positions, positionIndices, arrowIndices, dynamic);
     }
 
     @Override
     public List<Emission> transformEmissions(List<Emission> emissions,
                                              OpRuntimeContext context) {
-        List<OpInput.Rune> arrows = inputs().stream()
-                .filter(OpInput.Rune.class::isInstance)
-                .map(OpInput.Rune.class::cast)
-                .filter(rune -> rune.symbolName().equals("arrow")
-                        || rune.symbolName().equals("arrow_up"))
-                .toList();
-        List<PositionOp> positions = inputs().stream()
-                .filter(OpInput.Op.class::isInstance)
-                .map(OpInput.Op.class::cast)
-                .map(OpInput.Op::operator)
-                .filter(PositionOp.class::isInstance)
-                .map(PositionOp.class::cast)
-                .toList();
+
         if (emissions.isEmpty() || boundary() == null
                 || (arrows.isEmpty() && positions.isEmpty())) {
             return List.copyOf(emissions);

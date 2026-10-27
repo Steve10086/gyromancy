@@ -7,10 +7,10 @@ import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
-import com.astune.gyromancy.array.compile.PositionCompiler;
 import com.astune.gyromancy.compile.operator.CompiledOp;
-import com.astune.gyromancy.compile.operator.OpResolveContext;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -35,53 +35,71 @@ public final class EngagingOp extends PositionOp {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "engaging");
     private static final ResourceLocation ENGAGING_SYMBOL =
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "engaging");
-    /**
-     * Built lazily: {@link PositionOpDefinitions} creates this definition, so
-     * a static compiler here would recurse into its own class initialization.
-     */
-    private static final class CompilerHolder {
-        private static final PositionCompiler INSTANCE =
-                new PositionCompiler(PositionOpDefinitions.definitions());
-    }
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) -> {
-                CompileResult<List<OpInput.Op>> compiled = PositionInputCompiler.compileGroups(
-                        inputs, CompilerHolder.INSTANCE,
-                        OpResolveContext.forPosition(boundary));
-                if (compiled instanceof CompileResult.Failure<List<OpInput.Op>> failure) {
-                    return new CompileResult.Failure<>(failure.diagnostics());
-                }
-
-                List<OpInput> resolved = new ArrayList<>();
-                boolean reverted = false;
-                for (OpInput input : inputs) {
-                    if (input instanceof OpInput.Rune rune) {
-                        if ("engaging".equals(rune.symbolName())) continue;
-                        if ("revert".equals(rune.symbolName())) reverted = true;
-                        resolved.add(input);
+                List<OpInput.Op> positions = new ArrayList<>();
+                for (OpFactoryArgument argument : arguments.all("positions")) {
+                    if (!(argument.compiled() instanceof PositionOp position)) {
+                        return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                                "invalid_engaging_position",
+                                "Factory position parameter did not compile as a PositionOp")));
                     }
+                    positions.add(new OpInput.Op(position, argument.sourceGroup()));
                 }
-                resolved.addAll(((CompileResult.Success<List<OpInput.Op>>) compiled).value());
-                if (resolved.stream().noneMatch(input -> input instanceof OpInput.Op op
-                        && op.operator() instanceof PositionOp)) {
+                if (positions.isEmpty()) {
                     return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                             "missing_engaging_source",
                             "Engaging requires at least one nested position group")));
                 }
+
+                List<OpInput> resolved = new ArrayList<>();
+                for (OpInput input : inputs) {
+                    if (input instanceof OpInput.Rune rune) {
+                        if ("engaging".equals(rune.symbolName())) continue;
+                        resolved.add(input);
+                    }
+                }
+                resolved.addAll(positions);
+                List<PositionOp> innerPositions = positions.stream()
+                        .map(input -> (PositionOp) input.operator())
+                        .toList();
+                List<Integer> positionIndices = indicesOf(resolved, positions);
                 return new CompileResult.Success<>(new EngagingOp(
-                        boundary, matchedInputs, resolved, reverted, null));
+                        boundary, matchedInputs, resolved,
+                        arguments.has("revert"), innerPositions, positionIndices, null));
             });
+
+    private static List<Integer> indicesOf(List<OpInput> inputs, List<OpInput.Op> targets) {
+        List<Integer> indices = new ArrayList<>();
+        for (OpInput target : targets) {
+            int index = -1;
+            for (int i = 0; i < inputs.size(); i++) {
+                if (inputs.get(i) == target) {
+                    index = i;
+                    break;
+                }
+            }
+            indices.add(index);
+        }
+        return List.copyOf(indices);
+    }
 
     private final List<OpInput> matchedInputs;
     private final boolean reverted;
+    private final List<PositionOp> positions;
+    private final List<Integer> positionIndices;
     private final PositionOp inner;
 
     private EngagingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                       List<OpInput> inputs, boolean reverted, PositionOp inner) {
+                       List<OpInput> inputs, boolean reverted,
+                       List<PositionOp> positions, List<Integer> positionIndices,
+                       PositionOp inner) {
         super(ID, boundary, inputs, SymbolCatalog.glyphColorFor(ENGAGING_SYMBOL));
         this.matchedInputs = List.copyOf(matchedInputs);
         this.reverted = reverted;
+        this.positions = List.copyOf(positions);
+        this.positionIndices = List.copyOf(positionIndices);
         this.inner = inner;
     }
 
@@ -92,7 +110,8 @@ public final class EngagingOp extends PositionOp {
                                     "EngagingOp has no serializable inner position"))),
             Codec.BOOL.optionalFieldOf("reverted", false).forGetter(op -> op.reverted)
     ).apply(instance, (serialized, reverted) -> new EngagingOp(
-            null, List.of(), List.of(), reverted, PositionOpSerialization.decode(serialized))));
+            null, List.of(), List.of(), reverted, List.of(), List.of(),
+            PositionOpSerialization.decode(serialized))));
 
     /**
      * Expands each nested position into an independent wrapper instance. A
@@ -103,13 +122,11 @@ public final class EngagingOp extends PositionOp {
     public List<PositionOp> instantiate(PositionContext activationContext) {
         if (inner != null) return List.of(this);
         List<PositionOp> instances = new ArrayList<>();
-        for (OpInput input : inputs()) {
-            if (!(input instanceof OpInput.Op op)
-                    || !(op.operator() instanceof PositionOp position)) continue;
+        for (PositionOp position : positions) {
             for (PositionOp nested : position.instantiate(activationContext)) {
                 List<OpInput> wrapped = List.of(new OpInput.Op(nested));
                 instances.add(new EngagingOp(boundary(), matchedInputs, wrapped,
-                        reverted, nested));
+                        reverted, List.of(nested), List.of(0), nested));
             }
         }
         return List.copyOf(instances);
@@ -134,15 +151,17 @@ public final class EngagingOp extends PositionOp {
 
     @Override
     public EngagingOp copyWithInputs(List<OpInput> inputs) {
-        return copy(inputs);
-    }
-
-    private EngagingOp copy(List<OpInput> inputs) {
-        boolean reverted = inputs.stream()
-                .filter(OpInput.Rune.class::isInstance)
-                .map(OpInput.Rune.class::cast)
-                .anyMatch(rune -> "revert".equals(rune.symbolName()));
-        return new EngagingOp(boundary(), matchedInputs, inputs, reverted, inner);
+        List<PositionOp> resolved = new ArrayList<>(positionIndices.size());
+        for (int index : positionIndices) {
+            if (index < 0 || index >= inputs.size()
+                    || !(inputs.get(index) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof PositionOp position)) {
+                throw new IllegalStateException("Engaging position binding moved");
+            }
+            resolved.add(position);
+        }
+        return new EngagingOp(boundary(), matchedInputs, inputs, reverted,
+                resolved, positionIndices, inner);
     }
 
     private static PositionContext.Reference reference(PositionContext context) {

@@ -7,7 +7,6 @@ import com.astune.gyromancy.array.compile.ArrayCompilePipeline;
 import com.astune.gyromancy.array.compile.ArrayNode;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.CompiledArray;
-import com.astune.gyromancy.array.compile.FactoryRuntimeParser;
 import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.LocalCompiler;
 import com.astune.gyromancy.array.compile.OpInput;
@@ -28,7 +27,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,19 +34,16 @@ class SpacingFactoryMigrationTest {
     @Test
     void factoryStructureResolvesShapeAndVectorBeforeTheLocalCompiler() {
         SpacingOp factory = compileFactorySpacing(true);
-        assertTrue(factory.needsFactoryResolution());
 
-        CompiledArray parsed = parse(factory);
-        SpacingOp resolved = assertInstanceOf(SpacingOp.class, parsed.root());
-        assertFalse(resolved.needsFactoryResolution());
-        assertTrue(resolved.inputs().stream()
+        assertTrue(factory.inputs().stream()
                 .anyMatch(input -> input instanceof OpInput.Op op
                         && op.operator() instanceof com.astune.gyromancy.compile.operator.ShapeOp));
-        assertTrue(resolved.inputs().stream()
+        assertTrue(factory.inputs().stream()
                 .anyMatch(input -> input instanceof OpInput.Op op
                         && op.operator() instanceof com.astune.gyromancy.compile.vector.VectorOp));
 
-        RuntimeModel runtime = materialize(parsed);
+        RuntimeModel runtime = materialize(new CompiledArray(
+                factory, factory.boundary(), List.of(), 0));
         assertInstanceOf(SpacingOp.class, runtime.root());
     }
 
@@ -64,19 +59,15 @@ class SpacingFactoryMigrationTest {
                 new OpInput.Rune(quantity),
                 new OpInput.RawGroup(oldVector, List.of()));
 
-        SpacingOp compiled = assertInstanceOf(SpacingOp.class,
-                assertInstanceOf(CompileResult.Success.class,
-                        SpacingFactoryDefinition.INSTANCE.compile(
-                                OpResolveContext.forPosition(circle), circle,
-                                List.of(new OpInput.Rune(fix)), inputs)).value());
-        CompileResult<CompiledArray> parsed = new FactoryRuntimeParser().parse(
-                new CompiledArray(compiled, circle, List.of(), 0));
+        CompileResult<CompiledOp> parsed = SpacingFactoryDefinition.INSTANCE.compile(
+                OpResolveContext.forPosition(circle), circle,
+                List.of(new OpInput.Rune(fix)), inputs);
 
         assertInstanceOf(CompileResult.Failure.class, parsed);
     }
 
     @Test
-    void pipelineRunsFactoryParserBeforeTheLocalCompiler() {
+    void pipelineResolvesFactoryParametersBeforeTheLocalCompiler() {
         GroupNode ast = factoryAst(true);
         StaticResolveContext context = new StaticResolveContext(
                 null, null, List.of(SpacingFactoryDefinition.INSTANCE), ast.boundary(), List.of());
@@ -86,7 +77,6 @@ class SpacingFactoryMigrationTest {
                                 .compileDetailed(ast, context, false)).value());
 
         SpacingOp runtime = assertInstanceOf(SpacingOp.class, result.runtimeModel().root());
-        assertFalse(runtime.needsFactoryResolution());
         assertTrue(runtime.inputs().stream()
                 .anyMatch(input -> input instanceof OpInput.Op op
                         && op.operator() instanceof com.astune.gyromancy.compile.operator.ShapeOp));
@@ -130,13 +120,6 @@ class SpacingFactoryMigrationTest {
     private static GroupNode vectorPayload(int firstId) {
         return group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, firstId),
                 new SymbolNode(glyph("arrow", SymbolRole.PARAMETER_RUNE, firstId + 1)));
-    }
-
-    private static CompiledArray parse(CompiledOp root) {
-        CompiledArray model = new CompiledArray(root, root.boundary(), List.of(), 0);
-        return assertInstanceOf(CompiledArray.class,
-                assertInstanceOf(CompileResult.Success.class,
-                        new FactoryRuntimeParser().parse(model)).value());
     }
 
     private static RuntimeModel materialize(CompiledArray model) {

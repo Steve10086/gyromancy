@@ -17,6 +17,10 @@ import java.util.List;
 public final class VectorCompiler extends GroupCompiler {
     public static final int MAX_DEPTH = 1;
 
+    public VectorCompiler() {
+        this(com.astune.gyromancy.compile.vector.VectorOpDefinitions.definitions());
+    }
+
     public VectorCompiler(Collection<? extends OpDefinition> definitions) {
         super(definitions, MAX_DEPTH);
     }

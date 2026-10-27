@@ -145,6 +145,8 @@ public final class OpHintCatalog {
                     Component.translatable(PREFIX + "matcher.secret_text");
             case OpInputMatcher.CompiledPredicate ignored ->
                     Component.translatable(PREFIX + "matcher.compiled");
+            case OpInputMatcher.SourceGroupPredicate ignored ->
+                    Component.translatable(PREFIX + "matcher.raw_group");
             case OpInputMatcher.RawGroupPredicate ignored ->
                     Component.translatable(PREFIX + "matcher.raw_group");
             case OpInputMatcher.AnyOf anyOf ->

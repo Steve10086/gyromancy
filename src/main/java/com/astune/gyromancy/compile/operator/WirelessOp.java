@@ -4,13 +4,14 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
-import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.MissingDependency;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.compile.SourceFrameRef;
@@ -47,25 +48,36 @@ public final class WirelessOp implements PersistentOp, DynamicStructure {
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
-                    WirelessOp.create(boundary, matchedInputs, inputs));
+                    WirelessOp.create(boundary, matchedInputs, inputs, arguments));
 
     private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
                                                     List<OpInput> matchedInputs,
-                                                    List<OpInput> inputs) {
-        List<GroupNode> sources = directSourceGroups(inputs);
+                                                    List<OpInput> inputs,
+                                                    OpFactoryArguments arguments) {
+        List<OpFactoryArgument> sources = arguments.all("source");
         if (sources.size() > 1) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "ambiguous_wireless_source",
                     "Wireless accepts at most one direct outer-circle source")));
         }
-        List<SecretText> secretTexts = secretTexts(inputs);
+        List<SecretText> secretTexts = new ArrayList<>();
+        for (OpFactoryArgument argument : arguments.all("key")) {
+            if (!(argument.originalInput() instanceof OpInput.Rune rune)) continue;
+            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
+            if (secret != null) secretTexts.add(secret.type());
+        }
         if (secretTexts.isEmpty()) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "missing_wireless_key", "Wireless requires at least one secret-text rune")));
         }
+        GroupNode source = sources.isEmpty() ? null : sources.getFirst().sourceGroup();
+        if (!sources.isEmpty() && source == null) {
+            return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                    "ambiguous_wireless_source",
+                    "Wireless source has no authored source group")));
+        }
         return new CompileResult.Success<>(new WirelessOp(boundary, matchedInputs, inputs,
-                WirelessRegistry.keyFor(secretTexts),
-                sources.isEmpty() ? null : sources.getFirst()));
+                WirelessRegistry.keyFor(secretTexts), source));
     }
 
     private final PositionedGlyph boundary;
@@ -205,28 +217,4 @@ public final class WirelessOp implements PersistentOp, DynamicStructure {
         }
     }
 
-    private static List<GroupNode> directSourceGroups(List<OpInput> inputs) {
-        List<GroupNode> sources = new ArrayList<>();
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.Op op && op.sourceGroup() != null
-                    && op.sourceGroup().boundary().role() == SymbolRole.OUTER_CIRCLE) {
-                sources.add(op.sourceGroup());
-            } else if (input instanceof OpInput.RawGroup raw
-                    && raw.boundary() != null
-                    && raw.boundary().role() == SymbolRole.OUTER_CIRCLE) {
-                sources.add(raw.group());
-            }
-        }
-        return List.copyOf(sources);
-    }
-
-    private static List<SecretText> secretTexts(List<OpInput> inputs) {
-        List<SecretText> secretTexts = new ArrayList<>();
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Rune rune)) continue;
-            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
-            if (secret != null) secretTexts.add(secret.type());
-        }
-        return List.copyOf(secretTexts);
-    }
 }

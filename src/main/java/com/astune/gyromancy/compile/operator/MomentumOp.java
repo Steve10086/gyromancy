@@ -10,12 +10,9 @@ import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
 import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.VectorCompiler;
 import com.astune.gyromancy.compile.vector.StaticVectorDefinition;
 import com.astune.gyromancy.compile.vector.VectorContext;
 import com.astune.gyromancy.compile.vector.VectorOp;
-import com.astune.gyromancy.compile.vector.VectorOpDefinitions;
-import com.astune.gyromancy.compile.operator.OpResolveContext;
 import com.astune.gyromancy.compile.vector.VectorOpSerialization;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import com.mojang.serialization.Codec;
@@ -40,8 +37,6 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
 
     private static final double MOMENTUM_SCALE = 1.0 / 10;
     private static final double DIRECTION_EPSILON = 1.0E-8;
-    private static final VectorCompiler VECTOR_COMPILER =
-            new VectorCompiler(VectorOpDefinitions.definitions());
     private static final double DRAIN_ROTATION_SCALE = 18.0;
 
     /**
@@ -145,31 +140,11 @@ public final class MomentumOp extends OnEntityTickOp implements CompiledOp,
                     MotionMode.DIRECT);
 
             for (OpFactoryArgument argument : arguments.all("vector")) {
-                OpInput original = argument.originalInput();
-                if (original instanceof OpInput.Op op
-                        && op.operator() instanceof VectorOp vector) {
-                    velocityInputs.add(new VectorInput(vector, MotionMode.DIRECT));
-                    continue;
-                }
-                if (original instanceof OpInput.RawGroup raw) {
-                    CompileResult<CompiledOp> compiled = VECTOR_COMPILER.compile(
-                            raw, OpResolveContext.forVector(boundary));
-                    if (compiled instanceof CompileResult.Success<CompiledOp> success
-                            && success.value() instanceof VectorOp vector) {
-                        velocityInputs.add(new VectorInput(vector, MotionMode.DIRECT));
-                        continue;
-                    }
-                    if (compiled instanceof CompileResult.Failure<CompiledOp> failure) {
-                        List<CompileDiagnostic> diagnostics = new ArrayList<>();
-                        diagnostics.addAll(failure.diagnostics());
-                        if (!raw.failures().isEmpty()) diagnostics.addAll(raw.failures());
-                        return new CompileResult.Failure<>(List.copyOf(diagnostics));
-                    }
+                if (!(argument.compiled() instanceof VectorOp vector)) {
                     return failure("invalid_momentum_vector",
-                            "Momentum vector did not compile as a VectorOp");
+                            "Momentum vector must be a compiled VectorOp");
                 }
-                return failure("invalid_momentum_vector",
-                        "Momentum vector must be a VectorOp or a raw vector group");
+                velocityInputs.add(new VectorInput(vector, MotionMode.DIRECT));
             }
 
             OpFactoryArgument acceleration = arguments.first("acceleration").orElse(null);

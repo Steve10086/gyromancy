@@ -10,6 +10,8 @@ import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -31,28 +33,40 @@ public final class WindFieldOp extends FieldOp {
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
-                    WindFieldOp.create(boundary, matchedInputs, inputs));
+                    WindFieldOp.create(boundary, matchedInputs, inputs, arguments));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
+    private final int shapeIndex;
 
     private WindFieldOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                        List<OpInput> inputs) {
-        super(ID, ElementType.WIND, boundary, matchedInputs, inputs);
+                        ShapeOp shape, int shapeIndex, List<OpInput> inputs) {
+        super(ID, ElementType.WIND, boundary, matchedInputs, shape, inputs);
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
+        this.shapeIndex = shapeIndex;
     }
 
     @Override
     public FieldOp copyWithInputs(List<OpInput> inputs) {
-        return new WindFieldOp(boundary, matchedInputs, inputs);
+        ShapeOp shape = shape();
+        if (shapeIndex >= 0) {
+            if (shapeIndex >= inputs.size()
+                    || !(inputs.get(shapeIndex) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof ShapeOp replacement)) {
+                throw new IllegalStateException("Wind field shape binding moved");
+            }
+            shape = replacement;
+        }
+        return new WindFieldOp(boundary, matchedInputs, shape, shapeIndex, inputs);
     }
 
     public static CompileResult<CompiledOp> create(PositionedGlyph boundary,
                                                     List<OpInput> matchedInputs,
-                                                    List<OpInput> inputs) {
+                                                    List<OpInput> inputs,
+                                                    OpFactoryArguments arguments) {
         if (primaryRune(matchedInputs) == null) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "missing_primary_element", "Wind fields require a wind rune")));
@@ -69,7 +83,28 @@ public final class WindFieldOp extends FieldOp {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "invalid_wind_direction", exception.getMessage())));
         }
-        return rejectUnsupportedInputs(new WindFieldOp(boundary, matchedInputs, inputs), inputs);
+        OpFactoryArgument shapeArgument = arguments.first("shape").orElse(null);
+        ShapeOp shape = null;
+        int shapeIndex = -1;
+        if (shapeArgument != null) {
+            if (!(shapeArgument.compiled() instanceof ShapeOp selected)) {
+                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                        "invalid_wind_shape", "Wind field shape must be a ShapeOp")));
+            }
+            shape = selected;
+            for (int index = 0; index < inputs.size(); index++) {
+                if (inputs.get(index) == shapeArgument.originalInput()) {
+                    shapeIndex = index;
+                    break;
+                }
+            }
+            if (shapeIndex < 0) {
+                return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
+                        "invalid_wind_shape", "Wind field shape is missing from direct inputs")));
+            }
+        }
+        return new CompileResult.Success<>(new WindFieldOp(
+                boundary, matchedInputs, shape, shapeIndex, inputs));
     }
 
     @Override

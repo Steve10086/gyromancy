@@ -47,6 +47,24 @@ class WirelessPublisherTreeTest {
         assertEquals("wireless:1:2:8", root.key());
     }
 
+    @Test
+    void compiledSourceGroupStillPublishesSource() {
+        GroupNode ast = group(circle(500),
+                rune("space", 501),
+                rune("secret_text_1", 502),
+                group(circle(503),
+                        new SymbolNode(glyph("fire", SymbolRole.CENTER_SYMBOL, 504)),
+                        rune("arrow", 505)));
+
+        CompileResult<CompiledArray> result = ArrayNodeCompiler.compile(ast);
+        CompileResult.Success<CompiledArray> success =
+                assertInstanceOf(CompileResult.Success.class, result);
+        WirelessOp root = assertInstanceOf(WirelessOp.class, success.value().root());
+
+        assertEquals(true, root.publishesSource());
+        assertEquals("wireless:1", root.key());
+    }
+
     private static GroupNode group(PositionedGlyph circle, ArrayNode... children) {
         return new GroupNode(circle, new SequenceNode(List.of(children)));
     }

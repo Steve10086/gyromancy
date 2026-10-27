@@ -8,7 +8,6 @@ import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactorySchemas;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.compile.operator.CompiledOp;
-import com.astune.gyromancy.compile.operator.OpResolveContext;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
@@ -43,12 +42,8 @@ public final class StaticVectorDefinition {
         return FactoryOpDefinition.builder(id)
                 .schema(FactorySchemas.schemaFor(id))
                 .compile((context, boundary, matchedInputs, inputs, arguments) -> {
-                    OpResolveContext effectiveContext = context == null
-                            ? OpResolveContext.forVector(boundary) : context;
                     CompileResult<List<VectorComposition.Input>> resolved =
-                            VectorInputCompiler.all(
-                                    boundary, inputs, VectorDefinitionSupport.compiler(),
-                                    effectiveContext);
+                            VectorInputCompiler.boundAll(boundary, arguments);
                     if (resolved instanceof CompileResult.Failure<
                             List<VectorComposition.Input>> failure) {
                         return new CompileResult.Failure<>(failure.diagnostics());

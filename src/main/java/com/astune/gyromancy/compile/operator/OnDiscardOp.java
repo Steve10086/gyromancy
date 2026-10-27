@@ -3,15 +3,16 @@ package com.astune.gyromancy.compile.operator;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
-import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
 import com.astune.gyromancy.symbol.SymbolCatalog;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Attaches entity effects which are emitted when the owning effect is discarded. */
@@ -23,27 +24,55 @@ public final class OnDiscardOp implements CompiledOp, EntityPayloadContributor {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "cross");
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
-            (context, boundary, matchedInputs, inputs, arguments) ->
-                    new CompileResult.Success<>(new OnDiscardOp(
-                            boundary, matchedInputs, inputs)));
+            (context, boundary, matchedInputs, inputs, arguments) -> {
+                List<OpInput> effects = arguments.all("effects").stream()
+                        .map(OpFactoryArgument::originalInput)
+                        .toList();
+                return new CompileResult.Success<>(new OnDiscardOp(
+                        boundary, matchedInputs, inputs, effects));
+            });
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
     private final List<OpInput> discardInputs;
+    private final List<Integer> discardIndices;
 
-    private OnDiscardOp(PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs) {
+    private OnDiscardOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
+                        List<OpInput> inputs, List<OpInput> discardInputs) {
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
-        this.discardInputs = this.inputs.stream()
-                .filter(OpInput.Op.class::isInstance)
-                .toList();
+        this.discardInputs = List.copyOf(discardInputs);
+        this.discardIndices = indicesOf(this.inputs, this.discardInputs);
+    }
+
+    private static List<Integer> indicesOf(List<OpInput> inputs, List<OpInput> targets) {
+        List<Integer> indices = new ArrayList<>();
+        for (OpInput target : targets) {
+            int index = -1;
+            for (int i = 0; i < inputs.size(); i++) {
+                if (inputs.get(i) == target) {
+                    index = i;
+                    break;
+                }
+            }
+            indices.add(index);
+        }
+        return List.copyOf(indices);
     }
 
     @Override
     public OnDiscardOp copyWithInputs(List<OpInput> inputs) {
-        return new OnDiscardOp(boundary, matchedInputs, inputs);
+        List<OpInput> effects = new ArrayList<>(discardIndices.size());
+        for (int index : discardIndices) {
+            if (index < 0 || index >= inputs.size()
+                    || !(inputs.get(index) instanceof OpInput.Op)) {
+                throw new IllegalStateException("OnDiscard effect binding moved");
+            }
+            effects.add(inputs.get(index));
+        }
+        return new OnDiscardOp(boundary, matchedInputs, inputs, effects);
     }
 
     /** Static child structure, resolved only when this handler is triggered. */

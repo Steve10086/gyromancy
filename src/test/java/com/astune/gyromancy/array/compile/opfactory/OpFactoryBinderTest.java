@@ -9,6 +9,7 @@ import com.astune.gyromancy.array.compile.GroupNode;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.SequenceNode;
 import com.astune.gyromancy.array.compile.SymbolNode;
+import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.EmitOp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -71,6 +72,50 @@ class OpFactoryBinderTest {
         CompileResult<OpFactoryArguments> unknownResult = new OpFactoryBinder(SCHEMA).bind(
                 List.of(new OpInput.RawGroup(unknown, List.of())));
         assertTrue(unknownResult instanceof CompileResult.Failure);
+    }
+
+    private static final OpFactorySchema SOURCE = OpFactorySchema.builder()
+            .parameter(OpFactoryParameter.source("source", 0, 1,
+                    group -> group.boundary() != null
+                            && group.boundary().role() == SymbolRole.OUTER_CIRCLE))
+            .build();
+
+    @Test
+    void sourceParameterBindsRawAndCompiledSourceGroups() {
+        GroupNode rawGroup = group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 1));
+        OpFactoryArguments rawArguments = assertInstanceOf(OpFactoryArguments.class,
+                assertInstanceOf(CompileResult.Success.class,
+                        new OpFactoryBinder(SOURCE).bind(List.of(
+                                new OpInput.RawGroup(rawGroup, List.of())))).value());
+        assertEquals(rawGroup, rawArguments.first("source").orElseThrow().sourceGroup());
+
+        GroupNode sourceGroup = group(glyph("circle_outer", SymbolRole.OUTER_CIRCLE, 2));
+        CompiledOp sourceOp = new CompiledOp() {
+            @Override
+            public ResourceLocation id() {
+                return ResourceLocation.fromNamespaceAndPath("gyromancy", "source_probe");
+            }
+
+            @Override
+            public PositionedGlyph boundary() {
+                return sourceGroup.boundary();
+            }
+
+            @Override
+            public List<OpInput> inputs() {
+                return List.of();
+            }
+
+            @Override
+            public int color() {
+                return 0;
+            }
+        };
+        OpFactoryArguments compiledArguments = assertInstanceOf(OpFactoryArguments.class,
+                assertInstanceOf(CompileResult.Success.class,
+                        new OpFactoryBinder(SOURCE).bind(List.of(
+                                new OpInput.Op(sourceOp, sourceGroup)))).value());
+        assertEquals(sourceGroup, compiledArguments.first("source").orElseThrow().sourceGroup());
     }
 
     @Test

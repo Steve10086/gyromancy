@@ -13,6 +13,10 @@ import java.util.List;
 public final class PositionCompiler extends GroupCompiler {
     public static final int MAX_DEPTH = 1;
 
+    public PositionCompiler() {
+        this(com.astune.gyromancy.compile.position.PositionOpDefinitions.definitions());
+    }
+
     public PositionCompiler(Collection<? extends OpDefinition> definitions) {
         super(definitions, MAX_DEPTH);
     }

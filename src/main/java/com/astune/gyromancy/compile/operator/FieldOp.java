@@ -9,7 +9,6 @@ import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
-import com.astune.gyromancy.array.runtime.OpRuntimeFailure;
 import com.astune.gyromancy.array.runtime.RuntimeHandle;
 import com.astune.gyromancy.array.runtime.emit.EmitResult;
 import com.astune.gyromancy.array.runtime.emit.EntityEmitter;
@@ -36,10 +35,16 @@ import java.util.Optional;
  */
 public abstract class FieldOp extends EntityEffectOp {
     private static final String MOMENTUM_UNSUPPORTED = "field_rejects_momentum";
+    private final ShapeOp shape;
 
     protected FieldOp(ResourceLocation id, ElementType element, PositionedGlyph boundary,
-                      List<OpInput> matchedInputs, List<OpInput> inputs) {
+                      List<OpInput> matchedInputs, ShapeOp shape, List<OpInput> inputs) {
         super(id, element, boundary, matchedInputs, inputs);
+        this.shape = shape;
+    }
+
+    protected final ShapeOp shape() {
+        return shape;
     }
 
     /** Every field costs 20 points of its own element instead of the default mana. */
@@ -55,7 +60,7 @@ public abstract class FieldOp extends EntityEffectOp {
     @Override
     public final RuntimeHandle activate(OpRuntimeContext context) {
         ServerLevel level = context.level();
-        ShapeSelection shapeSelection = selectShape(context);
+        ShapeSelection shapeSelection = shapeSelection(context);
         if (shapeSelection.requested() && shapeSelection.shape().isEmpty()) {
             return new RuntimeHandle(Map.of());
         }
@@ -179,23 +184,10 @@ public abstract class FieldOp extends EntityEffectOp {
 
     protected abstract Collection<? extends EntityPayload> defaultPayload();
 
-    private ShapeSelection selectShape(OpRuntimeContext context) {
-        ShapeOp shapeOp = null;
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Op op) || !(op.operator() instanceof ShapeOp candidate)) {
-                continue;
-            }
-            if (shapeOp != null) {
-                OpRuntimeFailure.terminate(context, this, OpRuntimeFailure.Kind.RUNTIME_ERROR,
-                        "A field may consume only one shape operator");
-                return new ShapeSelection(true, Optional.empty());
-            }
-            shapeOp = candidate;
-        }
-        return shapeOp == null
-                ? new ShapeSelection(false, Optional.empty())
-             : new ShapeSelection(true, shapeOp.materializedShape().isPresent()
-                     ? shapeOp.materializedShape() : shapeOp.resolveShape(context));
+    private ShapeSelection shapeSelection(OpRuntimeContext context) {
+        if (shape == null) return new ShapeSelection(false, Optional.empty());
+        return new ShapeSelection(true, shape.materializedShape().isPresent()
+                ? shape.materializedShape() : shape.resolveShape(context));
     }
 
     private record ShapeSelection(boolean requested, Optional<MagicFieldShape> shape) {}

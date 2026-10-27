@@ -4,9 +4,7 @@ package com.astune.gyromancy.array.compile.opfactory;
 public enum OpFactoryParameterKind {
     RUNE,
     SECRET_TEXT,
-    SHAPE,
-    VECTOR,
-    POSITION,
+    SOURCE,
     COMPILED,
     RAW_GROUP
 }
