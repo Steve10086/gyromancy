@@ -20,8 +20,8 @@ final class GravityVectorDefinition {
             (context, boundary, matchedInputs, inputs, arguments) ->
                     new CompileResult.Success<>(new GravityVectorOp(
                             ID, boundary, inputs, 0,
-                            VectorOp.secretScale(inputs),
-                            VectorDefinitionSupport.containsRune(inputs, "revert"))));
+                            VectorDefinitionSupport.secretScale(arguments),
+                            arguments.has("revert"))));
 
     private GravityVectorDefinition() {}
 }

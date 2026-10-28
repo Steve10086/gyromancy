@@ -26,9 +26,9 @@ final class StaticRotationVectorDefinition {
                         ID, boundary, inputs, 0,
                         ((CompileResult.Success<List<VectorComposition.Input>>) resolved)
                                 .value(),
-                        VectorDefinitionSupport.containsRune(inputs, "curl"),
-                        VectorOp.secretScale(inputs),
-                        VectorDefinitionSupport.containsRune(inputs, "revert")));
+                        arguments.has("curl"),
+                        VectorDefinitionSupport.secretScale(arguments),
+                        arguments.has("revert")));
             });
 
     private StaticRotationVectorDefinition() {}

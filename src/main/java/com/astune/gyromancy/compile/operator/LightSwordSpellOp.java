@@ -9,6 +9,7 @@ import com.astune.gyromancy.array.compile.CompileDiagnostic;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -28,7 +29,7 @@ public final class LightSwordSpellOp extends EntityEffectOp {
             ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "light_sword");
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
-                    LightSwordSpellOp.create(boundary, matchedInputs, inputs));
+                    LightSwordSpellOp.create(boundary, matchedInputs, inputs, arguments));
 
     private LightSwordSpellOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                               List<OpInput> inputs) {
@@ -37,10 +38,9 @@ public final class LightSwordSpellOp extends EntityEffectOp {
 
     public static CompileResult<CompiledOp> create(PositionedGlyph boundary,
                                                   List<OpInput> matchedInputs,
-                                                  List<OpInput> inputs) {
-        if (inputs.size() != 2 || matchedInputs.size() != 2
-                || DEFINITION.match().stream().anyMatch(matcher ->
-                inputs.stream().noneMatch(matcher::matches))) {
+                                                  List<OpInput> inputs,
+                                                  OpFactoryArguments arguments) {
+        if (arguments.count("star") != 1 || arguments.count("motion") != 1) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "definition_rejected", "Light sword requires only star and motion")));
         }

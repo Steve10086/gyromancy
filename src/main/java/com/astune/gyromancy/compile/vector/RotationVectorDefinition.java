@@ -30,8 +30,8 @@ final class RotationVectorDefinition {
                                 .value(),
                         VectorInputCompiler.boundDirect(boundary, arguments),
                         loop.length() * ROTATION_SPEED_SCALE,
-                        VectorOp.secretScale(inputs),
-                        VectorDefinitionSupport.containsRune(inputs, "revert")));
+                        VectorDefinitionSupport.secretScale(arguments),
+                        arguments.has("revert")));
             });
 
     private RotationVectorDefinition() {}

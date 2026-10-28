@@ -21,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -38,14 +39,21 @@ public final class WindFieldOp extends FieldOp {
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
+    private final PositionedGlyph windRune;
+    private final List<OpInput.Rune> arrows;
+    private final boolean reverted;
     private final int shapeIndex;
 
     private WindFieldOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                        ShapeOp shape, int shapeIndex, List<OpInput> inputs) {
+                        ShapeOp shape, int shapeIndex, PositionedGlyph windRune,
+                        List<OpInput.Rune> arrows, boolean reverted, List<OpInput> inputs) {
         super(ID, ElementType.WIND, boundary, matchedInputs, shape, inputs);
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
+        this.windRune = windRune;
+        this.arrows = List.copyOf(arrows);
+        this.reverted = reverted;
         this.shapeIndex = shapeIndex;
     }
 
@@ -60,25 +68,33 @@ public final class WindFieldOp extends FieldOp {
             }
             shape = replacement;
         }
-        return new WindFieldOp(boundary, matchedInputs, shape, shapeIndex, inputs);
+        return new WindFieldOp(boundary, matchedInputs, shape, shapeIndex,
+                windRune, arrows, reverted, inputs);
     }
 
     public static CompileResult<CompiledOp> create(PositionedGlyph boundary,
                                                     List<OpInput> matchedInputs,
                                                     List<OpInput> inputs,
                                                     OpFactoryArguments arguments) {
-        if (primaryRune(matchedInputs) == null) {
+        OpFactoryArgument windArgument = arguments.first("wind").orElse(null);
+        if (windArgument == null
+                || !(windArgument.originalInput() instanceof OpInput.Rune wind)) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "missing_primary_element", "Wind fields require a wind rune")));
         }
-        if (arrowCount(inputs) == 0) {
+        List<OpInput.Rune> arrows = new ArrayList<>();
+        for (OpFactoryArgument argument : arguments.all("arrow")) {
+            if (argument.originalInput() instanceof OpInput.Rune rune) arrows.add(rune);
+        }
+        if (arrows.isEmpty()) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "missing_wind_direction", "Wind fields require at least one arrow rune")));
         }
+        boolean reverted = arguments.has("revert");
         try {
             // Validate the authored, compile-time direction now. Runtime
             // activation repeats the calculation against live glyphs.
-            directionFor(boundary, inputs, null);
+            directionFor(boundary, arrows, reverted, null);
         } catch (IllegalArgumentException exception) {
             return new CompileResult.Failure<>(List.of(new CompileDiagnostic(
                     "invalid_wind_direction", exception.getMessage())));
@@ -104,7 +120,8 @@ public final class WindFieldOp extends FieldOp {
             }
         }
         return new CompileResult.Success<>(new WindFieldOp(
-                boundary, matchedInputs, shape, shapeIndex, inputs));
+                boundary, matchedInputs, shape, shapeIndex, wind.glyph(),
+                arrows, reverted, inputs));
     }
 
     @Override
@@ -122,14 +139,14 @@ public final class WindFieldOp extends FieldOp {
     @Override
     protected MagicFieldEntity create(Level level, Vec3 position, OpRuntimeContext context) {
         return new WindFieldEntity(level, position, new RectangularFieldShape(),
-                directionFor(boundary, inputs, context), energyFor(context));
+                directionFor(boundary, arrows, reverted, context), energyFor(context));
     }
 
     @Override
     protected MagicFieldEntity create(Level level, Vec3 position, MagicFieldShape shape,
                                       OpRuntimeContext context) {
         return new WindFieldEntity(level, position, shape,
-                directionFor(boundary, inputs, context), energyFor(context));
+                directionFor(boundary, arrows, reverted, context), energyFor(context));
     }
 
     /** The first wind implementation uses one unit of authored field energy. */
@@ -148,7 +165,7 @@ public final class WindFieldOp extends FieldOp {
     }
 
     public PositionedGlyph primaryRune() {
-        return primaryRune(matchedInputs);
+        return windRune;
     }
 
     public List<OpInput> matchedInputs() {
@@ -157,13 +174,12 @@ public final class WindFieldOp extends FieldOp {
 
     /** Computes the immutable field direction from authored/live arrow runes. */
     public static FieldDirection directionFor(PositionedGlyph boundary,
-                                               List<OpInput> inputs,
+                                               List<OpInput.Rune> arrows,
+                                               boolean reverted,
                                                OpRuntimeContext context) {
         Vec3 arrowVector = Vec3.ZERO;
         double arrowSizeSum = 0.0;
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Rune rune)
-                    || !"arrow".equals(rune.symbolName())) continue;
+        for (OpInput.Rune rune : arrows) {
             PositionedGlyph glyph = context == null ? rune.glyph() : context.liveGlyph(rune.glyph());
             double size = glyph.length();
             if (!Double.isFinite(size) || size < 0.0) {
@@ -180,34 +196,10 @@ public final class WindFieldOp extends FieldOp {
                 : context == null ? boundary.surface().normal() : context.normalFor(boundary);
         double liftDirection = normal != null && normal.y < -0.999 ? -1.0 : 1.0;
         Vec3 direction = MomentumOp.withUpwardComponent(arrowVector, arrowSizeSum, liftDirection);
-        if (hasRevert(inputs)) direction = direction.scale(-1.0);
+        if (reverted) direction = direction.scale(-1.0);
         if (direction.lengthSqr() < DIRECTION_EPSILON) {
             throw new IllegalArgumentException("Wind arrows must produce a non-zero direction");
         }
         return new FieldDirection(direction, 0.0F);
-    }
-
-    private static int arrowCount(List<OpInput> inputs) {
-        int count = 0;
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.Rune rune && "arrow".equals(rune.symbolName())) count++;
-        }
-        return count;
-    }
-
-    private static boolean hasRevert(List<OpInput> inputs) {
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.Rune rune && "revert".equals(rune.symbolName())) return true;
-        }
-        return false;
-    }
-
-    private static PositionedGlyph primaryRune(List<OpInput> inputs) {
-        for (OpInput input : inputs) {
-            if (input instanceof OpInput.Rune rune && "wind".equals(rune.symbolName())) {
-                return rune.glyph();
-            }
-        }
-        return null;
     }
 }

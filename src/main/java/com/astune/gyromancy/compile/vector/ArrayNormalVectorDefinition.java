@@ -19,8 +19,8 @@ final class ArrayNormalVectorDefinition {
             (context, boundary, matchedInputs, inputs, arguments) ->
                     new CompileResult.Success<>(new ArrayNormalVectorOp(
                             ID, boundary, inputs, 0, 1,
-                            VectorOp.secretScale(inputs),
-                            VectorDefinitionSupport.containsRune(inputs, "revert"))));
+                            VectorDefinitionSupport.secretScale(arguments),
+                            arguments.has("revert"))));
 
     private ArrayNormalVectorDefinition() {}
 }

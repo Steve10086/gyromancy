@@ -9,6 +9,7 @@ import com.astune.gyromancy.api.field.ShapeOrientation;
 import com.astune.gyromancy.api.geometry.SurfaceFrame;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.OpInput;
+import com.astune.gyromancy.compile.operator.CompiledOp;
 import com.astune.gyromancy.compile.operator.ShapeOp;
 import com.astune.gyromancy.compile.vector.VectorOp;
 import com.astune.gyromancy.particle.ElementParticleOptions;
@@ -41,6 +42,8 @@ public final class SpacingOp extends PositionOp {
     private final List<OpInput> matchedInputs;
     private final ShapeOp shapeOp;
     private final VectorOp vectorOp;
+    private final int shapeIndex;
+    private final int vectorIndex;
     private final long quantity;
     private final boolean reverted;
     private final PositionValue fixedValue;
@@ -49,6 +52,7 @@ public final class SpacingOp extends PositionOp {
 
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
+                      int shapeIndex, int vectorIndex,
                       long quantity, boolean reverted, PositionValue fixedValue) {
         super(ID, boundary, inputs,
                 SymbolCatalog.glyphColorFor(ResourceLocation.fromNamespaceAndPath(
@@ -56,6 +60,8 @@ public final class SpacingOp extends PositionOp {
         this.matchedInputs = List.copyOf(matchedInputs);
         this.shapeOp = shapeOp;
         this.vectorOp = vectorOp;
+        this.shapeIndex = shapeIndex;
+        this.vectorIndex = vectorIndex;
         this.quantity = quantity;
         this.reverted = reverted;
         this.fixedValue = fixedValue;
@@ -70,13 +76,28 @@ public final class SpacingOp extends PositionOp {
             new PositionValue(position, direction))));
 
     public static SpacingOp fixed(PositionValue value) {
-        return new SpacingOp(null, List.of(), List.of(), null, null, 1L, false, value);
+        return new SpacingOp(null, List.of(), List.of(), null, null, -1, -1,
+                1L, false, value);
     }
 
     static SpacingOp fromFactory(PositionedGlyph boundary, List<OpInput> matchedInputs,
                                  List<OpInput> inputs, SpacingFactoryBinding binding) {
+        int shapeIndex = indexOfOperator(inputs, binding.shape());
+        int vectorIndex = indexOfOperator(inputs, binding.vector());
         return new SpacingOp(boundary, matchedInputs, inputs,
-                binding.shape(), binding.vector(), binding.quantity(), binding.reverted(), null);
+                binding.shape(), binding.vector(), shapeIndex, vectorIndex,
+                binding.quantity(), binding.reverted(), null);
+    }
+
+    private static int indexOfOperator(List<OpInput> inputs, CompiledOp operator) {
+        if (operator == null) return -1;
+        for (int index = 0; index < inputs.size(); index++) {
+            if (inputs.get(index) instanceof OpInput.Op op
+                    && op.operator() == operator) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     @Override
@@ -87,7 +108,7 @@ public final class SpacingOp extends PositionOp {
         List<PositionOp> instances = new ArrayList<>(sampled.size());
         for (PositionValue value : sampled) {
             instances.add(new SpacingOp(boundary(), matchedInputs, List.of(),
-                    null, null, 1L, reverted, value));
+                    null, null, -1, -1, 1L, reverted, value));
         }
         return List.copyOf(instances);
     }
@@ -225,7 +246,25 @@ public final class SpacingOp extends PositionOp {
 
     @Override
     public SpacingOp copyWithInputs(List<OpInput> inputs) {
-        return new SpacingOp(boundary(), matchedInputs, inputs, shapeOp, vectorOp,
-                quantity, reverted, fixedValue);
+        ShapeOp shape = shapeOp;
+        if (shapeIndex >= 0) {
+            if (shapeIndex >= inputs.size()
+                    || !(inputs.get(shapeIndex) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof ShapeOp replacement)) {
+                throw new IllegalStateException("Spacing shape binding moved");
+            }
+            shape = replacement;
+        }
+        VectorOp vector = vectorOp;
+        if (vectorIndex >= 0) {
+            if (vectorIndex >= inputs.size()
+                    || !(inputs.get(vectorIndex) instanceof OpInput.Op op)
+                    || !(op.operator() instanceof VectorOp replacement)) {
+                throw new IllegalStateException("Spacing vector binding moved");
+            }
+            vector = replacement;
+        }
+        return new SpacingOp(boundary(), matchedInputs, inputs, shape, vector,
+                shapeIndex, vectorIndex, quantity, reverted, fixedValue);
     }
 }

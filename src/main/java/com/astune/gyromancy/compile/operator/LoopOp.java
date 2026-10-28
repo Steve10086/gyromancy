@@ -45,15 +45,18 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     public static final Codec<LoopOp> CODEC = Codec.unit(LoopOp::new);
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
-            (context, boundary, matchedInputs, inputs, arguments) ->
-                    new CompileResult.Success<>(new LoopOp(
-                            boundary, matchedInputs, inputs,
-                            arguments.first("child").orElseThrow().originalInput())));
+            (context, boundary, matchedInputs, inputs, arguments) -> {
+                OpInput child = arguments.first("child").orElseThrow().originalInput();
+                int childIndex = indexOfIdentity(inputs, child);
+                return new CompileResult.Success<>(new LoopOp(
+                        boundary, matchedInputs, inputs, child, childIndex));
+            });
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
     private final OpInput childInput;
+    private final int childIndex;
     private PositionedGlyph referenceRootGlyph;
     private UUID boundArrayId;
     private boolean assignedAsEntityPayload;
@@ -61,15 +64,23 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
 
     /** Payload-only instance created when an entity is loaded from NBT. */
     private LoopOp() {
-        this(null, List.of(), List.of(), null);
+        this(null, List.of(), List.of(), null, -1);
     }
 
     private LoopOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                   List<OpInput> inputs, OpInput childInput) {
+                   List<OpInput> inputs, OpInput childInput, int childIndex) {
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
         this.childInput = childInput;
+        this.childIndex = childIndex;
+    }
+
+    private static int indexOfIdentity(List<OpInput> inputs, OpInput target) {
+        for (int index = 0; index < inputs.size(); index++) {
+            if (inputs.get(index) == target) return index;
+        }
+        return -1;
     }
 
     @Override
@@ -103,11 +114,15 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
 
     @Override
     public LoopOp copyWithInputs(List<OpInput> inputs) {
-        OpInput child = inputs.stream()
-                .filter(OpInput.Op.class::isInstance)
-                .findFirst()
-                .orElse(childInput);
-        return new LoopOp(boundary, matchedInputs, inputs, child);
+        OpInput child = childInput;
+        if (childIndex >= 0) {
+            if (childIndex >= inputs.size()
+                    || !(inputs.get(childIndex) instanceof OpInput.Op)) {
+                throw new IllegalStateException("Loop child binding moved");
+            }
+            child = inputs.get(childIndex);
+        }
+        return new LoopOp(boundary, matchedInputs, inputs, child, childIndex);
     }
 
     @Override

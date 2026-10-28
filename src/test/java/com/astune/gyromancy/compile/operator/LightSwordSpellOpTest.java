@@ -89,7 +89,7 @@ class LightSwordSpellOpTest {
 
         @SuppressWarnings("unchecked")
         LightSwordSpellOp op = (LightSwordSpellOp) ((CompileResult.Success<CompiledOp>)
-                LightSwordSpellOp.create(compiledBoundary,
+                LightSwordSpellOp.DEFINITION.compile(compiledBoundary,
                         List.of(new OpInput.Rune(starRune), new OpInput.Rune(motionRune)),
                         List.of(new OpInput.Rune(starRune), new OpInput.Rune(motionRune))))
                 .value();

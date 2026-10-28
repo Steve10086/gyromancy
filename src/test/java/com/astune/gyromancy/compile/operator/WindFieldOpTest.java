@@ -43,22 +43,20 @@ class WindFieldOpTest {
     void sumsArrowsWithMomentumLiftAndRevertFlipsTheResult() {
         PositionedGlyph boundary = glyph("wind", SymbolRole.CENTER_SYMBOL,
                 1, new Vec3(0.0, 0.0, 1.0), 1.0);
-        OpInput.Rune wind = new OpInput.Rune(boundary);
         OpInput.Rune first = new OpInput.Rune(glyph("arrow", SymbolRole.PARAMETER_RUNE,
                 2, new Vec3(1.0, 0.0, 0.0), 2.0));
         OpInput.Rune second = new OpInput.Rune(glyph("arrow", SymbolRole.PARAMETER_RUNE,
                 3, new Vec3(-1.0, 0.0, 0.0), 1.0));
 
-        Vec3 direction = WindFieldOp.directionFor(boundary, List.of(wind, first, second), null).vector();
+        Vec3 direction = WindFieldOp.directionFor(
+                boundary, List.of(first, second), false, null).vector();
         // Sum is +X with magnitude one. The momentum lift is
         // (3 - 1) = 2 on world-up.
         assertEquals(1.0 / Math.sqrt(5), direction.x, 1.0E-9);
         assertEquals(2.0 / Math.sqrt(5), direction.y, 1.0E-9);
 
-        OpInput.Rune revert = new OpInput.Rune(glyph("revert", SymbolRole.PARAMETER_RUNE,
-                4, new Vec3(1.0, 0.0, 0.0), 1.0));
-        Vec3 reversed = WindFieldOp.directionFor(boundary,
-                List.of(wind, first, second, revert), null).vector();
+        Vec3 reversed = WindFieldOp.directionFor(
+                boundary, List.of(first, second), true, null).vector();
         assertEquals(-direction.x, reversed.x, 1.0E-9);
         assertEquals(-direction.y, reversed.y, 1.0E-9);
     }

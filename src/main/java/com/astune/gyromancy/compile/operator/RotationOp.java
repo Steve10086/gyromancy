@@ -5,6 +5,8 @@ import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.CompileResult;
 import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.runtime.OpRuntimeContext;
@@ -39,17 +41,13 @@ public final class RotationOp extends OnEntityTickOp implements CompiledOp,
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
                     new CompileResult.Success<>(new RotationOp(
-                            boundary, matchedInputs, inputs)));
+                            boundary, matchedInputs, inputs, rotationSpeed(arguments), 0)));
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
     private final List<OpInput> inputs;
     private final double rotationSpeed;
     private int elapsedTicks;
-
-    private RotationOp(PositionedGlyph boundary, List<OpInput> matchedInputs, List<OpInput> inputs) {
-        this(boundary, matchedInputs, inputs, rotationSpeed(inputs), 0);
-    }
 
     RotationOp(double rotationSpeed) {
         this(null, List.of(), List.of(), rotationSpeed, 0);
@@ -172,18 +170,12 @@ public final class RotationOp extends OnEntityTickOp implements CompiledOp,
         ctx.owner().setXRot(Mth.wrapDegrees(pitch));
     }
 
-    private static double rotationSpeed(List<OpInput> inputs) {
-        double speed = 0.0;
-        boolean reversed = false;
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Rune rune)) continue;
-            switch (rune.symbolName()) {
-                case "drain" -> speed = rune.glyph().length() * ROTATION_SPEED_SCALE;
-                case "revert" -> reversed = true;
-                default -> {
-                }
-            }
+    private static double rotationSpeed(OpFactoryArguments arguments) {
+        OpFactoryArgument drain = arguments.first("drain").orElse(null);
+        if (drain == null || !(drain.originalInput() instanceof OpInput.Rune rune)) {
+            return 0.0;
         }
-        return reversed ? -speed : speed;
+        double speed = rune.glyph().length() * ROTATION_SPEED_SCALE;
+        return arguments.has("revert") ? -speed : speed;
     }
 }

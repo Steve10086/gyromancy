@@ -8,6 +8,8 @@ import com.astune.gyromancy.array.compile.OpDefinition;
 import com.astune.gyromancy.array.compile.OpInput;
 import com.astune.gyromancy.array.compile.RegisteredOp;
 import com.astune.gyromancy.array.compile.opfactory.FactoryOpDefinition;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.symbol.SecretText;
 import com.astune.gyromancy.symbol.SecretTextSymbol;
 import com.astune.gyromancy.symbol.SymbolCatalog;
@@ -23,7 +25,26 @@ public final class SecretTextOp implements CompiledOp, ValueProvider {
 
     public static final OpDefinition DEFINITION = FactoryOpDefinition.create(ID,
             (context, boundary, matchedInputs, inputs, arguments) ->
-                    new CompileResult.Success<>(new SecretTextOp(boundary, matchedInputs, inputs)));
+                    create(boundary, matchedInputs, inputs, arguments));
+
+    private static CompileResult<CompiledOp> create(PositionedGlyph boundary,
+                                                    List<OpInput> matchedInputs,
+                                                    List<OpInput> inputs,
+                                                    OpFactoryArguments arguments) {
+        int mask = 0;
+        ResourceLocation firstSecret = null;
+        for (OpFactoryArgument argument : arguments.all("value")) {
+            if (!(argument.originalInput() instanceof OpInput.Rune rune)) continue;
+            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
+            if (secret == null) continue;
+            if (firstSecret == null) firstSecret = secret.id();
+            mask |= 1 << secret.type().ordinal();
+        }
+        int color = firstSecret == null
+                ? SymbolCatalog.DEFAULT_GLYPH_COLOR : SymbolCatalog.glyphColorFor(firstSecret);
+        return new CompileResult.Success<>(new SecretTextOp(
+                boundary, matchedInputs, inputs, mask, color));
+    }
 
     private final PositionedGlyph boundary;
     private final List<OpInput> matchedInputs;
@@ -32,22 +53,12 @@ public final class SecretTextOp implements CompiledOp, ValueProvider {
     private final int color;
 
     private SecretTextOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                         List<OpInput> inputs) {
+                         List<OpInput> inputs, double value, int color) {
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
-        int mask = 0;
-        ResourceLocation firstSecret = null;
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Rune rune)) continue;
-            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
-            if (secret == null) continue;
-            if (firstSecret == null) firstSecret = secret.id();
-            mask |= 1 << secret.type().ordinal();
-        }
-        this.value = mask;
-        this.color = firstSecret == null
-                ? SymbolCatalog.DEFAULT_GLYPH_COLOR : SymbolCatalog.glyphColorFor(firstSecret);
+        this.value = value;
+        this.color = color;
     }
 
     public static int valueFor(List<SecretText> bits) {

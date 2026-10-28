@@ -67,6 +67,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
     private final List<OpInput> matchedInputs;
     private final OpInput.RawGroup source;
     private final OpInput.Op emit;
+    private final List<OpInput.Rune> arrows;
     private final int sourceIndex;
     private final int emitIndex;
     private final float sizeOverride;
@@ -74,13 +75,14 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
 
     private ProjectionOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                          List<OpInput> inputs, OpInput.RawGroup source, OpInput.Op emit,
-                         int sourceIndex, int emitIndex, float sizeOverride,
-                         boolean dynamicPlacement) {
+                         List<OpInput.Rune> arrows, int sourceIndex, int emitIndex,
+                         float sizeOverride, boolean dynamicPlacement) {
         this.boundary = boundary;
         this.matchedInputs = List.copyOf(matchedInputs);
         this.inputs = List.copyOf(inputs);
         this.source = source;
         this.emit = emit;
+        this.arrows = List.copyOf(arrows);
         this.sourceIndex = sourceIndex;
         this.emitIndex = emitIndex;
         this.sizeOverride = sizeOverride;
@@ -113,8 +115,14 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
             return failure("invalid_projection_binding",
                     "Projection source or emit is missing from the direct inputs");
         }
+        List<OpInput.Rune> arrows = new ArrayList<>();
+        for (String name : List.of("arrow", "arrow_up")) {
+            for (OpFactoryArgument argument : arguments.all(name)) {
+                if (argument.originalInput() instanceof OpInput.Rune rune) arrows.add(rune);
+            }
+        }
         return new CompileResult.Success<>(new ProjectionOp(
-                boundary, matchedInputs, inputs, source, emit,
+                boundary, matchedInputs, inputs, source, emit, arrows,
                 sourceIndex, emitIndex, sizeOverride(arguments),
                 hasDynamicPlacement(emit)));
     }
@@ -144,7 +152,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
             }
             emit = op;
         }
-        return new ProjectionOp(boundary, matchedInputs, inputs, source, emit,
+        return new ProjectionOp(boundary, matchedInputs, inputs, source, emit, arrows,
                 sourceIndex, emitIndex, sizeOverride, hasDynamicPlacement(emit));
     }
 
@@ -448,8 +456,7 @@ public final class ProjectionOp implements CompiledOp, PersistentOp {
                              Vec3 normal, Vec3 base) {
         Vec3 offset = base;
         double arrowSizeSum = 0.0;
-        for (OpInput input : inputs) {
-            if (!(input instanceof OpInput.Rune rune)) continue;
+        for (OpInput.Rune rune : arrows) {
             PositionedGlyph glyph = liveGlyph.apply(rune.glyph());
             double size = glyph.length();
             switch (rune.symbolName()) {

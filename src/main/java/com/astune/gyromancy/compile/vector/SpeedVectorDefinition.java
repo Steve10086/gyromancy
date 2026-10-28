@@ -19,8 +19,8 @@ final class SpeedVectorDefinition {
             (context, boundary, matchedInputs, inputs, arguments) ->
                     new CompileResult.Success<>(new SpeedOp(
                             ID, boundary, inputs, 0,
-                            VectorOp.secretScale(inputs),
-                            VectorDefinitionSupport.containsRune(inputs, "revert"))));
+                            VectorDefinitionSupport.secretScale(arguments),
+                            arguments.has("revert"))));
 
     private SpeedVectorDefinition() {}
 }
