@@ -1,6 +1,7 @@
 package com.astune.gyromancy.symbol;
 
 import com.astune.gyromancy.Gyromancy;
+import com.astune.gyromancy.api.symbol.SymbolTemplate;
 import com.astune.gyromancy.util.GeometryUtils;
 import com.astune.gyromancy.util.GeometryPreprocessUtils;
 import com.astune.gyromancy.util.GeometryPreprocessUtils.*;
@@ -9,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /** Skeleton-graph-based symbol matcher using the hard/soft pipeline proven by SymbolMatcherTest. */
 public final class SkeletonMatcher {
@@ -19,6 +21,8 @@ public final class SkeletonMatcher {
             0.70, 0.55, 0.70, 0.70, 0.40);
 
     private final Map<ResourceLocation, TemplateEntry> templates = new LinkedHashMap<>();
+    private static final Map<ResourceLocation, SkeletonStats> TOPO_STATS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private boolean initialized = false;
 
     private SkeletonMatcher() {}
@@ -33,10 +37,12 @@ public final class SkeletonMatcher {
         if (templates.containsKey(id)) return;
         int[][] raw = TemplateLoader.load(resourcePath);
         SkeletonStats s = computeStats(raw);
-        if (s != null) templates.put(id, new TemplateEntry(s, thresholds));
+        if (s != null) templates.put(id, new TemplateEntry(s, thresholds, raw));
     }
 
     public void init() { initialized = true; }
+
+    boolean initialized() { return initialized; }
 
     public Map<ResourceLocation, SkeletonStats> templates() {
         Map<ResourceLocation, SkeletonStats> result = new LinkedHashMap<>();
@@ -44,11 +50,26 @@ public final class SkeletonMatcher {
         return Collections.unmodifiableMap(result);
     }
 
+    Map<ResourceLocation, int[][]> templateImages(Predicate<ResourceLocation> include) {
+        Map<ResourceLocation, int[][]> result = new LinkedHashMap<>();
+        templates.forEach((id, entry) -> {
+            if (include.test(id)) result.put(id, entry.raw());
+        });
+        return result;
+    }
+
+    double verifierMargin(ResourceLocation id) {
+        return templates.get(id).thresholds().verifierMargin();
+    }
+
     public List<Match> recognize(int[][] image) {
         if (!initialized) return List.of();
         SkeletonStats target = computeStats(image);
         if (target == null) return List.of();
+        return recognize(target);
+    }
 
+    private List<Match> recognize(SkeletonStats target) {
         List<Match> results = new ArrayList<>();
         for (var e : templates.entrySet()) {
             TemplateEntry template = e.getValue();
@@ -67,16 +88,96 @@ public final class SkeletonMatcher {
     }
 
     public float matchOne(int[][] image, ResourceLocation id) {
+        if (!templates.containsKey(id)) return 0f;
+        var match = matchOne(computeStats(image), id);
+        return match == null ? 0f : match.confidence();
+    }
+
+    Match matchOne(SkeletonStats target, ResourceLocation id) {
         TemplateEntry template = templates.get(id);
-        if (template == null) return 0f;
-        SkeletonStats target = computeStats(image);
-        if (target == null) return 0f;
+        if (template == null || target == null || !passesHardLayers(template.stats(), target)) return null;
 
-        SkeletonStats tpl = template.stats();
-        if (!passesHardLayers(tpl, target)) return 0f;
+        MatchScore score = minGraphEditMatch(template.stats(), target);
+        if (!passesSoftThresholds(template.thresholds(), score)) return null;
+        return new Match(id, (float) score.combined(), (float) score.rotationDegrees());
+    }
 
-        MatchScore score = minGraphEditMatch(tpl, target);
-        return passesSoftThresholds(template.thresholds(), score) ? (float) score.combined() : 0f;
+    /**
+     * Continuous graph-shape score used by the topological debug matcher.
+     *
+     * <p>This deliberately reuses the production graph construction and
+     * minimum-graph-edit comparison, but does not apply any template soft
+     * thresholds. A hard-layer mismatch returns zero; otherwise the score is
+     * the continuous {@link MatchScore#combined()} value. Keeping this bridge
+     * separate from {@link #matchOne} lets the debug matcher combine graph
+     * shape with its own topological signature instead of silently changing
+     * production recognition.
+     */
+    public static double debugShapeScore(int[][] image, int[][] templatePattern) {
+        if (image == null || templatePattern == null
+                || image.length < 2 || image[0].length < 2
+                || templatePattern.length < 2 || templatePattern[0].length < 2) {
+            return 0.0;
+        }
+        SkeletonStats target = computeStats(image, 12);
+        SkeletonStats template = computeStats(templatePattern, 12);
+        if (target == null || template == null) return 0.0;
+        if (!passesHardLayers(template, target)) return 0.0;
+        return minGraphEditMatch(template, target).combined();
+    }
+
+    /**
+     * Batch variant: build the input graph once, then compare every supplied
+     * template pattern against it. This keeps the topology debug matcher from
+     * rebuilding the same 128px input graph once per candidate.
+     */
+    public static Map<ResourceLocation, Double> debugShapeScores(
+            int[][] image, Iterable<SymbolTemplate> templatesToScore) {
+        Map<ResourceLocation, Double> scores = new LinkedHashMap<>();
+        if (image == null || image.length < 2 || image[0].length < 2) return scores;
+        SkeletonStats target = computeStats(image, 12);
+        if (target == null) return scores;
+        for (SymbolTemplate candidate : templatesToScore) {
+            int[][] pattern = candidate.pattern();
+            if (pattern == null || pattern.length < 2 || pattern[0].length < 2) {
+                scores.put(candidate.id(), 0.0);
+                continue;
+            }
+            TemplateEntry registered = INSTANCE.templates.get(candidate.id());
+            SkeletonStats tpl = registered == null
+                    ? computeStats(pattern, 12) : registered.stats();
+            double score = tpl != null && passesHardLayers(tpl, target)
+                    ? minGraphEditMatch(tpl, target).combined()
+                    : 0.0;
+            scores.put(candidate.id(), score);
+        }
+        return scores;
+    }
+
+    /**
+     * Continuous graph-shape score for the isolated topology matcher. This
+     * uses the same normalized graph for every input and deliberately has no
+     * hard-layer rejection; structural differences remain continuous.
+     */
+    public static Map<ResourceLocation, Double> topoShapeScores(
+            int[][] image, Iterable<SymbolTemplate> templatesToScore) {
+        Map<ResourceLocation, Double> scores = new LinkedHashMap<>();
+        if (image == null || image.length < 2 || image[0].length < 2) return scores;
+        SkeletonStats target = computeStats(image, 12);
+        if (target == null) return scores;
+        for (SymbolTemplate candidate : templatesToScore) {
+            int[][] pattern = candidate.pattern();
+            if (pattern == null || pattern.length < 2 || pattern[0].length < 2) {
+                scores.put(candidate.id(), 0.0);
+                continue;
+            }
+            SkeletonStats tpl = TOPO_STATS_CACHE.computeIfAbsent(
+                    candidate.id(), ignored -> computeStats(pattern, 12));
+            double score = tpl == null ? 0.0
+                    : minGraphEditMatch(tpl, target).combined();
+            scores.put(candidate.id(), score);
+        }
+        return scores;
     }
 
     static boolean passesHardLayers(SkeletonStats tpl, SkeletonStats target) {
@@ -99,21 +200,33 @@ public final class SkeletonMatcher {
     // ═══════════════════════ Skeleton pipeline ═══════════════════════
 
     static SkeletonStats computeStats(int[][] raw) {
-        int[][] filled  = GeometryPreprocessUtils.fillSmallHoles(raw);
-        int minDim = Math.min(filled.length, filled[0].length);
-        int K = (128 + minDim - 1) / minDim;
+        return computeStats(raw, 0);
+    }
 
-        int[][] up     = GeometryPreprocessUtils.upscaleConnectivityPreserving(filled, 128);
-        int[][] smooth = GeometryPreprocessUtils.gaussianSmoothBinary(up, K / 3.0);
-        int[][] skel   = GeometryPreprocessUtils.skeletonize(smooth);
-        int[][] cropped = GeometryUtils.cropToForeground(skel);
+    private static SkeletonStats computeStats(int[][] raw, int branchLimit) {
+        int K = thinScale(raw);
+        int[][] cropped = GeometryUtils.cropToForeground(thinRaster(raw, K));
 
         List<SkelNode> nodes = new ArrayList<>(GeometryPreprocessUtils.extractNodes(cropped));
         List<SkelEdge> edges = new ArrayList<>(GeometryPreprocessUtils.traceEdges(cropped, nodes));
         GeometryPreprocessUtils.mergeZeroEdges(nodes, edges);
-        int minBranch = 2*K;
+        int minBranch = branchLimit > 0 ? Math.min(2 * K, branchLimit) : 2 * K;
         GeometryPreprocessUtils.pruneShortBranches(nodes, edges, minBranch);
+        return statsForTracedGraph(cropped, nodes, edges);
+    }
 
+    static int thinScale(int[][] raw) {
+        int minimum = Math.min(raw.length, raw[0].length);
+        return (128 + minimum - 1) / minimum;
+    }
+
+    static int[][] thinRaster(int[][] raw, int scale) {
+        int[][] filled = GeometryPreprocessUtils.fillSmallHoles(raw);
+        int[][] up = GeometryPreprocessUtils.upscaleConnectivityPreserving(filled, 128);
+        return GeometryPreprocessUtils.skeletonize(GeometryPreprocessUtils.gaussianSmoothBinary(up, scale / 3.0));
+    }
+
+    static SkeletonStats statsForTracedGraph(int[][] cropped, List<SkelNode> nodes, List<SkelEdge> edges) {
         // ── Snapshot minimum graph (pre-split) ──
         int[][] preSkel = deepCopySkel(cropped);
         List<SkelNode> preNodes = copyNodes(nodes);
@@ -234,12 +347,9 @@ public final class SkeletonMatcher {
     record MutableNode(int id, double x, double y, int degree, boolean isEndpoint) {}
     record MutableEdge(int id, int from, int to, double length, double angle) {}
 
-    /**
-     * Minimum-graph-edit matching between two pre-split graphs.
-     * Merges cycle edges until junction degree signatures match, then
-     * Hungarian-matches surviving edges and compares post-split shapes.
-     */
-    static MatchScore minGraphEditMatch(SkeletonStats tpl, SkeletonStats target) {
+    record LiveEdges(List<Integer> template, List<Integer> input, double editConfidence) {}
+
+    static LiveEdges survivingEdges(SkeletonStats tpl, SkeletonStats target) {
         // Build mutable copies of pre-split graphs
         List<MutableNode> tplN = toMutable(tpl.preNodes);
         List<MutableNode> tgtN = toMutable(target.preNodes);
@@ -275,10 +385,24 @@ public final class SkeletonMatcher {
         List<Integer> tgtLive = new ArrayList<>();
         for (int i = 0; i < tplE.size(); i++) if (!tplEdited.contains(i)) tplLive.add(i);
         for (int i = 0; i < tgtE.size(); i++) if (!tgtEdited.contains(i)) tgtLive.add(i);
+        return new LiveEdges(tplLive, tgtLive, editConfidence(tpl, target, tplEdited, tgtEdited));
+    }
 
+    /**
+     * Minimum-graph-edit matching between two pre-split graphs.
+     * Merges cycle edges until junction degree signatures match, then
+     * Hungarian-matches surviving edges and compares post-split shapes.
+     */
+    static MatchScore minGraphEditMatch(SkeletonStats tpl, SkeletonStats target) {
+        LiveEdges live = survivingEdges(tpl, target);
+        return scoreAssignment(tpl, target, live, assignEdges(tpl, target, live, null));
+    }
+
+    static int[] assignEdges(SkeletonStats tpl, SkeletonStats target, LiveEdges live, double[][] pairCosts) {
+        List<Integer> tplLive = live.template();
+        List<Integer> tgtLive = live.input();
         int nT = tplLive.size(), nG = tgtLive.size();
-        double editSim = editConfidence(tpl, target, tplEdited, tgtEdited);
-        if (nT == 0 || nG == 0) return new MatchScore(editSim, 1.0, 1.0, 1.0, 1.0, editSim, 0.0);
+        if (nT == 0 || nG == 0) return new int[0];
 
         // Rectangular Hungarian: pad to square with high cost
         int N = Math.max(nT, nG);
@@ -288,13 +412,21 @@ public final class SkeletonMatcher {
                 if (i >= nT || j >= nG) {
                     cost[i][j] = 10;             // dummy
                 } else {
-                    int tplOrigIdx = tplLive.get(i);
-                    int tgtOrigIdx = tgtLive.get(j);
-                    cost[i][j] = 1.0 - compareEdgeChains(tpl, target, tplOrigIdx, tgtOrigIdx).combined();
+                    cost[i][j] = pairCosts == null
+                            ? 1.0 - compareEdgeChains(tpl, target, tplLive.get(i), tgtLive.get(j)).combined()
+                            : pairCosts[i][j];
                 }
             }
         }
-        int[] assignment = hungarianAssignment(cost);
+        return hungarianAssignment(cost);
+    }
+
+    static MatchScore scoreAssignment(SkeletonStats tpl, SkeletonStats target, LiveEdges live, int[] assignment) {
+        List<Integer> tplLive = live.template();
+        List<Integer> tgtLive = live.input();
+        int nT = tplLive.size(), nG = tgtLive.size();
+        double editSim = live.editConfidence();
+        if (nT == 0 || nG == 0) return new MatchScore(editSim, 1.0, 1.0, 1.0, 1.0, editSim, 0.0);
 
         // ── Compute similarity on matched unedited pairs ──
         double totalCombined = 0;
@@ -305,7 +437,7 @@ public final class SkeletonMatcher {
         double rotSin = 0;
         double rotCos = 0;
         int validPairs = 0;
-        for (int i = 0; i < N; i++) {
+        for (int i = 0; i < assignment.length; i++) {
             int j = assignment[i];
             if (i >= nT || j >= nG) continue;    // dummy match
             int tplOrigIdx = tplLive.get(i);
@@ -990,7 +1122,7 @@ public final class SkeletonMatcher {
                          List<SkelNode> splitNodes, List<SkelEdge> splitEdges,
                          int[] parentEdgeMap) {}
 
-    record TemplateEntry(SkeletonStats stats, SoftThresholds thresholds) {}
+    record TemplateEntry(SkeletonStats stats, SoftThresholds thresholds, int[][] raw) {}
 
     record MatchScore(double combined, double segment, double length,
                       double turning, double endpointAngle, double edit,
@@ -1000,7 +1132,15 @@ public final class SkeletonMatcher {
                      double turning, double endpointAngle) {}
 
     public record SoftThresholds(double segment, double length, double turning,
-                                 double endpointAngle, double edit) {}
+                                 double endpointAngle, double edit, double verifierMargin) {
+        public SoftThresholds(double segment, double length, double turning, double endpointAngle, double edit) {
+            this(segment, length, turning, endpointAngle, edit, 0.0);
+        }
+
+        public SoftThresholds {
+            if (!Double.isFinite(verifierMargin)) throw new IllegalArgumentException("Expected a finite verifier margin");
+        }
+    }
 
     // ═══════════════════════ Helpers ═══════════════════════
 

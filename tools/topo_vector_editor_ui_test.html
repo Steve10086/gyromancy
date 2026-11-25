@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WI-33 editor interaction regression</title>
+  <style>
+    html, body {
+      margin: 0; background: #101216; color: #e6e9ef;
+      font: 12px/1.4 ui-monospace, Consolas, monospace;
+    }
+    #result { margin: 0; padding: 10px; white-space: pre-wrap; }
+    #editor { display: block; width: 1400px; height: 900px; border: 0; }
+  </style>
+</head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <iframe id="editor" src="/"></iframe>
+  <script>
+  (async () => {
+    const lines = [];
+    let failed = false;
+    const result = document.getElementById("result");
+    const frame = document.getElementById("editor");
+
+    function check(name, ok, detail) {
+      failed = failed || !ok;
+      lines.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+    }
+
+    function waitFor(predicate, timeout = 25000) {
+      const started = Date.now();
+      return new Promise((resolve, reject) => {
+        const tick = () => {
+          let value = false;
+          try { value = predicate(); } catch (error) { value = false; }
+          if (value) { resolve(value); return; }
+          if (Date.now() - started > timeout) {
+            reject(new Error("timeout waiting for editor"));
+            return;
+          }
+          setTimeout(tick, 50);
+        };
+        tick();
+      });
+    }
+
+    function rectRecord(rect) {
+      return [rect.left, rect.top, rect.width, rect.height]
+        .map(value => Math.round(value * 100) / 100).join(",");
+    }
+
+    try {
+      await waitFor(() => {
+        const win = frame.contentWindow;
+        return win && win.__vectorEditorTest
+          && win.__vectorEditorTest.state.loadedOnce;
+      });
+      const win = frame.contentWindow;
+      const doc = win.document;
+      const hook = win.__vectorEditorTest;
+      const state = hook.state;
+      const canvas = hook.canvas;
+      state.skipDiscardPrompt = true;
+
+      // ---------------------------------------------------------------
+      // Fixed full-viewport layout
+      // ---------------------------------------------------------------
+      const htmlStyle = win.getComputedStyle(doc.documentElement);
+      const bodyStyle = win.getComputedStyle(doc.body);
+      const canvasStyle = win.getComputedStyle(canvas);
+      const canvasRect = canvas.getBoundingClientRect();
+      check("fixed layout: html/body overflow hidden and page scrollY is 0",
+            htmlStyle.overflow === "hidden"
+            && bodyStyle.overflow === "hidden"
+            && win.scrollY === 0,
+            `html=${htmlStyle.overflow} body=${bodyStyle.overflow} scrollY=${win.scrollY}`);
+      check("fixed layout: canvas fills a nonzero in-viewport stage",
+            canvasRect.width > 300 && canvasRect.height > 300
+            && canvasRect.left >= 0 && canvasRect.top >= 0
+            && canvasRect.bottom <= win.innerHeight + 1
+            && canvasRect.right <= win.innerWidth + 1,
+            `${rectRecord(canvasRect)} window=${win.innerWidth}x${win.innerHeight}`);
+      check("canvas disables touch gestures and text selection",
+            canvasStyle.touchAction === "none"
+            && canvasStyle.userSelect === "none",
+            `touchAction=${canvasStyle.touchAction} userSelect=${canvasStyle.userSelect}`);
+      check("document cannot vertically overflow the fixed viewport",
+            doc.documentElement.scrollHeight <= win.innerHeight + 1,
+            `scrollHeight=${doc.documentElement.scrollHeight} window=${win.innerHeight}`);
+
+      // ---------------------------------------------------------------
+      // Headless pointer helpers
+      // ---------------------------------------------------------------
+      function toClient(screen) {
+        const box = canvas.getBoundingClientRect();
+        return { x: box.left + screen[0], y: box.top + screen[1] };
+      }
+
+      function fireAt(point, type, buttons, pointerId = 7, pointerType = "mouse") {
+        canvas.dispatchEvent(new win.PointerEvent(type, {
+          bubbles: true, cancelable: true,
+          clientX: point.x, clientY: point.y,
+          button: 0, buttons: buttons === undefined ? 1 : buttons,
+          pointerId, pointerType, isPrimary: true,
+        }));
+      }
+
+      function normClient(nx, ny) {
+        return toClient(hook.screenPoint(nx, ny));
+      }
+
+      function clickNorm(nx, ny) {
+        const point = normClient(nx, ny);
+        fireAt(point, "pointerdown", 1);
+        fireAt(point, "pointerup", 0);
+      }
+
+      function dragNorm(x1, y1, x2, y2, pointerType = "mouse") {
+        const start = normClient(x1, y1);
+        const end = normClient(x2, y2);
+        fireAt(start, "pointerdown", 1, 7, pointerType);
+        fireAt(end, "pointermove", 1, 7, pointerType);
+        fireAt(end, "pointerup", 0, 7, pointerType);
+      }
+
+      async function resetEmpty() {
+        state.skipDiscardPrompt = true;
+        await hook.newTemplate({ force: true });
+        state.view = { zoom: 1, panX: 0, panY: 0 };
+        hook.setTool("select");
+        hook.setPointsMode(false);
+        hook.resizeCanvas();
+        hook.draw();
+      }
+
+      async function validateNow() {
+        return hook.api("/api/validate", {
+          method: "POST", body: { template: state.template },
+        });
+      }
+
+      // ---------------------------------------------------------------
+      // Auto names and metadata
+      // ---------------------------------------------------------------
+      const autoIds = [];
+      const autoTrace = [];
+      for (let index = 0; index < 3; index += 1) {
+        await hook.newTemplate();
+        autoIds.push(state.template.id);
+        autoTrace.push(`${state.template.id} file=${state.file} `
+          + `nodes=${state.template.nodes.length}`);
+      }
+      check("auto template names are monotonic and empty on New",
+            autoIds.join(",") === "t0001,t0002,t0003"
+            && state.template.nodes.length === 0
+            && state.template.edges.length === 0
+            && state.template.primitives.length === 0,
+            autoTrace.join(" ; "));
+      check("auto template name matches id",
+            state.template.name === state.template.id,
+            `${state.template.id}/${state.template.name}`);
+      check("UI exposes the next auto name",
+            doc.getElementById("nextTemplateName").textContent.includes("t0004"),
+            doc.getElementById("nextTemplateName").textContent);
+      const strokeInput = doc.getElementById("metaStroke");
+      check("template stroke input is read-only 1.0",
+            strokeInput.readOnly && strokeInput.value === "1.0",
+            `readOnly=${strokeInput.readOnly} value=${strokeInput.value}`);
+
+      // ---------------------------------------------------------------
+      // Direct drawing, no manual nodes
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      check("empty canvas has zero nodes before drawing",
+            state.template.nodes.length === 0
+            && state.template.edges.length === 0
+            && state.template.primitives.length === 0,
+            `nodes=${state.template.nodes.length}`);
+      check("endpoint points are hidden by default",
+            state.showPoints === false, `showPoints=${state.showPoints}`);
+
+      hook.setTool("edge-line");
+      dragNorm(0.25, 0.25, 0.75, 0.45);
+      const directLine = state.template.edges[0];
+      const lineNodes = directLine
+        ? state.template.nodes.filter(node =>
+            String(node.id) === String(directLine.a)
+            || String(node.id) === String(directLine.b))
+        : [];
+      check("line draws directly on empty canvas with auto endpoints",
+            state.template.nodes.length === 2 && !!directLine
+            && directLine.kind === "line" && lineNodes.length === 2,
+            `nodes=${state.template.nodes.length} edges=${state.template.edges.length}`);
+
+      const endpoint = state.template.nodes[0];
+      const endpointScreen = hook.screenPoint(endpoint.x, endpoint.y);
+      state.selection = null;
+      hook.draw();
+      const hiddenHit = hook.hitTest(endpointScreen[0], endpointScreen[1]);
+      check("auto endpoints are not node-selectable while Points is off",
+            hiddenHit && hiddenHit.type !== "node",
+            JSON.stringify(hiddenHit));
+      hook.setPointsMode(true);
+      hook.setTool("select");
+      const pointsHit = hook.hitTest(endpointScreen[0], endpointScreen[1]);
+      check("Points mode exposes the same endpoint for editing",
+            pointsHit && pointsHit.type === "node",
+            JSON.stringify(pointsHit));
+      const nodeBefore = { x: endpoint.x, y: endpoint.y };
+      const nodeStart = normClient(endpoint.x, endpoint.y);
+      fireAt(nodeStart, "pointerdown", 1);
+      fireAt({ x: nodeStart.x + 30, y: nodeStart.y + 20 }, "pointermove", 1);
+      fireAt({ x: nodeStart.x + 30, y: nodeStart.y + 20 }, "pointerup", 0);
+      check("Points mode can drag an internal endpoint",
+            endpoint.x > nodeBefore.x && endpoint.y > nodeBefore.y,
+            `${nodeBefore.x},${nodeBefore.y} -> ${endpoint.x},${endpoint.y}`);
+      hook.setPointsMode(false);
+
+      hook.setTool("edge-line");
+      clickNorm(0.20, 0.80);
+      clickNorm(0.80, 0.80);
+      check("line also supports click-click without manual nodes",
+            state.template.edges.length === 2 && state.template.nodes.length === 4,
+            `nodes=${state.template.nodes.length} edges=${state.template.edges.length}`);
+
+      await resetEmpty();
+      hook.setTool("edge-curve");
+      dragNorm(0.25, 0.55, 0.75, 0.75);
+      const directCurve = state.template.edges[0];
+      check("curve draws directly and creates default Bezier controls",
+            state.template.nodes.length === 2 && !!directCurve
+            && directCurve.kind === "curve"
+            && Array.isArray(directCurve.c1)
+            && Array.isArray(directCurve.c2),
+            `nodes=${state.template.nodes.length}`);
+      hook.setTool("select");
+      state.selection = { type: "edge", index: 0 };
+      hook.draw();
+      const c1Before = [...directCurve.c1];
+      const c1Point = normClient(directCurve.c1[0], directCurve.c1[1]);
+      fireAt(c1Point, "pointerdown", 1);
+      fireAt({ x: c1Point.x + 28, y: c1Point.y - 18 }, "pointermove", 1);
+      fireAt({ x: c1Point.x + 28, y: c1Point.y - 18 }, "pointerup", 0);
+      check("curve control handle drag edits the selected curve",
+            directCurve.c1[0] !== c1Before[0]
+            || directCurve.c1[1] !== c1Before[1],
+            `${c1Before} -> ${directCurve.c1}`);
+
+      await resetEmpty();
+      hook.setTool("edge-square");
+      dragNorm(0.20, 0.65, 0.70, 0.90);
+      const directElbow = state.template.edges[0];
+      check("elbow path draws directly with auto endpoints",
+            state.template.nodes.length === 2 && !!directElbow
+            && directElbow.kind === "square",
+            `nodes=${state.template.nodes.length}`);
+
+      await resetEmpty();
+      hook.setTool("primitive-circle");
+      dragNorm(0.20, 0.20, 0.50, 0.50);
+      const directCircle = state.template.primitives[0];
+      const circleReport = await validateNow();
+      check("circle draws from a bounding box with an auto anchor",
+            state.template.nodes.length === 1 && !!directCircle
+            && directCircle.kind === "circle"
+            && circleReport.valid === true,
+            `nodes=${state.template.nodes.length} size=${directCircle && directCircle.size} valid=${circleReport.valid}`);
+      hook.setTool("select");
+      state.selection = { type: "primitive", index: 0 };
+      hook.draw();
+      const sizeBeforeHandle = directCircle.size;
+      const circleHandle = hook.primitiveHandlePoint(directCircle);
+      const circleHandlePoint = toClient(
+        hook.screenPoint(circleHandle[0], circleHandle[1]));
+      fireAt(circleHandlePoint, "pointerdown", 1);
+      fireAt({ x: circleHandlePoint.x + 36, y: circleHandlePoint.y }, "pointermove", 1);
+      fireAt({ x: circleHandlePoint.x + 36, y: circleHandlePoint.y }, "pointerup", 0);
+      check("primitive size handle drag edits the selected primitive",
+            directCircle.size > sizeBeforeHandle,
+            `${sizeBeforeHandle} -> ${directCircle.size}`);
+
+      await resetEmpty();
+      hook.setTool("primitive-square");
+      dragNorm(0.20, 0.20, 0.95, 0.95);
+      const bigSquare = state.template.primitives[0];
+      const bigSquareReport = await validateNow();
+      check("square larger than 0.5 is drawn and accepted within the canvas",
+            state.template.nodes.length === 1 && !!bigSquare
+            && bigSquare.kind === "square" && bigSquare.size > 0.5
+            && bigSquareReport.valid === true,
+            `size=${bigSquare && bigSquare.size} valid=${bigSquareReport.valid}`);
+
+      await resetEmpty();
+      hook.setTool("primitive-line");
+      dragNorm(0.30, 0.30, 0.70, 0.60);
+      const directSegment = state.template.primitives[0];
+      const segmentReport = await validateNow();
+      check("line primitive draws directly from start to end with an auto anchor",
+            state.template.nodes.length === 1 && !!directSegment
+            && directSegment.kind === "line"
+            && Array.isArray(directSegment.line_end)
+            && segmentReport.valid === true,
+            `nodes=${state.template.nodes.length} valid=${segmentReport.valid}`);
+
+      // ---------------------------------------------------------------
+      // Long-press/drag on a square handle: no page scroll, stable view
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      hook.setTool("primitive-square");
+      dragNorm(0.20, 0.20, 0.50, 0.50);
+      hook.setTool("select");
+      state.selection = { type: "primitive", index: 0 };
+      hook.draw();
+      const squarePrimitive = state.template.primitives[0];
+      const handle = hook.primitiveHandlePoint(squarePrimitive);
+      const handlePoint = toClient(hook.screenPoint(handle[0], handle[1]));
+      const viewBefore = JSON.stringify(state.view);
+      const rectBefore = rectRecord(canvas.getBoundingClientRect());
+      const sizeBefore = squarePrimitive.size;
+      fireAt(handlePoint, "pointerdown", 1, 9, "touch");
+      await new Promise(resolve => setTimeout(resolve, 650));
+      fireAt({ x: handlePoint.x + 70, y: handlePoint.y + 45 }, "pointermove", 1, 9, "touch");
+      fireAt({ x: handlePoint.x + 70, y: handlePoint.y + 45 }, "pointerup", 0, 9, "touch");
+      check("long-press/drag on a square handle never scrolls the page",
+            win.scrollY === 0
+            && doc.documentElement.scrollHeight <= win.innerHeight + 1,
+            `scrollY=${win.scrollY} scrollHeight=${doc.documentElement.scrollHeight}`);
+      check("long-press handle keeps the canvas view and rect stable",
+            JSON.stringify(state.view) === viewBefore
+            && rectRecord(canvas.getBoundingClientRect()) === rectBefore,
+            `view=${JSON.stringify(state.view)} rect=${rectRecord(canvas.getBoundingClientRect())}`);
+      check("long-press handle still edits the shape",
+            squarePrimitive.size > sizeBefore,
+            `${sizeBefore} -> ${squarePrimitive.size}`);
+
+      // ---------------------------------------------------------------
+      // Selection, shape drag, delete, undo/redo
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      hook.setTool("primitive-circle");
+      dragNorm(0.20, 0.20, 0.50, 0.50);
+      hook.setTool("select");
+      state.selection = null;
+      hook.draw();
+      clickNorm(0.35, 0.35);
+      check("clicking a shape selects it without selecting a node first",
+            state.selection && state.selection.type === "primitive",
+            JSON.stringify(state.selection));
+      const anchorNode = state.template.nodes[0];
+      const anchorBefore = { x: anchorNode.x, y: anchorNode.y };
+      dragNorm(0.35, 0.35, 0.45, 0.40);
+      check("dragging a selected shape moves its internal anchor",
+            anchorNode.x > anchorBefore.x && anchorNode.y > anchorBefore.y,
+            `${anchorBefore.x},${anchorBefore.y} -> ${anchorNode.x},${anchorNode.y}`);
+
+      await resetEmpty();
+      hook.setTool("edge-line");
+      dragNorm(0.25, 0.25, 0.75, 0.45);
+      win.dispatchEvent(new win.KeyboardEvent("keydown", {
+        key: "Delete", bubbles: true, cancelable: true,
+      }));
+      check("Delete removes the selected shape",
+            state.template.edges.length === 0,
+            `edges=${state.template.edges.length}`);
+      win.dispatchEvent(new win.KeyboardEvent("keydown", {
+        key: "z", ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+      check("Ctrl+Z restores the deleted shape",
+            state.template.edges.length === 1
+            && state.template.nodes.length === 2,
+            `edges=${state.template.edges.length} nodes=${state.template.nodes.length}`);
+      win.dispatchEvent(new win.KeyboardEvent("keydown", {
+        key: "z", ctrlKey: true, shiftKey: true,
+        bubbles: true, cancelable: true,
+      }));
+      check("Ctrl+Shift+Z re-applies the deletion",
+            state.template.edges.length === 0,
+            `edges=${state.template.edges.length}`);
+
+      // ---------------------------------------------------------------
+      // Duplicate via the server next tNNNN
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      hook.setTool("edge-line");
+      dragNorm(0.30, 0.30, 0.70, 0.60);
+      const duplicated = await hook.duplicateTemplate();
+      const duplicateId = state.template.id;
+      const duplicateFile = state.file;
+      const afterDuplicate = await hook.api("/api/library");
+      const duplicateFiles = afterDuplicate.templates.map(item => item.file);
+      check("Duplicate uses the server next tNNNN and saves a new file",
+            duplicated === true && /^t\d{4}$/.test(duplicateId)
+            && state.template.name === duplicateId
+            && duplicateFile === `${duplicateId}.json`
+            && duplicateFiles.includes(duplicateFile)
+            && !state.dirty,
+            `id=${duplicateId} file=${duplicateFile}`);
+      await hook.api("/api/delete", {
+        method: "POST", body: { file: duplicateFile },
+      });
+
+      // ---------------------------------------------------------------
+      // Load/New preserve zoom and pan
+      // ---------------------------------------------------------------
+      state.view = { zoom: 1.75, panX: 44, panY: -19 };
+      hook.draw();
+      const viewBeforeLoad = JSON.stringify(state.view);
+      const zoomBeforeLoad = doc.getElementById("zoomLabel").textContent;
+      const loaded = await hook.loadTemplateFile(
+        "sample_primitive_curve.json", { force: true });
+      check("loading a template preserves zoom and pan",
+            loaded && JSON.stringify(state.view) === viewBeforeLoad
+            && doc.getElementById("zoomLabel").textContent === zoomBeforeLoad,
+            `view=${JSON.stringify(state.view)} zoom=${zoomBeforeLoad}`);
+      check("preview reports the fixed template stroke 1.0",
+            doc.getElementById("previewMeta").textContent
+              .includes("template stroke 1"),
+            doc.getElementById("previewMeta").textContent.slice(0, 160));
+      await hook.newTemplate({ force: true });
+      check("New preserves zoom and pan and starts with no pre-placed nodes",
+            JSON.stringify(state.view) === viewBeforeLoad
+            && state.template.nodes.length === 0
+            && state.template.edges.length === 0
+            && state.template.primitives.length === 0,
+            `view=${JSON.stringify(state.view)} nodes=${state.template.nodes.length}`);
+
+      // ---------------------------------------------------------------
+      // Primitive size property: > 0.5 accepted, out-of-canvas reported
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      hook.setTool("primitive-square");
+      dragNorm(0.20, 0.20, 0.40, 0.40);
+      state.selection = { type: "primitive", index: 0 };
+      hook.renderProperties();
+      function setSize(value) {
+        hook.renderProperties();
+        const input = doc.querySelector('#properties input[data-prop="size"]');
+        input.value = String(value);
+        input.dispatchEvent(new win.Event("change", { bubbles: true }));
+      }
+      setSize(0.6);
+      const bigSizeReport = await validateNow();
+      check("square primitive accepts a property size greater than 0.5",
+            state.template.primitives[0].size === 0.6
+            && bigSizeReport.valid === true,
+            `size=${state.template.primitives[0].size} valid=${bigSizeReport.valid}`);
+      setSize(0.95);
+      const boundsReport = await validateNow();
+      check("out-of-canvas square size reports a clear bounds error",
+            state.template.primitives[0].size === 0.95
+            && boundsReport.valid === false
+            && (boundsReport.errors || []).some(message =>
+              message.toLowerCase().includes("clipped")),
+            `size=${state.template.primitives[0].size} errors=${(boundsReport.errors || []).join(" | ")}`);
+
+      // ---------------------------------------------------------------
+      // Overlap warnings stay non-blocking in the UI
+      // ---------------------------------------------------------------
+      const overlapTemplate = {
+        schema_version: 1, id: "wi33_overlap", name: "wi33_overlap",
+        symbol: "gyromancy:wi33_overlap", split: "train", seed: 1,
+        nodes: [
+          { id: 0, x: 0.20, y: 0.50 },
+          { id: 1, x: 0.80, y: 0.50 },
+        ],
+        edges: [{ a: 0, b: 1, kind: "line" }],
+        primitives: [
+          { kind: "line", anchor: 0, size: 0.60, line_end: [0.80, 0.50] },
+        ],
+      };
+      const overlapReport = await hook.api("/api/validate", {
+        method: "POST", body: { template: overlapTemplate },
+      });
+      check("overlapping strokes remain valid with warnings",
+            overlapReport.valid === true
+            && Number(overlapReport.overlap_count || 0) >= 1
+            && !(overlapReport.errors || []).length
+            && (overlapReport.overlap_warnings || []).some(message =>
+              message.toLowerCase().includes("overlap")),
+            `overlaps=${overlapReport.overlap_count}`);
+      state.template = JSON.parse(JSON.stringify(overlapTemplate));
+      state.file = null;
+      state.selection = null;
+      state.dirty = false;
+      hook.draw();
+      await hook.validateCurrent();
+      const statusText = doc.getElementById("status").textContent;
+      const validationText = doc.getElementById("validation").textContent;
+      check("overlap warnings are shown as non-blocking in status/validation",
+            statusText.toLowerCase().includes("overlap warning")
+            && statusText.toLowerCase().includes("non-blocking")
+            && validationText.toLowerCase().includes("non-blocking"),
+            `${statusText} | ${validationText}`.slice(0, 300));
+
+      // ---------------------------------------------------------------
+      // Per-template generation parameters persist through save/load/duplicate
+      // ---------------------------------------------------------------
+      await resetEmpty();
+      hook.setTool("edge-line");
+      dragNorm(0.30, 0.30, 0.70, 0.60);
+      doc.querySelectorAll("#resGrid input[data-res]").forEach(input => {
+        input.checked = ["16", "32"].includes(input.dataset.res);
+        input.dispatchEvent(new win.Event("change", { bubbles: true }));
+      });
+      const generationInputs = {
+        genGroups: "2",
+        genRotations: "0,15",
+        genPosJitter: "0.01",
+        genCurveJitter: "0.02",
+        genRadialJitter: "0.03",
+        genStrokeMin: "1.4",
+        genStrokeMax: "2.4",
+      };
+      Object.entries(generationInputs).forEach(([id, value]) => {
+        const input = doc.getElementById(id);
+        input.value = value;
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+      });
+      const expectedGeneration = {
+        resolutions: [16, 32],
+        groups: 2,
+        rotations: [0, 15],
+        position_jitter: 0.01,
+        curve_jitter: 0.02,
+        radial_jitter: 0.03,
+        stroke_min: 1.4,
+        stroke_max: 2.4,
+      };
+      const generationBeforeSave = JSON.stringify(state.template.generation);
+      const generationSaved = await hook.saveTemplate(false);
+      const generationFile = state.file;
+      await hook.loadTemplateFile("sample_primitive_curve.json", { force: true });
+      const defaultsLoaded = !state.template.generation
+        && doc.getElementById("genGroups").value === "6"
+        && doc.getElementById("genStrokeMax").value === "3";
+      await hook.loadTemplateFile(generationFile, { force: true });
+      const generationLoaded = state.template.generation;
+      const controlsLoaded = doc.getElementById("genGroups").value === "2"
+        && doc.getElementById("genRotations").value === "0,15"
+        && doc.getElementById("genStrokeMax").value === "2.4";
+      const duplicateGeneration = await hook.duplicateTemplate();
+      const duplicateGenerationFile = state.file;
+      const duplicateGenerationSame = JSON.stringify(
+        state.template.generation) === JSON.stringify(expectedGeneration);
+      check("generation parameters save, reload and duplicate with the template",
+            generationSaved
+            && generationBeforeSave === JSON.stringify(expectedGeneration)
+            && defaultsLoaded
+            && JSON.stringify(generationLoaded)
+              === JSON.stringify(expectedGeneration)
+            && controlsLoaded
+            && duplicateGeneration
+            && duplicateGenerationSame,
+            `file=${generationFile} loaded=${JSON.stringify(generationLoaded)} `
+            + `duplicate=${duplicateGenerationSame}`);
+      for (const file of [generationFile, duplicateGenerationFile]) {
+        if (file) {
+          await hook.api("/api/delete", {
+            method: "POST", body: { file },
+          });
+        }
+      }
+
+      const partialBase = await hook.api(
+        "/api/template?file=sample_primitive_curve.json");
+      const partialTemplate = JSON.parse(JSON.stringify(partialBase.template));
+      partialTemplate.id = "ui_partial_generation";
+      partialTemplate.name = "ui_partial_generation";
+      partialTemplate.symbol = "gyromancy:ui_partial_generation";
+      partialTemplate.generation = { stroke_max: 2.0 };
+      await hook.api("/api/template", {
+        method: "POST",
+        body: { template: partialTemplate, overwrite: true },
+      });
+      await hook.loadTemplateFile("ui_partial_generation.json", { force: true });
+      const partialLoaded = JSON.stringify(state.template.generation)
+        === JSON.stringify({ stroke_max: 2.0 });
+      const partialDefaults = doc.getElementById("genGroups").value === "6"
+        && doc.getElementById("genStrokeMax").value === "2";
+      const partialSaved = await hook.saveTemplate(true);
+      await hook.loadTemplateFile("ui_partial_generation.json", { force: true });
+      const partialStillPartial = JSON.stringify(state.template.generation)
+        === JSON.stringify({ stroke_max: 2.0 });
+      check("partial generation keeps shared defaults through UI save/load",
+            partialLoaded && partialDefaults && partialSaved
+            && partialStillPartial,
+            `loaded=${JSON.stringify(state.template.generation)} `
+            + `groups=${doc.getElementById("genGroups").value} `
+            + `strokeMax=${doc.getElementById("genStrokeMax").value}`);
+      await hook.api("/api/delete", {
+        method: "POST", body: { file: "ui_partial_generation.json" },
+      });
+
+      // ---------------------------------------------------------------
+      // Data safety: pixel rejection, split refusal, library preservation
+      // ---------------------------------------------------------------
+      const pngBytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+      ]);
+      let pixelStatus = 0;
+      let pixelCode = "";
+      try {
+        const pixelResponse = await fetch("/api/template", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: pngBytes,
+        });
+        pixelStatus = pixelResponse.status;
+        pixelCode = (await pixelResponse.json()).code || "";
+      } catch (error) {
+        pixelStatus = -1;
+      }
+      check("pixel bytes are rejected at the HTTP boundary",
+            pixelStatus === 400 && pixelCode === "pixel_input_rejected",
+            `status=${pixelStatus} code=${pixelCode}`);
+
+      const holdout = await hook.api(
+        "/api/template?file=" + encodeURIComponent("sample_holdout_guard.json"));
+      const splitResponse = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template: holdout.template, mode: "train",
+          resolutions: [16], groups: 1,
+        }),
+      });
+      const splitData = await splitResponse.json();
+      check("holdout split is refused for training generation",
+            splitResponse.status === 403
+            && splitData.code === "split_refused",
+            `status=${splitResponse.status} code=${splitData.code}`);
+
+      const finalLibrary = await hook.api("/api/library");
+      const finalFiles = finalLibrary.templates.map(item => item.file);
+      check("library files are preserved by scenarios",
+            finalFiles.includes("sample_primitive_curve.json")
+            && finalFiles.includes("sample_holdout_guard.json")
+            && !finalFiles.includes(duplicateFile),
+            `files=${finalFiles.length}`);
+      check("no browser console errors were captured",
+            state.consoleErrors.length === 0,
+            state.consoleErrors.join(" | ").slice(0, 300));
+    } catch (error) {
+      failed = true;
+      lines.push(`ERROR ${error && error.stack ? error.stack : error}`);
+    }
+
+    const status = failed ? "UITEST FAIL" : "UITEST PASS";
+    result.textContent = `${status}\n${lines.join("\n")}`;
+    document.title = failed ? "UITEST_FAIL" : "UITEST_PASS";
+  })();
+  </script>
+</body>
+</html>

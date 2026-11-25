@@ -13,6 +13,7 @@ import com.astune.gyromancy.compile.operator.ExplosionOp;
 import com.astune.gyromancy.network.SyncDebugElementPacket;
 import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.symbol.SkeletonMatcher;
+import com.astune.gyromancy.symbol.topo.TopoDebugMatcher;
 import com.astune.gyromancy.util.TemplateLoader;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -83,6 +84,11 @@ public final class DebugCommands {
                         .then(Commands.literal("match")
                                 .executes(DebugCommands::executeTestMatch)
                         )
+                        .then(Commands.literal("topo")
+                                .then(Commands.argument("state", BoolArgumentType.bool())
+                                        .executes(DebugCommands::executeTopoDebug)
+                                )
+                        )
                 );
 
         event.getDispatcher().register(node);
@@ -141,6 +147,14 @@ public final class DebugCommands {
         ArrayCompileDebug.setEnabled(state);
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "[Gyromancy] Array compile debug: " + (state ? "ON" : "OFF")), true);
+        return 1;
+    }
+
+    private static int executeTopoDebug(CommandContext<CommandSourceStack> ctx) {
+        boolean state = BoolArgumentType.getBool(ctx, "state");
+        TopoDebugMatcher.setEnabled(state);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "[Gyromancy] Topological debug matcher: " + (state ? "ON" : "OFF")), true);
         return 1;
     }
 

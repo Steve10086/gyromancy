@@ -1,0 +1,2864 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gyromancy Vector Template Editor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 13px/1.45 system-ui, "Segoe UI", sans-serif;
+      background: #101216;
+      color: #e6e9ef;
+      --panel: #191d24;
+      --line: #2d3440;
+      --muted: #9aa4b2;
+      --accent: #5fb3ff;
+      --warn: #f0b85a;
+      --bad: #ff7b72;
+      --ok: #6dd58c;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      height: 100%; margin: 0; overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body {
+      display: grid; grid-template-rows: auto minmax(0, 1fr);
+      height: 100vh; min-height: 100vh;
+    }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 8px 12px; background: #1d222a; border-bottom: 1px solid var(--line);
+    }
+    header h1 { margin: 0 10px 0 0; font-size: 15px; white-space: nowrap; }
+    .spacer { flex: 1; }
+    .muted { color: var(--muted); }
+    .small { font-size: 11px; }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px;
+      background: #2a3340; color: var(--muted);
+    }
+    .badge.dirty { background: #4a3a1d; color: #ffd48a; }
+    button, input, select {
+      font: inherit; color: inherit; background: #262d37; border: 1px solid #414b59;
+      border-radius: 5px; padding: 5px 8px;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #333c48; }
+    button:disabled { opacity: .4; cursor: default; }
+    button.wide { width: 100%; margin-top: 6px; }
+    button.primary { background: #235a43; border-color: #3b8e69; }
+    button.primary:hover { background: #2c6f53; }
+    button.active, .tools button.active {
+      background: #1f4f73; border-color: var(--accent); color: #d9efff;
+    }
+    #pointsBtn.active { background: #4b3a63; border-color: #a98bd6; color: #efe4ff; }
+    main {
+      min-height: 0; display: grid;
+      grid-template-columns: 250px minmax(0, 1fr) 380px;
+      overflow: hidden;
+    }
+    .panel {
+      min-height: 0; overflow-x: hidden; overflow-y: auto;
+      padding: 12px; background: var(--panel);
+      border-right: 1px solid var(--line); overscroll-behavior: contain;
+    }
+    .panel.inspector { border-right: 0; border-left: 1px solid var(--line); }
+    .panel h2 {
+      font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+      color: #c8d1dd; margin: 16px 0 8px;
+    }
+    .panel h2:first-child { margin-top: 0; }
+    .library { display: grid; gap: 5px; }
+    .lib-item { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+    .lib-load {
+      text-align: left; padding: 6px 7px; display: grid; gap: 1px;
+      min-width: 0; overflow: hidden;
+    }
+    .lib-load strong {
+      font-size: 12px; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lib-load span {
+      font-size: 10px; color: var(--muted); overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    .lib-item.invalid .lib-load { border-color: #6a3434; }
+    .lib-del { padding: 4px 7px; color: #ffb3ad; }
+    .hint { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
+    .stage {
+      min-width: 0; min-height: 0; display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 7px 9px; border-bottom: 1px solid var(--line); background: #171b21;
+    }
+    .tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .tools button { padding: 5px 7px; font-size: 12px; }
+    .tools .divider { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+    .zoom { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+    .zoom button { padding: 4px 7px; }
+    #zoomLabel { min-width: 44px; text-align: center; font-size: 11px; color: var(--muted); }
+    .canvas-wrap {
+      position: relative; min-height: 0; overflow: hidden; background: #0c0e12;
+      touch-action: none; overscroll-behavior: none;
+    }
+    #canvas {
+      position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none; outline: none;
+    }
+    .status {
+      min-height: 34px; max-height: 88px; overflow-y: auto;
+      padding: 7px 10px; border-top: 1px solid var(--line);
+      font-size: 12px; color: #b7c0cc; white-space: pre-wrap;
+      background: #151920; overscroll-behavior: contain;
+    }
+    .status.error { color: #ffb3ad; }
+    .status.ok { color: #9be7b0; }
+    .status.warn { color: #ffd48a; }
+    .meta-grid { display: grid; gap: 6px; }
+    .meta-grid label {
+      display: grid; grid-template-columns: 54px 1fr; align-items: center;
+      gap: 6px; font-size: 12px; color: #c4ccd7;
+    }
+    .meta-grid input, .meta-grid select { width: 100%; padding: 5px 6px; }
+    .properties { display: grid; gap: 6px; }
+    .properties label {
+      display: grid; grid-template-columns: 68px 1fr; align-items: center;
+      gap: 6px; font-size: 12px; color: #c4ccd7;
+    }
+    .properties input, .properties select { width: 100%; padding: 5px 6px; }
+    .properties .row {
+      display: flex; gap: 6px; align-items: center;
+      font-size: 12px; color: #c4ccd7;
+    }
+    .properties .row code { color: #ffd48a; }
+    .properties .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .properties .two label { grid-template-columns: 20px 1fr; }
+    .properties button { padding: 5px 8px; }
+    .warning {
+      margin: 8px 0; padding: 7px 8px; border: 1px solid #6b5325;
+      border-radius: 5px; background: #2c2517; color: #ffd48a; font-size: 11px;
+    }
+    .warning-text { color: #ffd48a; font-size: 11px; }
+    .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .previews figure { margin: 0; display: grid; justify-items: center; gap: 3px; }
+    .previews img {
+      width: 100%; max-width: 128px; aspect-ratio: 1; object-fit: contain;
+      image-rendering: pixelated; background: #f4f4f4;
+      border: 1px solid #3a424f; border-radius: 4px;
+    }
+    .previews figcaption { font-size: 10px; color: var(--muted); }
+    .validation { margin-top: 8px; font-size: 11px; display: grid; gap: 3px; }
+    .validation .ok { color: var(--ok); }
+    .validation .bad { color: #ffb3ad; }
+    .validation code { color: #ffd48a; }
+    .gen { display: grid; gap: 6px; }
+    .gen label {
+      display: grid; grid-template-columns: 70px 1fr; align-items: center;
+      gap: 6px; font-size: 12px; color: #c4ccd7;
+    }
+    .gen label.inline { display: flex; gap: 6px; justify-content: flex-start; }
+    .gen input[type="number"], .gen input[type="text"] {
+      width: 100%; padding: 5px 6px;
+    }
+    .res-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .res-grid label {
+      display: flex; align-items: center; gap: 4px; padding: 4px;
+      border: 1px solid #333c48; border-radius: 4px; font-size: 11px;
+    }
+    .res-grid label.diagnostic { border-color: #5c4a27; color: #ffd48a; }
+    .gen-result { display: grid; gap: 6px; font-size: 11px; color: #c4ccd7; }
+    .gen-result code { color: #ffd48a; word-break: break-all; }
+    .gen-result img {
+      width: 100%; border: 1px solid #3a424f; border-radius: 4px;
+      background: white;
+    }
+    @media (max-width: 1180px) {
+      main { grid-template-columns: 210px minmax(0, 1fr) 330px; }
+    }
+    @media (max-width: 920px) {
+      main { grid-template-columns: 170px minmax(0, 1fr) 285px; }
+      .panel { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gyromancy Vector Template Editor</h1>
+    <span id="health" class="muted">connecting...</span>
+    <span class="spacer"></span>
+    <span id="nextTemplateName" class="badge">next: t0001</span>
+    <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+    <button id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+    <button id="newBtn">New</button>
+    <button id="saveBtn">Save JSON</button>
+    <button id="duplicateBtn">Duplicate</button>
+    <span id="dirtyBadge" class="badge">saved</span>
+    <span id="consoleBadge" class="badge" hidden>console: 0</span>
+  </header>
+  <main>
+    <aside class="panel">
+      <h2>Template library</h2>
+      <div id="library" class="library"></div>
+      <button id="refreshBtn" class="wide">Refresh library</button>
+      <p class="hint">Vector JSON only. There is no pixel upload or image import path.</p>
+    </aside>
+    <section class="stage">
+      <div class="toolbar">
+        <div id="tools" class="tools">
+          <button data-tool="select" class="active" title="Select and move shapes; drag handles to edit">Select</button>
+          <span class="divider"></span>
+          <button data-tool="edge-line" title="Draw a line: drag, or click start then end">Line</button>
+          <button data-tool="edge-curve" title="Draw a curve: drag, or click start then end">Curve</button>
+          <button data-tool="edge-square" title="Draw an elbow path: drag, or click start then end">Elbow</button>
+          <span class="divider"></span>
+          <button data-tool="primitive-circle" title="Drag a bounding box, or click two corners">Circle</button>
+          <button data-tool="primitive-square" title="Drag a bounding box, or click two corners">Square</button>
+          <button data-tool="primitive-line" title="Drag start to end, or click twice">Segment</button>
+          <span class="divider"></span>
+          <button data-tool="pan" title="Drag to pan; wheel zooms">Pan</button>
+          <button id="pointsBtn" title="Show and edit endpoint/junction points">Points</button>
+        </div>
+        <div class="zoom">
+          <button id="zoomOut" title="Zoom out">-</button>
+          <span id="zoomLabel">100%</span>
+          <button id="zoomIn" title="Zoom in">+</button>
+          <button id="zoomReset">Reset</button>
+        </div>
+      </div>
+      <div class="canvas-wrap"><canvas id="canvas" tabindex="0"></canvas></div>
+      <div id="status" class="status">Ready.</div>
+    </section>
+    <aside class="panel inspector">
+      <h2>Template metadata</h2>
+      <div class="meta-grid">
+        <label>ID <input id="metaId" autocomplete="off"></label>
+        <label>Name <input id="metaName"></label>
+        <label>Symbol <input id="metaSymbol"></label>
+        <label>Split <select id="metaSplit">
+          <option value="train">train</option>
+          <option value="calibration">calibration</option>
+          <option value="holdout">holdout</option>
+          <option value="test">test</option>
+        </select></label>
+        <label>Seed <input id="metaSeed" type="number" min="0" step="1"></label>
+        <label>Stroke <input id="metaStroke" value="1.0" readonly title="Template canonical stroke width is fixed at 1 px at 32 px"></label>
+      </div>
+      <div id="splitWarning" class="warning" hidden></div>
+      <p class="hint">Draw shapes directly on the canvas. Endpoint and junction nodes are created and reused automatically; enable Points only when you need to edit them.</p>
+      <h2>Selection</h2>
+      <div id="properties" class="properties"><p class="muted">Click a shape to select it.</p></div>
+      <h2>Vector preview</h2>
+      <div class="previews">
+        <figure><img id="preview32" alt="32 px vector preview"><figcaption>32 px</figcaption></figure>
+        <figure><img id="preview128" alt="128 px vector preview"><figcaption>128 px</figcaption></figure>
+      </div>
+      <div id="previewMeta" class="muted small"></div>
+      <button id="previewBtn" class="wide">Refresh preview</button>
+      <button id="validateBtn" class="wide">Validate template</button>
+      <div id="validation" class="validation"></div>
+      <h2>Generate cases</h2>
+      <p class="hint">These generation parameters belong to this template. Switching templates loads that template's values; Save persists them.</p>
+      <div class="gen">
+        <label class="inline"><input type="radio" name="genMode" value="train" checked> Training corpus</label>
+        <label class="inline"><input type="radio" name="genMode" value="diagnostic"> Diagnostic only</label>
+        <div class="res-grid" id="resGrid">
+          <label class="diagnostic"><input type="checkbox" data-res="8">8</label>
+          <label class="diagnostic"><input type="checkbox" data-res="12">12</label>
+          <label><input type="checkbox" data-res="16" checked>16</label>
+          <label><input type="checkbox" data-res="24" checked>24</label>
+          <label><input type="checkbox" data-res="32" checked>32</label>
+          <label><input type="checkbox" data-res="48" checked>48</label>
+        </div>
+        <label>Groups <input id="genGroups" type="number" min="1" max="24" value="6"></label>
+        <label>Rotations <input id="genRotations" value="0,10,20,30,45,60"></label>
+        <label>Pos jitter <input id="genPosJitter" type="number" min="0" max="0.5" step="0.001" value="0.018"></label>
+        <label>Curve jitter <input id="genCurveJitter" type="number" min="0" max="0.5" step="0.001" value="0.12"></label>
+        <label>Radial jitter <input id="genRadialJitter" type="number" min="0" max="0.5" step="0.001" value="0.12"></label>
+        <label>Stroke min <input id="genStrokeMin" type="number" min="0.1" max="8" step="0.1" value="1.0"></label>
+        <label>Stroke max <input id="genStrokeMax" type="number" min="0.1" max="8" step="0.1" value="3.0"></label>
+        <label id="ackWrap" class="inline warning-text" hidden><input id="genAck" type="checkbox"> Diagnostic output is never training.</label>
+        <div id="genWarning" class="warning" hidden></div>
+        <button id="generateBtn" class="wide primary">Generate cases</button>
+        <div id="genResult" class="gen-result"></div>
+      </div>
+    </aside>
+  </main>
+  <script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const canvas = $("canvas");
+  const ctx = canvas.getContext("2d");
+  const TRAIN_SPLITS = new Set(["train", "calibration"]);
+  const DEFAULT_GENERATION = {
+    resolutions: [16, 24, 32, 48],
+    groups: 6,
+    rotations: [0, 10, 20, 30, 45, 60],
+    position_jitter: 0.018,
+    curve_jitter: 0.12,
+    radial_jitter: 0.12,
+    stroke_min: 1.0,
+    stroke_max: 3.0,
+  };
+  const GENERATION_KEYS = Object.keys(DEFAULT_GENERATION);
+  const DRAW_TOOLS = new Set([
+    "edge-line", "edge-curve", "edge-square",
+    "primitive-circle", "primitive-square", "primitive-line",
+  ]);
+  const EDGE_TOOLS = new Set(["edge-line", "edge-curve", "edge-square"]);
+  const MIN_DRAW = 0.012;
+  const HIT_RADIUS = 9;
+  const SNAP_PX = 12;
+  const HANDLE_PX = 5;
+
+  const state = {
+    template: null,
+    file: null,
+    selection: null,
+    tool: "select",
+    showPoints: false,
+    view: { zoom: 1, panX: 0, panY: 0 },
+    drag: null,
+    pendingDraw: null,
+    library: [],
+    dirty: false,
+    previewTimer: null,
+    loadedOnce: false,
+    consoleErrors: [],
+    skipDiscardPrompt: false,
+    nextId: null,
+    undoStack: [],
+    redoStack: [],
+    spaceHeld: false,
+    generationTouched: new Set(),
+    generationExplicit: new Set(),
+  };
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function defaultGeneration() {
+    return clone(DEFAULT_GENERATION);
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[ch]));
+  }
+
+  function clamp01(value) {
+    return Math.max(0, Math.min(1, Number(value)));
+  }
+
+  function round4(value) {
+    return Math.round(Number(value) * 10000) / 10000;
+  }
+
+  function clampNorm(point) {
+    return [round4(clamp01(point[0])), round4(clamp01(point[1]))];
+  }
+
+  function hasDrawableShapes(template = state.template) {
+    return Boolean(template)
+      && ((template.edges && template.edges.length > 0)
+        || (template.primitives && template.primitives.length > 0));
+  }
+
+  function nodeById(id) {
+    if (!state.template) return null;
+    return state.template.nodes.find(
+      node => String(node.id) === String(id)) || null;
+  }
+
+  function nextNodeId() {
+    let id = 0;
+    while (state.template.nodes.some(
+        node => String(node.id) === String(id))) id += 1;
+    return id;
+  }
+
+  function autoSequenceId() {
+    const used = new Set();
+    let highest = 0;
+    const consider = value => {
+      const id = String(value);
+      used.add(id);
+      const match = /^t(\d+)$/.exec(id);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    };
+    for (const item of state.library) {
+      if (item && item.id) consider(item.id);
+    }
+    if (state.file === null && state.template) {
+      consider(state.template.id);
+    }
+    let index = highest + 1;
+    let candidate = "";
+    do {
+      candidate = `t${String(index).padStart(4, "0")}`;
+      index += 1;
+    } while (used.has(candidate));
+    return candidate;
+  }
+
+  function suggestedNextId() {
+    const base = state.nextId || autoSequenceId();
+    if (state.file === null && state.template
+        && String(state.template.id) === String(base)) {
+      return autoSequenceId();
+    }
+    return base;
+  }
+
+  function updateNextNameLabel() {
+    const label = $("nextTemplateName");
+    if (label) label.textContent = `next: ${suggestedNextId()}`;
+  }
+
+  async function refreshNextId() {
+    try {
+      const response = await api("/api/next-id");
+      if (response && typeof response.id === "string") state.nextId = response.id;
+    } catch (error) {
+      state.nextId = autoSequenceId();
+    }
+    updateNextNameLabel();
+  }
+
+  function blankTemplate(templateId = "t0001") {
+    const id = templateId || "t0001";
+    return {
+      schema_version: 1,
+      id,
+      name: id,
+      symbol: `gyromancy:${id}`,
+      split: "train",
+      seed: 1,
+      stroke_width_32: 1.0,
+      generation: defaultGeneration(),
+      description: "Auto-named vector template.",
+      nodes: [],
+      edges: [],
+      primitives: [],
+    };
+  }
+
+  function setStatus(message, kind) {
+    const element = $("status");
+    element.textContent = message || "";
+    element.className = "status" + (kind ? ` ${kind}` : "");
+  }
+
+  function updateConsoleBadge() {
+    const badge = $("consoleBadge");
+    if (!badge) return;
+    badge.hidden = state.consoleErrors.length === 0;
+    badge.textContent = `console: ${state.consoleErrors.length}`;
+  }
+
+  function reportBrowserError(message) {
+    const text = String(message || "unknown browser error");
+    if (/ResizeObserver loop (completed|limit)/i.test(text)) return;
+    state.consoleErrors.push(text);
+    updateConsoleBadge();
+    try {
+      setStatus(`Browser error: ${text}`, "error");
+    } catch (error) {
+      void error;
+    }
+  }
+
+  window.addEventListener("error", event => {
+    reportBrowserError(event.message || "script error");
+  });
+  window.addEventListener("unhandledrejection", event => {
+    const reason = event.reason;
+    reportBrowserError(reason && reason.message ? reason.message : reason);
+  });
+  const nativeConsoleError = console.error.bind(console);
+  console.error = (...args) => {
+    reportBrowserError(args.map(value => String(value)).join(" "));
+    nativeConsoleError(...args);
+  };
+
+  function setDirty(value) {
+    state.dirty = value;
+    const badge = $("dirtyBadge");
+    badge.textContent = value ? "unsaved" : "saved";
+    badge.className = "badge" + (value ? " dirty" : "");
+  }
+
+  function markChanged() {
+    setDirty(true);
+    draw();
+    schedulePreview();
+  }
+
+  function snapshotTemplate() {
+    return state.template ? clone(state.template) : null;
+  }
+
+  function pushUndo(baseline) {
+    const snapshot = baseline ? clone(baseline) : snapshotTemplate();
+    if (!snapshot) return;
+    state.undoStack.push(snapshot);
+    if (state.undoStack.length > 80) state.undoStack.shift();
+    state.redoStack.length = 0;
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    $("undoBtn").disabled = state.undoStack.length === 0;
+    $("redoBtn").disabled = state.redoStack.length === 0;
+  }
+
+  function resetHistory() {
+    state.undoStack.length = 0;
+    state.redoStack.length = 0;
+    updateHistoryButtons();
+  }
+
+  function applyUndoRedo(template) {
+    state.template = template;
+    state.selection = null;
+    state.pendingDraw = null;
+    state.drag = null;
+    setDirty(true);
+    fillTemplateInputs();
+    renderProperties();
+    draw();
+    schedulePreview();
+  }
+
+  function undo() {
+    if (!state.template || !state.undoStack.length) return;
+    const previous = state.undoStack.pop();
+    state.redoStack.push(snapshotTemplate());
+    updateHistoryButtons();
+    applyUndoRedo(previous);
+    setStatus("Undo.", "ok");
+  }
+
+  function redo() {
+    if (!state.template || !state.redoStack.length) return;
+    const next = state.redoStack.pop();
+    state.undoStack.push(snapshotTemplate());
+    updateHistoryButtons();
+    applyUndoRedo(next);
+    setStatus("Redo.", "ok");
+  }
+
+  function applyTemplateMutation(mutator) {
+    if (!state.template) return false;
+    const before = snapshotTemplate();
+    mutator();
+    if (JSON.stringify(before) === JSON.stringify(state.template)) {
+      return false;
+    }
+    pushUndo(before);
+    markChanged();
+    renderProperties();
+    return true;
+  }
+
+  function confirmDiscardChanges(action) {
+    if (!state.dirty || state.skipDiscardPrompt) return true;
+    return window.confirm(`Discard unsaved changes and ${action}?`);
+  }
+
+  window.addEventListener("beforeunload", event => {
+    if (!state.dirty) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  function schedulePreview() {
+    clearTimeout(state.previewTimer);
+    if (!hasDrawableShapes()) {
+      clearPreview();
+      return;
+    }
+    state.previewTimer = setTimeout(() => { previewCurrent(); }, 900);
+  }
+
+  function clearPreview() {
+    $("preview32").removeAttribute("src");
+    $("preview128").removeAttribute("src");
+    $("previewMeta").textContent = "Draw at least one shape to render previews.";
+  }
+
+  async function api(path, options = {}) {
+    const request = { method: options.method || "GET", headers: {} };
+    if (options.body !== undefined) {
+      request.headers["Content-Type"] = "application/json";
+      request.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(path, request);
+    const text = await response.text();
+    let data;
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch (error) {
+      data = { error: text || `HTTP ${response.status}` };
+    }
+    if (!response.ok) {
+      const error = new Error(data.error || `HTTP ${response.status}`);
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  }
+
+  // -------------------------------------------------------------------
+  // Geometry
+  // -------------------------------------------------------------------
+
+  function lineEndPoint(primitive) {
+    const anchor = nodeById(primitive.anchor);
+    if (!anchor) return [0.5, 0.5];
+    if (Array.isArray(primitive.line_end) && primitive.line_end.length === 2) {
+      return [Number(primitive.line_end[0]), Number(primitive.line_end[1])];
+    }
+    if (Number.isFinite(Number(primitive.angle))) {
+      const reach = Number(primitive.size) * 1.8;
+      return [anchor.x + Math.cos(Number(primitive.angle)) * reach,
+              anchor.y + Math.sin(Number(primitive.angle)) * reach];
+    }
+    return [anchor.x + Number(primitive.size) * 1.8, anchor.y];
+  }
+
+  function sampleCubic(a, c1, c2, b, count) {
+    const points = [];
+    for (let index = 0; index < count; index += 1) {
+      const t = index / (count - 1);
+      const u = 1 - t;
+      points.push([
+        u * u * u * a[0] + 3 * u * u * t * c1[0]
+          + 3 * u * t * t * c2[0] + t * t * t * b[0],
+        u * u * u * a[1] + 3 * u * u * t * c1[1]
+          + 3 * u * t * t * c2[1] + t * t * t * b[1],
+      ]);
+    }
+    return points;
+  }
+
+  function defaultControls(first, second) {
+    const dx = second.x - first.x;
+    const dy = second.y - first.y;
+    const length = Math.max(0.05, Math.hypot(dx, dy));
+    const nx = -dy / length;
+    const ny = dx / length;
+    return {
+      c1: [
+        round4(clamp01(first.x + dx / 3 + nx * 0.08)),
+        round4(clamp01(first.y + dy / 3 + ny * 0.08)),
+      ],
+      c2: [
+        round4(clamp01(first.x + 2 * dx / 3 + nx * 0.08)),
+        round4(clamp01(first.y + 2 * dy / 3 + ny * 0.08)),
+      ],
+    };
+  }
+
+  function ensureEdgeControls(edge) {
+    if (edge.kind !== "curve") {
+      edge.c1 = null;
+      edge.c2 = null;
+      return;
+    }
+    const first = nodeById(edge.a);
+    const second = nodeById(edge.b);
+    if (!first || !second) return;
+    const controls = defaultControls(first, second);
+    if (!Array.isArray(edge.c1)) edge.c1 = controls.c1;
+    if (!Array.isArray(edge.c2)) edge.c2 = controls.c2;
+  }
+
+  function edgePolyline(edge) {
+    const a = nodeById(edge.a);
+    const b = nodeById(edge.b);
+    if (!a || !b) return [];
+    if (edge.kind === "line") return [[a.x, a.y], [b.x, b.y]];
+    if (edge.kind === "square") {
+      const elbow = edge.square_bend ? [b.x, a.y] : [a.x, b.y];
+      return [[a.x, a.y], elbow, [b.x, b.y]];
+    }
+    const controls = defaultControls(a, b);
+    const c1 = Array.isArray(edge.c1) ? edge.c1 : controls.c1;
+    const c2 = Array.isArray(edge.c2) ? edge.c2 : controls.c2;
+    return sampleCubic([a.x, a.y], c1, c2, [b.x, b.y], 40);
+  }
+
+  function primitivePath(primitive) {
+    const anchor = nodeById(primitive.anchor);
+    if (!anchor) return [];
+    const size = Number(primitive.size);
+    if (primitive.kind === "circle") {
+      const center = [anchor.x + size, anchor.y];
+      const points = [];
+      for (let index = 0; index < 64; index += 1) {
+        const angle = Math.PI * 2 * index / 63;
+        points.push([center[0] + Math.cos(angle) * size,
+                     center[1] + Math.sin(angle) * size]);
+      }
+      return points;
+    }
+    if (primitive.kind === "square") {
+      return [
+        [anchor.x, anchor.y],
+        [anchor.x + size, anchor.y],
+        [anchor.x + size, anchor.y + size],
+        [anchor.x, anchor.y + size],
+        [anchor.x, anchor.y],
+      ];
+    }
+    return [[anchor.x, anchor.y], lineEndPoint(primitive)];
+  }
+
+  function primitiveHandlePoint(primitive) {
+    const anchor = nodeById(primitive.anchor);
+    if (!anchor) return null;
+    const size = Number(primitive.size);
+    if (primitive.kind === "circle") return [anchor.x + 2 * size, anchor.y];
+    if (primitive.kind === "square") return [anchor.x + size, anchor.y + size];
+    return lineEndPoint(primitive);
+  }
+
+  function primitiveMaxSize(kind, anchor) {
+    if (!anchor) return 0.001;
+    if (kind === "circle") {
+      return Math.max(0.001, Math.min(
+        (1 - anchor.x) / 2, anchor.y, 1 - anchor.y));
+    }
+    if (kind === "square") {
+      return Math.max(0.001, Math.min(1 - anchor.x, 1 - anchor.y));
+    }
+    return 1;
+  }
+
+  function distanceToSegment(px, py, ax, ay, bx, by) {
+    const vx = bx - ax;
+    const vy = by - ay;
+    const wx = px - ax;
+    const wy = py - ay;
+    const denominator = vx * vx + vy * vy;
+    if (denominator === 0) return Math.hypot(wx, wy);
+    const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / denominator));
+    return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+  }
+
+  function polylineDistance(px, py, points) {
+    let best = Infinity;
+    for (let index = 1; index < points.length; index += 1) {
+      const first = points[index - 1];
+      const second = points[index];
+      best = Math.min(best, distanceToSegment(
+        px, py, first[0], first[1], second[0], second[1]));
+    }
+    return best;
+  }
+
+  function pointInPolygon(px, py, points) {
+    let inside = false;
+    let previous = points[points.length - 1];
+    for (const current of points) {
+      const x1 = previous[0];
+      const y1 = previous[1];
+      const x2 = current[0];
+      const y2 = current[1];
+      if ((y1 > py) !== (y2 > py)) {
+        const crossingX = (x2 - x1) * (py - y1) / (y2 - y1) + x1;
+        if (px < crossingX) inside = !inside;
+      }
+      previous = current;
+    }
+    return inside;
+  }
+
+  // -------------------------------------------------------------------
+  // View
+  // -------------------------------------------------------------------
+
+  function viewMetrics() {
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const base = Math.min(width, height) * 0.86;
+    const scale = base * state.view.zoom;
+    const originX = (width - scale) / 2 + state.view.panX;
+    const originY = (height - scale) / 2 + state.view.panY;
+    return { width, height, base, scale, originX, originY, rect };
+  }
+
+  function screenPoint(x, y) {
+    const m = viewMetrics();
+    return [m.originX + x * m.scale, m.originY + y * m.scale];
+  }
+
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+
+  function toNorm(event) {
+    const m = viewMetrics();
+    const point = canvasPoint(event);
+    return [
+      (point[0] - m.originX) / m.scale,
+      (point[1] - m.originY) / m.scale,
+    ];
+  }
+
+  function normToScreen(normalized) {
+    return screenPoint(normalized[0], normalized[1]);
+  }
+
+  function toScreenPolyline(points) {
+    return points.map(point => screenPoint(point[0], point[1]));
+  }
+
+  function capturePointer(pointerId) {
+    try {
+      canvas.setPointerCapture(pointerId);
+    } catch (error) {
+      void error;
+    }
+  }
+
+  function clampDelta(value, minimum, maximum) {
+    return Math.max(-minimum, Math.min(1 - maximum, value));
+  }
+
+  function clampRange(value, low, high) {
+    if (high < low) return low;
+    return Math.max(low, Math.min(high, value));
+  }
+
+  function updateCursor() {
+    if (state.drag && state.drag.kind === "pan") {
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+    if (state.tool === "pan" || state.spaceHeld) {
+      canvas.style.cursor = "grab";
+      return;
+    }
+    if (DRAW_TOOLS.has(state.tool)) {
+      canvas.style.cursor = "crosshair";
+      return;
+    }
+    canvas.style.cursor = "default";
+  }
+
+  // -------------------------------------------------------------------
+  // Rendering
+  // -------------------------------------------------------------------
+
+  function drawHandle(point, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#0c0e12";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(point[0] - HANDLE_PX, point[1] - HANDLE_PX,
+                 HANDLE_PX * 2, HANDLE_PX * 2);
+    ctx.strokeRect(point[0] - HANDLE_PX, point[1] - HANDLE_PX,
+                   HANDLE_PX * 2, HANDLE_PX * 2);
+    ctx.restore();
+  }
+
+  function drawEdge(edge, index) {
+    const selected = state.selection
+      && state.selection.type === "edge" && state.selection.index === index;
+    const points = toScreenPolyline(edgePolyline(edge));
+    if (points.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = selected ? "#ffd166" : "#7fa9d6";
+    ctx.lineWidth = selected ? 3 : 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    if (edge.kind === "curve") {
+      const a = nodeById(edge.a);
+      const b = nodeById(edge.b);
+      if (a && b) {
+        const controls = defaultControls(a, b);
+        const c1 = Array.isArray(edge.c1) ? edge.c1 : controls.c1;
+        const c2 = Array.isArray(edge.c2) ? edge.c2 : controls.c2;
+        const first = screenPoint(a.x, a.y);
+        const control1 = screenPoint(c1[0], c1[1]);
+        const control2 = screenPoint(c2[0], c2[1]);
+        const last = screenPoint(b.x, b.y);
+        ctx.moveTo(first[0], first[1]);
+        ctx.bezierCurveTo(control1[0], control1[1],
+                          control2[0], control2[1], last[0], last[1]);
+      }
+    } else {
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let pointIndex = 1; pointIndex < points.length; pointIndex += 1) {
+        ctx.lineTo(points[pointIndex][0], points[pointIndex][1]);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPrimitive(primitive, index) {
+    const selected = state.selection
+      && state.selection.type === "primitive" && state.selection.index === index;
+    const points = toScreenPolyline(primitivePath(primitive));
+    if (points.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = selected ? "#ffd166" : "#b4d39a";
+    ctx.lineWidth = selected ? 3 : 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let pointIndex = 1; pointIndex < points.length; pointIndex += 1) {
+      ctx.lineTo(points[pointIndex][0], points[pointIndex][1]);
+    }
+    if (primitive.kind !== "line") ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawNode(node, index) {
+    const selected = state.selection
+      && state.selection.type === "node" && state.selection.index === index;
+    const point = screenPoint(node.x, node.y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(point[0], point[1], selected ? 6 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = selected ? "#ffd166" : "#e6e9ef";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#0c0e12";
+    ctx.stroke();
+    if (selected) {
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "11px ui-monospace, Consolas, monospace";
+      ctx.fillText(String(node.id), point[0] + 9, point[1] - 7);
+    }
+    ctx.restore();
+  }
+
+  function drawSelectionHandles() {
+    if (!state.selection || !state.template) return;
+    if (state.selection.type === "edge") {
+      const edge = state.template.edges[state.selection.index];
+      if (!edge || edge.kind !== "curve") return;
+      const a = nodeById(edge.a);
+      const b = nodeById(edge.b);
+      if (!a || !b) return;
+      const controls = defaultControls(a, b);
+      const c1 = Array.isArray(edge.c1) ? edge.c1 : controls.c1;
+      const c2 = Array.isArray(edge.c2) ? edge.c2 : controls.c2;
+      const first = screenPoint(a.x, a.y);
+      const control1 = screenPoint(c1[0], c1[1]);
+      const control2 = screenPoint(c2[0], c2[1]);
+      const last = screenPoint(b.x, b.y);
+      ctx.save();
+      ctx.strokeStyle = "#a88a45";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(first[0], first[1]);
+      ctx.lineTo(control1[0], control1[1]);
+      ctx.lineTo(control2[0], control2[1]);
+      ctx.lineTo(last[0], last[1]);
+      ctx.stroke();
+      ctx.restore();
+      drawHandle(control1, "#ffb703");
+      drawHandle(control2, "#ffb703");
+    }
+    if (state.selection.type === "primitive") {
+      const primitive = state.template.primitives[state.selection.index];
+      if (!primitive) return;
+      const handle = primitiveHandlePoint(primitive);
+      if (handle) drawHandle(screenPoint(handle[0], handle[1]), "#9ad66f");
+    }
+  }
+
+  function drawPendingPreview() {
+    const pending = state.pendingDraw;
+    if (!pending) return;
+    const start = pending.start;
+    const current = pending.current || pending.start;
+    const startPoint = screenPoint(start[0], start[1]);
+    const currentPoint = screenPoint(current[0], current[1]);
+    const m = viewMetrics();
+    ctx.save();
+    ctx.strokeStyle = "#5fb3ff";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    if (pending.tool === "primitive-circle"
+        || pending.tool === "primitive-square") {
+      const x0 = Math.min(start[0], current[0]);
+      const y0 = Math.min(start[1], current[1]);
+      const x1 = Math.max(start[0], current[0]);
+      const y1 = Math.max(start[1], current[1]);
+      const topLeft = screenPoint(x0, y0);
+      const bottomRight = screenPoint(x1, y1);
+      ctx.strokeRect(topLeft[0], topLeft[1],
+                     bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1]);
+      const size = Math.min(x1 - x0, y1 - y0);
+      if (pending.tool === "primitive-square") {
+        ctx.beginPath();
+        ctx.rect(topLeft[0], topLeft[1], size * m.scale, size * m.scale);
+        ctx.stroke();
+      } else {
+        const radius = size / 2;
+        const center = screenPoint((x0 + x1) / 2, (y0 + y1) / 2);
+        ctx.beginPath();
+        ctx.arc(center[0], center[1], radius * m.scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(startPoint[0], startPoint[1]);
+      if (pending.tool === "edge-square") {
+        const corner = screenPoint(current[0], start[1]);
+        ctx.lineTo(corner[0], corner[1]);
+      } else if (pending.tool === "edge-curve") {
+        const controls = defaultControls(
+          { x: start[0], y: start[1] },
+          { x: current[0], y: current[1] });
+        const c1 = screenPoint(controls.c1[0], controls.c1[1]);
+        const c2 = screenPoint(controls.c2[0], controls.c2[1]);
+        ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1],
+                          currentPoint[0], currentPoint[1]);
+      } else {
+        ctx.lineTo(currentPoint[0], currentPoint[1]);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    drawHandle(startPoint, "#5fb3ff");
+    if (current[0] !== start[0] || current[1] !== start[1]) {
+      drawHandle(currentPoint, "#5fb3ff");
+    }
+  }
+
+  function draw() {
+    if (!state.template) return;
+    const m = viewMetrics();
+    ctx.clearRect(0, 0, m.width, m.height);
+    ctx.fillStyle = "#0c0e12";
+    ctx.fillRect(0, 0, m.width, m.height);
+    ctx.fillStyle = "#151a21";
+    ctx.fillRect(m.originX, m.originY, m.scale, m.scale);
+    ctx.strokeStyle = "#4a5568";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(m.originX, m.originY, m.scale, m.scale);
+    for (let index = 1; index < 20; index += 1) {
+      const t = index / 20;
+      const x = m.originX + t * m.scale;
+      const y = m.originY + t * m.scale;
+      ctx.strokeStyle = (index % 2 === 0) ? "#2b3340" : "#20262f";
+      ctx.beginPath();
+      ctx.moveTo(x, m.originY);
+      ctx.lineTo(x, m.originY + m.scale);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(m.originX, y);
+      ctx.lineTo(m.originX + m.scale, y);
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(m.originX, m.originY, m.scale, m.scale);
+    ctx.clip();
+    state.template.edges.forEach((edge, index) => drawEdge(edge, index));
+    state.template.primitives.forEach(
+      (primitive, index) => drawPrimitive(primitive, index));
+    if (state.showPoints) {
+      state.template.nodes.forEach((node, index) => drawNode(node, index));
+    }
+    ctx.restore();
+    drawSelectionHandles();
+    drawPendingPreview();
+  }
+
+  // -------------------------------------------------------------------
+  // Hit testing
+  // -------------------------------------------------------------------
+
+  function hitTest(sx, sy) {
+    if (!state.template) return null;
+    const selection = state.selection;
+    if (selection && selection.type === "edge") {
+      const edge = state.template.edges[selection.index];
+      if (edge && edge.kind === "curve") {
+        const a = nodeById(edge.a);
+        const b = nodeById(edge.b);
+        if (a && b) {
+          const controls = defaultControls(a, b);
+          const c1 = Array.isArray(edge.c1) ? edge.c1 : controls.c1;
+          const c2 = Array.isArray(edge.c2) ? edge.c2 : controls.c2;
+          for (const which of ["c1", "c2"]) {
+            const point = screenPoint(edge[which][0], edge[which][1]);
+            if (Math.hypot(sx - point[0], sy - point[1]) <= HANDLE_PX + 4) {
+              return { type: "control", index: selection.index, which };
+            }
+          }
+        }
+      }
+    }
+    if (selection && selection.type === "primitive") {
+      const primitive = state.template.primitives[selection.index];
+      const handle = primitive && primitiveHandlePoint(primitive);
+      if (handle) {
+        const point = screenPoint(handle[0], handle[1]);
+        if (Math.hypot(sx - point[0], sy - point[1]) <= HANDLE_PX + 4) {
+          return { type: "primitive-handle", index: selection.index };
+        }
+      }
+    }
+    if (state.showPoints) {
+      for (let index = 0; index < state.template.nodes.length; index += 1) {
+        const node = state.template.nodes[index];
+        const point = screenPoint(node.x, node.y);
+        if (Math.hypot(sx - point[0], sy - point[1]) <= HIT_RADIUS) {
+          return { type: "node", index };
+        }
+      }
+    }
+    for (let index = state.template.primitives.length - 1;
+         index >= 0; index -= 1) {
+      const primitive = state.template.primitives[index];
+      const points = toScreenPolyline(primitivePath(primitive));
+      if (points.length < 2) continue;
+      const strokeHit = polylineDistance(sx, sy, points) <= HIT_RADIUS - 1;
+      const insideHit = primitive.kind !== "line"
+        && pointInPolygon(sx, sy, points);
+      if (strokeHit || insideHit) {
+        return { type: "primitive", index };
+      }
+    }
+    for (let index = state.template.edges.length - 1;
+         index >= 0; index -= 1) {
+      const points = toScreenPolyline(
+        edgePolyline(state.template.edges[index]));
+      if (points.length > 1
+          && polylineDistance(sx, sy, points) <= HIT_RADIUS - 1) {
+        return { type: "edge", index };
+      }
+    }
+    return null;
+  }
+
+  function nodeAt(sx, sy, threshold = SNAP_PX) {
+    if (!state.template) return null;
+    for (let index = state.template.nodes.length - 1;
+         index >= 0; index -= 1) {
+      const node = state.template.nodes[index];
+      const point = screenPoint(node.x, node.y);
+      if (Math.hypot(sx - point[0], sy - point[1]) <= threshold) {
+        return node;
+      }
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------
+  // Mutation helpers
+  // -------------------------------------------------------------------
+
+  function addNodeRecord(point) {
+    const node = {
+      id: nextNodeId(),
+      x: round4(clamp01(point[0])),
+      y: round4(clamp01(point[1])),
+    };
+    state.template.nodes.push(node);
+    return node;
+  }
+
+  function createNodeAt(normalized, options = {}) {
+    const before = snapshotTemplate();
+    const node = addNodeRecord(normalized);
+    if (options.select !== false) {
+      state.selection = {
+        type: "node", index: state.template.nodes.length - 1,
+      };
+    }
+    pushUndo(before);
+    markChanged();
+    renderProperties();
+    if (options.status !== false) {
+      setStatus(`Auto-created internal point ${node.id}.`);
+    }
+    return node;
+  }
+
+  function addNode(normalized) {
+    return createNodeAt(normalized);
+  }
+
+  function appendEdge(a, b, kind) {
+    const first = nodeById(a);
+    const second = nodeById(b);
+    if (!first || !second) return null;
+    const edge = { a, b, kind, square_bend: false, c1: null, c2: null };
+    if (kind === "curve") {
+      const controls = defaultControls(first, second);
+      edge.c1 = controls.c1;
+      edge.c2 = controls.c2;
+    }
+    state.template.edges.push(edge);
+    return edge;
+  }
+
+  function addEdge(a, b, kind) {
+    const first = nodeById(a);
+    const second = nodeById(b);
+    if (!first || !second || String(a) === String(b)) {
+      setStatus("A shape cannot connect a point to itself.", "error");
+      return false;
+    }
+    const duplicate = state.template.edges.some(edge =>
+      (String(edge.a) === String(a) && String(edge.b) === String(b))
+      || (String(edge.a) === String(b) && String(edge.b) === String(a)));
+    if (duplicate) {
+      setStatus("An edge between these endpoints already exists.", "error");
+      return false;
+    }
+    const before = snapshotTemplate();
+    const edge = appendEdge(a, b, kind);
+    if (!edge) return false;
+    pushUndo(before);
+    state.selection = {
+      type: "edge", index: state.template.edges.length - 1,
+    };
+    markChanged();
+    renderProperties();
+    setStatus(`Added ${kind} edge; endpoints are stored internally.`);
+    return true;
+  }
+
+  function addPrimitive(kind, anchorId, size, lineEnd) {
+    const anchor = nodeById(anchorId);
+    if (!anchor) return false;
+    const before = snapshotTemplate();
+    const primitive = { kind, anchor: anchorId, size: 0.1, line_end: null };
+    if (kind === "circle") {
+      primitive.size = round4(Math.max(0.001, Math.min(
+        0.1, (1 - anchor.x) / 2, anchor.y, 1 - anchor.y)));
+    } else if (kind === "square") {
+      primitive.size = round4(Math.max(0.001, Math.min(
+        0.14, 1 - anchor.x, 1 - anchor.y)));
+    } else {
+      primitive.size = Number.isFinite(Number(size))
+        ? round4(Math.max(0.001, Number(size))) : 0.12;
+      primitive.line_end = Array.isArray(lineEnd)
+        ? [round4(clamp01(lineEnd[0])), round4(clamp01(lineEnd[1]))]
+        : [round4(clamp01(anchor.x + 0.18)),
+           round4(clamp01(anchor.y))];
+    }
+    if (Number.isFinite(Number(size)) && kind !== "line") {
+      const maximum = primitiveMaxSize(kind, anchor);
+      primitive.size = round4(
+        Math.max(0.001, Math.min(Number(size), maximum)));
+    }
+    state.template.primitives.push(primitive);
+    pushUndo(before);
+    state.selection = {
+      type: "primitive", index: state.template.primitives.length - 1,
+    };
+    markChanged();
+    renderProperties();
+    setStatus(`Added ${kind} primitive; anchor is stored internally.`);
+    return true;
+  }
+
+  function pruneOrphanNodes() {
+    const referenced = new Set();
+    state.template.edges.forEach(edge => {
+      referenced.add(String(edge.a));
+      referenced.add(String(edge.b));
+    });
+    state.template.primitives.forEach(primitive => {
+      referenced.add(String(primitive.anchor));
+    });
+    state.template.nodes = state.template.nodes.filter(
+      node => referenced.has(String(node.id)));
+  }
+
+  function deleteSelection() {
+    if (!state.selection || !state.template) return;
+    const selection = state.selection;
+    const changed = applyTemplateMutation(() => {
+      if (selection.type === "node") {
+        const node = state.template.nodes[selection.index];
+        if (!node) return;
+        state.template.nodes.splice(selection.index, 1);
+        state.template.edges = state.template.edges.filter(edge =>
+          String(edge.a) !== String(node.id)
+          && String(edge.b) !== String(node.id));
+        state.template.primitives = state.template.primitives.filter(
+          primitive => String(primitive.anchor) !== String(node.id));
+      } else if (selection.type === "edge") {
+        state.template.edges.splice(selection.index, 1);
+      } else if (selection.type === "primitive") {
+        state.template.primitives.splice(selection.index, 1);
+      }
+      pruneOrphanNodes();
+    });
+    state.selection = null;
+    if (changed) {
+      setStatus("Deleted selection. Unattached internal points were removed.");
+    }
+    renderProperties();
+    draw();
+  }
+
+  // -------------------------------------------------------------------
+  // Direct drawing tools
+  // -------------------------------------------------------------------
+
+  function beginDraw(event) {
+    const tool = state.tool;
+    const norm = toNorm(event);
+    const point = canvasPoint(event);
+    let node = null;
+    if (EDGE_TOOLS.has(tool) || tool === "primitive-line") {
+      node = nodeAt(point[0], point[1]);
+    }
+    state.pendingDraw = {
+      tool,
+      start: node ? [node.x, node.y] : clampNorm(norm),
+      startNodeId: node ? node.id : null,
+      current: node ? [node.x, node.y] : clampNorm(norm),
+    };
+    state.drag = {
+      kind: "draw",
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+    capturePointer(event.pointerId);
+    setStatus(EDGE_TOOLS.has(tool)
+      ? `${tool.slice(5)}: drag to the end point, or click the end point. Endpoints are auto-created and hidden.`
+      : tool === "primitive-line"
+        ? "Segment: drag start to end, or click the end point. The anchor is auto-created."
+        : `${tool.slice(10)}: drag a bounding box, or click the opposite corner. The anchor is auto-created.`);
+    draw();
+  }
+
+  function cancelPendingDraw() {
+    state.pendingDraw = null;
+    if (state.drag && state.drag.kind === "draw") state.drag = null;
+    updateCursor();
+    draw();
+  }
+
+  function finishDraw(event) {
+    const pending = state.pendingDraw;
+    if (!pending || !state.template) return;
+    const tool = pending.tool;
+    const endNorm = clampNorm(toNorm(event));
+    const endPoint = canvasPoint(event);
+    const start = pending.start;
+    state.pendingDraw = null;
+    state.drag = null;
+
+    if (EDGE_TOOLS.has(tool)) {
+      finishEdgeDraw(
+        tool.slice(5), start, pending.startNodeId, endNorm, endPoint);
+    } else if (tool === "primitive-line") {
+      finishLinePrimitive(
+        start, pending.startNodeId, endNorm, endPoint);
+    } else if (tool === "primitive-circle"
+        || tool === "primitive-square") {
+      finishBoundingPrimitive(
+        tool === "primitive-circle" ? "circle" : "square", start, endNorm);
+    }
+    updateCursor();
+    draw();
+  }
+
+  function finishEdgeDraw(kind, start, startNodeId, endNorm, endPoint) {
+    let startNode = startNodeId !== null && startNodeId !== undefined
+      ? nodeById(startNodeId) : null;
+    if (!startNode) {
+      const screen = normToScreen(start);
+      startNode = nodeAt(screen[0], screen[1]);
+    }
+    let endNode = nodeAt(endPoint[0], endPoint[1]);
+    const startPoint = startNode ? [startNode.x, startNode.y] : start;
+    const endPointNorm = endNode ? [endNode.x, endNode.y] : endNorm;
+    if (Math.hypot(startPoint[0] - endPointNorm[0],
+                   startPoint[1] - endPointNorm[1]) < MIN_DRAW) {
+      setStatus("Start and end are too close; nothing was drawn.", "error");
+      return;
+    }
+    if (startNode && endNode
+        && String(startNode.id) === String(endNode.id)) {
+      setStatus(
+        "Start and end resolve to the same internal point.", "error");
+      return;
+    }
+    if (startNode && endNode && state.template.edges.some(edge =>
+        (String(edge.a) === String(startNode.id)
+          && String(edge.b) === String(endNode.id))
+        || (String(edge.a) === String(endNode.id)
+          && String(edge.b) === String(startNode.id)))) {
+      setStatus(
+        "An edge between these endpoints already exists.", "error");
+      return;
+    }
+    const before = snapshotTemplate();
+    if (!startNode) startNode = addNodeRecord(startPoint);
+    if (!endNode) endNode = addNodeRecord(endPointNorm);
+    appendEdge(startNode.id, endNode.id, kind);
+    pushUndo(before);
+    state.selection = {
+      type: "edge", index: state.template.edges.length - 1,
+    };
+    markChanged();
+    renderProperties();
+    setStatus(
+      `${kind} drawn; ${state.template.nodes.length} internal point(s), `
+      + "no manual nodes required.");
+  }
+
+  function finishLinePrimitive(start, startNodeId, endNorm, endPoint) {
+    let startNode = startNodeId !== null && startNodeId !== undefined
+      ? nodeById(startNodeId) : null;
+    if (!startNode) {
+      const screen = normToScreen(start);
+      startNode = nodeAt(screen[0], screen[1]);
+    }
+    const endNode = nodeAt(endPoint[0], endPoint[1]);
+    const anchorPoint = startNode ? [startNode.x, startNode.y] : start;
+    const finalEnd = endNode ? [endNode.x, endNode.y] : endNorm;
+    const length = Math.hypot(
+      finalEnd[0] - anchorPoint[0], finalEnd[1] - anchorPoint[1]);
+    if (length < MIN_DRAW) {
+      setStatus("The segment is too short; nothing was drawn.", "error");
+      return;
+    }
+    const before = snapshotTemplate();
+    if (!startNode) startNode = addNodeRecord(anchorPoint);
+    state.template.primitives.push({
+      kind: "line",
+      anchor: startNode.id,
+      size: round4(Math.max(0.001, length)),
+      line_end: [round4(finalEnd[0]), round4(finalEnd[1])],
+    });
+    pushUndo(before);
+    state.selection = {
+      type: "primitive", index: state.template.primitives.length - 1,
+    };
+    markChanged();
+    renderProperties();
+    setStatus(
+      "Segment drawn; the anchor internal point was created automatically.");
+  }
+
+  function finishBoundingPrimitive(kind, start, endNorm) {
+    const x0 = Math.min(start[0], endNorm[0]);
+    const y0 = Math.min(start[1], endNorm[1]);
+    const x1 = Math.max(start[0], endNorm[0]);
+    const y1 = Math.max(start[1], endNorm[1]);
+    const size = Math.min(x1 - x0, y1 - y0);
+    if (size < MIN_DRAW) {
+      setStatus("Drag a larger box; nothing was drawn.", "error");
+      return;
+    }
+    let anchorPoint;
+    let primitiveSize;
+    if (kind === "circle") {
+      primitiveSize = size / 2;
+      const centerX = (x0 + x1) / 2;
+      const centerY = (y0 + y1) / 2;
+      anchorPoint = [centerX - primitiveSize, centerY];
+    } else {
+      primitiveSize = size;
+      anchorPoint = [x0, y0];
+    }
+    const before = snapshotTemplate();
+    const anchorScreen = normToScreen(anchorPoint);
+    let anchorNode = nodeAt(anchorScreen[0], anchorScreen[1]);
+    if (!anchorNode) anchorNode = addNodeRecord(anchorPoint);
+    state.template.primitives.push({
+      kind,
+      anchor: anchorNode.id,
+      size: round4(primitiveSize),
+      line_end: null,
+    });
+    pushUndo(before);
+    state.selection = {
+      type: "primitive", index: state.template.primitives.length - 1,
+    };
+    markChanged();
+    renderProperties();
+    setStatus(
+      `${kind} drawn at size ${round4(primitiveSize)}; `
+      + "the anchor internal point was created automatically.");
+  }
+
+  // -------------------------------------------------------------------
+  // Pointer interactions
+  // -------------------------------------------------------------------
+
+  function pointerDown(event) {
+    if (!state.template) return;
+    const panRequested = event.button === 1
+      || (event.button === 0 && (state.tool === "pan" || state.spaceHeld));
+    if (panRequested) {
+      event.preventDefault();
+      state.drag = {
+        kind: "pan",
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        panX: state.view.panX,
+        panY: state.view.panY,
+      };
+      capturePointer(event.pointerId);
+      updateCursor();
+      return;
+    }
+    if (event.button !== 0) return;
+    event.preventDefault();
+    if (state.drag) return;
+    if (state.pendingDraw) {
+      finishDraw(event);
+      return;
+    }
+    if (DRAW_TOOLS.has(state.tool)) {
+      beginDraw(event);
+      return;
+    }
+    if (state.tool !== "select") return;
+
+    const point = canvasPoint(event);
+    const hit = hitTest(point[0], point[1]);
+    if (!hit) {
+      state.selection = null;
+      renderProperties();
+      draw();
+      return;
+    }
+    state.selection = {
+      type: hit.type === "control" ? "edge"
+        : hit.type === "primitive-handle" ? "primitive" : hit.type,
+      index: hit.index,
+    };
+    const baseline = snapshotTemplate();
+    if (hit.type === "node") {
+      const node = state.template.nodes[hit.index];
+      if (!node) return;
+      state.drag = {
+        kind: "node",
+        index: hit.index,
+        baseline,
+        startNorm: clampNorm(toNorm(event)),
+        base: { x: node.x, y: node.y },
+        mutated: false,
+      };
+    } else if (hit.type === "control") {
+      const edge = state.template.edges[hit.index];
+      const normalized = clampNorm(toNorm(event));
+      state.drag = {
+        kind: "control",
+        index: hit.index,
+        which: hit.which,
+        baseline,
+        startNorm: normalized,
+        base: edge[hit.which] ? [...edge[hit.which]] : normalized,
+        mutated: false,
+      };
+    } else if (hit.type === "primitive-handle") {
+      state.drag = {
+        kind: "primitive-handle",
+        index: hit.index,
+        baseline,
+        mutated: false,
+      };
+    } else if (hit.type === "edge") {
+      const edge = state.template.edges[hit.index];
+      if (!edge) return;
+      const a = nodeById(edge.a);
+      const b = nodeById(edge.b);
+      if (!a || !b) return;
+      state.drag = {
+        kind: "move-edge",
+        index: hit.index,
+        baseline,
+        startNorm: clampNorm(toNorm(event)),
+        nodePositions: [
+          { id: a.id, x: a.x, y: a.y },
+          { id: b.id, x: b.x, y: b.y },
+        ],
+        controls: edge.kind === "curve" && Array.isArray(edge.c1)
+          ? { c1: [...edge.c1], c2: [...edge.c2] } : null,
+        mutated: false,
+      };
+    } else if (hit.type === "primitive") {
+      const primitive = state.template.primitives[hit.index];
+      if (!primitive) return;
+      const anchor = nodeById(primitive.anchor);
+      if (!anchor) return;
+      state.drag = {
+        kind: "move-primitive",
+        index: hit.index,
+        baseline,
+        startNorm: clampNorm(toNorm(event)),
+        anchorId: anchor.id,
+        anchorBase: { x: anchor.x, y: anchor.y },
+        lineEndBase: Array.isArray(primitive.line_end)
+          ? [...primitive.line_end] : null,
+        mutated: false,
+      };
+    }
+    capturePointer(event.pointerId);
+    renderProperties();
+    draw();
+  }
+
+  function markDragMutated(drag) {
+    if (!drag.mutated) {
+      drag.mutated = true;
+      pushUndo(drag.baseline);
+    }
+  }
+
+  function moveEdgeShape(drag, delta) {
+    const xs = drag.nodePositions.map(position => position.x);
+    const ys = drag.nodePositions.map(position => position.y);
+    const dx = clampDelta(delta[0], Math.min(...xs), Math.max(...xs));
+    const dy = clampDelta(delta[1], Math.min(...ys), Math.max(...ys));
+    drag.nodePositions.forEach(position => {
+      const node = nodeById(position.id);
+      if (!node) return;
+      node.x = round4(position.x + dx);
+      node.y = round4(position.y + dy);
+    });
+    if (drag.controls) {
+      const edge = state.template.edges[drag.index];
+      if (edge) {
+        edge.c1 = [
+          round4(clamp01(drag.controls.c1[0] + dx)),
+          round4(clamp01(drag.controls.c1[1] + dy)),
+        ];
+        edge.c2 = [
+          round4(clamp01(drag.controls.c2[0] + dx)),
+          round4(clamp01(drag.controls.c2[1] + dy)),
+        ];
+      }
+    }
+  }
+
+  function movePrimitiveShape(drag, delta) {
+    const node = nodeById(drag.anchorId);
+    const primitive = state.template.primitives[drag.index];
+    if (!node || !primitive) return;
+    const size = Number(primitive.size);
+    const ax = drag.anchorBase.x;
+    const ay = drag.anchorBase.y;
+    let xLow = -ax;
+    let xHigh = 1 - ax;
+    let yLow = -ay;
+    let yHigh = 1 - ay;
+    if (primitive.kind === "circle") {
+      xHigh = (1 - 2 * size) - ax;
+      yLow = size - ay;
+      yHigh = (1 - size) - ay;
+    } else if (primitive.kind === "square") {
+      xHigh = (1 - size) - ax;
+      yHigh = (1 - size) - ay;
+    } else if (drag.lineEndBase) {
+      const lx = drag.lineEndBase[0];
+      const ly = drag.lineEndBase[1];
+      xLow = Math.max(-ax, -lx);
+      xHigh = Math.min(1 - ax, 1 - lx);
+      yLow = Math.max(-ay, -ly);
+      yHigh = Math.min(1 - ay, 1 - ly);
+    }
+    const dx = clampRange(delta[0], xLow, xHigh);
+    const dy = clampRange(delta[1], yLow, yHigh);
+    node.x = round4(drag.anchorBase.x + dx);
+    node.y = round4(drag.anchorBase.y + dy);
+    if (drag.lineEndBase) {
+      const primitive = state.template.primitives[drag.index];
+      if (primitive) {
+        primitive.line_end = [
+          round4(clamp01(drag.lineEndBase[0] + dx)),
+          round4(clamp01(drag.lineEndBase[1] + dy)),
+        ];
+        primitive.size = round4(Math.max(0.001, Math.hypot(
+          primitive.line_end[0] - node.x,
+          primitive.line_end[1] - node.y)));
+      }
+    }
+  }
+
+  function pointerMove(event) {
+    if (!state.template) return;
+    if (state.drag && state.drag.kind === "pan") {
+      event.preventDefault();
+      state.view.panX = state.drag.panX + event.clientX - state.drag.startX;
+      state.view.panY = state.drag.panY + event.clientY - state.drag.startY;
+      draw();
+      return;
+    }
+    if (state.drag && state.drag.kind === "draw") {
+      if (state.pendingDraw) {
+        state.pendingDraw.current = clampNorm(toNorm(event));
+      }
+      const moved = Math.hypot(
+        event.clientX - state.drag.startX,
+        event.clientY - state.drag.startY) > 4;
+      state.drag.moved = state.drag.moved || moved;
+      event.preventDefault();
+      draw();
+      return;
+    }
+    if (!state.drag) {
+      if (state.pendingDraw) {
+        state.pendingDraw.current = clampNorm(toNorm(event));
+        draw();
+      }
+      return;
+    }
+    event.preventDefault();
+    const drag = state.drag;
+    if (drag.kind === "node") {
+      const node = state.template.nodes[drag.index];
+      if (!node) return;
+      const current = toNorm(event);
+      const next = clampNorm([
+        drag.base.x + (current[0] - drag.startNorm[0]),
+        drag.base.y + (current[1] - drag.startNorm[1]),
+      ]);
+      if (next[0] === drag.base.x && next[1] === drag.base.y) return;
+      markDragMutated(drag);
+      node.x = next[0];
+      node.y = next[1];
+      draw();
+      return;
+    }
+    if (drag.kind === "control") {
+      const edge = state.template.edges[drag.index];
+      if (!edge) return;
+      const current = clampNorm(toNorm(event));
+      if (current[0] === drag.base[0] && current[1] === drag.base[1]) return;
+      markDragMutated(drag);
+      edge[drag.which] = current;
+      draw();
+      return;
+    }
+    if (drag.kind === "move-edge") {
+      const current = toNorm(event);
+      const delta = [current[0] - drag.startNorm[0],
+                     current[1] - drag.startNorm[1]];
+      if (Math.abs(delta[0]) < 1e-6 && Math.abs(delta[1]) < 1e-6) return;
+      markDragMutated(drag);
+      moveEdgeShape(drag, delta);
+      draw();
+      return;
+    }
+    if (drag.kind === "move-primitive") {
+      const current = toNorm(event);
+      const delta = [current[0] - drag.startNorm[0],
+                     current[1] - drag.startNorm[1]];
+      if (Math.abs(delta[0]) < 1e-6 && Math.abs(delta[1]) < 1e-6) return;
+      markDragMutated(drag);
+      movePrimitiveShape(drag, delta);
+      draw();
+      return;
+    }
+    if (drag.kind === "primitive-handle") {
+      const primitive = state.template.primitives[drag.index];
+      const anchor = primitive && nodeById(primitive.anchor);
+      if (!primitive || !anchor) return;
+      const normalized = clampNorm(toNorm(event));
+      markDragMutated(drag);
+      if (primitive.kind === "circle") {
+        const maximum = primitiveMaxSize("circle", anchor);
+        primitive.size = round4(Math.max(0.001, Math.min(
+          (normalized[0] - anchor.x) / 2, maximum)));
+      } else if (primitive.kind === "square") {
+        const maximum = primitiveMaxSize("square", anchor);
+        primitive.size = round4(Math.max(0.001, Math.min(
+          normalized[0] - anchor.x, normalized[1] - anchor.y, maximum)));
+      } else {
+        let x = normalized[0];
+        let y = normalized[1];
+        if (Math.hypot(x - anchor.x, y - anchor.y) <= 0.002) {
+          x = round4(clamp01(anchor.x + 0.02));
+          y = round4(clamp01(anchor.y + 0.02));
+        }
+        primitive.line_end = [x, y];
+        primitive.size = round4(Math.max(0.001, Math.hypot(
+          x - anchor.x, y - anchor.y)));
+      }
+      draw();
+    }
+  }
+
+  function pointerUp(event) {
+    if (!state.drag) return;
+    const drag = state.drag;
+    if (drag.kind === "draw") {
+      state.drag = null;
+      if (event.type === "pointercancel") {
+        cancelPendingDraw();
+        setStatus("Drawing canceled.");
+        return;
+      }
+      if (drag.moved) {
+        finishDraw(event);
+      } else {
+        setStatus(
+          "Start point set; click the end point or drag to it. Esc cancels.");
+        draw();
+      }
+      updateCursor();
+      return;
+    }
+    state.drag = null;
+    if (drag.kind === "pan") {
+      updateCursor();
+      return;
+    }
+    if (drag.mutated) {
+      markChanged();
+      renderProperties();
+    }
+    updateCursor();
+    draw();
+  }
+
+  // -------------------------------------------------------------------
+  // Zoom, tools, canvas sizing
+  // -------------------------------------------------------------------
+
+  function zoomAtPoint(factor, point) {
+    const m = viewMetrics();
+    const normalized = [
+      (point[0] - m.originX) / m.scale,
+      (point[1] - m.originY) / m.scale,
+    ];
+    state.view.zoom = Math.max(0.25, Math.min(4, state.view.zoom * factor));
+    const scale = m.base * state.view.zoom;
+    state.view.panX = point[0] - normalized[0] * scale - (m.width - scale) / 2;
+    state.view.panY = point[1] - normalized[1] * scale - (m.height - scale) / 2;
+    $("zoomLabel").textContent = `${Math.round(state.view.zoom * 100)}%`;
+    draw();
+  }
+
+  function zoomBy(factor) {
+    const m = viewMetrics();
+    zoomAtPoint(factor, [m.width / 2, m.height / 2]);
+  }
+
+  function resetView() {
+    state.view = { zoom: 1, panX: 0, panY: 0 };
+    $("zoomLabel").textContent = "100%";
+    draw();
+  }
+
+  function setTool(tool) {
+    cancelPendingDraw();
+    state.tool = tool;
+    document.querySelectorAll("#tools button[data-tool]").forEach(button => {
+      button.classList.toggle("active", button.dataset.tool === tool);
+    });
+    updateCursor();
+    const hints = {
+      select: "Select: click a shape, then drag it or its handles. Endpoint points stay hidden unless Points is on.",
+      "edge-line": "Line: drag, or click start then end. Endpoints are auto-created and hidden.",
+      "edge-curve": "Curve: drag, or click start then end. Default Bezier controls are created automatically.",
+      "edge-square": "Elbow: drag, or click start then end. Endpoints are auto-created.",
+      "primitive-circle": "Circle: drag a bounding box, or click two corners. The anchor point is auto-created.",
+      "primitive-square": "Square: drag a bounding box, or click two corners. Size is limited only by the canvas.",
+      "primitive-line": "Segment: drag start to end, or click twice. The anchor is auto-created.",
+      pan: "Pan: drag the canvas. Space+left drag and middle drag also pan; the wheel zooms over the canvas.",
+    };
+    setStatus(hints[tool] || "");
+    draw();
+  }
+
+  function setPointsMode(value) {
+    state.showPoints = Boolean(value);
+    $("pointsBtn").classList.toggle("active", state.showPoints);
+    if (!state.showPoints && state.selection
+        && state.selection.type === "node") {
+      state.selection = null;
+    }
+    renderProperties();
+    draw();
+    setStatus(state.showPoints
+      ? "Points mode: endpoints and junctions are visible and editable. Drawing tools still work."
+      : "Points hidden. Shapes can still be drawn and selected; enable Points to edit junctions.");
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(rect.width * ratio));
+    const height = Math.max(1, Math.round(rect.height * ratio));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    draw();
+  }
+
+  // -------------------------------------------------------------------
+  // Properties panel
+  // -------------------------------------------------------------------
+
+  function nodeOptions(selected) {
+    return state.template.nodes.map(node => {
+      const value = escapeHtml(String(node.id));
+      const isSelected = String(node.id) === String(selected);
+      return `<option value="${value}"${isSelected ? " selected" : ""}>${value}</option>`;
+    }).join("");
+  }
+
+  function renderProperties() {
+    const host = $("properties");
+    host.replaceChildren();
+    if (!state.template || !state.selection) {
+      host.innerHTML = '<p class="muted">Click a shape to select it. Enable Points to edit endpoints/junctions.</p>';
+      return;
+    }
+    const selection = state.selection;
+    if (selection.type === "node") {
+      if (!state.showPoints) {
+        state.selection = null;
+        renderProperties();
+        return;
+      }
+      const node = state.template.nodes[selection.index];
+      if (!node) { state.selection = null; renderProperties(); return; }
+      host.innerHTML = `
+        <div class="row">Internal point <code>${escapeHtml(node.id)}</code></div>
+        <div class="two">
+          <label>X <input data-prop="x" type="number" step="0.001" min="0" max="1" value="${node.x}"></label>
+          <label>Y <input data-prop="y" type="number" step="0.001" min="0" max="1" value="${node.y}"></label>
+        </div>
+        <button data-action="delete">Delete point and attached shapes</button>`;
+      return;
+    }
+    if (selection.type === "edge") {
+      const edge = state.template.edges[selection.index];
+      if (!edge) { state.selection = null; renderProperties(); return; }
+      const endpointRow = state.showPoints ? `
+        <label>From <select data-prop="a">${nodeOptions(edge.a)}</select></label>
+        <label>To <select data-prop="b">${nodeOptions(edge.b)}</select></label>` : `
+        <div class="row">Endpoints <code>${escapeHtml(edge.a)} - ${escapeHtml(edge.b)}</code> <span class="muted small">(internal)</span></div>`;
+      const curveFields = edge.kind === "curve" ? `
+        <div class="two">
+          <label>C1x <input data-prop="c1x" type="number" step="0.001" min="0" max="1" value="${edge.c1 ? edge.c1[0] : 0}"></label>
+          <label>C1y <input data-prop="c1y" type="number" step="0.001" min="0" max="1" value="${edge.c1 ? edge.c1[1] : 0}"></label>
+          <label>C2x <input data-prop="c2x" type="number" step="0.001" min="0" max="1" value="${edge.c2 ? edge.c2[0] : 0}"></label>
+          <label>C2y <input data-prop="c2y" type="number" step="0.001" min="0" max="1" value="${edge.c2 ? edge.c2[1] : 0}"></label>
+        </div>` : "";
+      const squareField = edge.kind === "square" ? `
+        <label class="inline"><input data-prop="square_bend" type="checkbox" ${edge.square_bend ? "checked" : ""}> square_bend</label>` : "";
+      host.innerHTML = `
+        <div class="row">Edge <code>${selection.index}</code></div>
+        ${endpointRow}
+        <label>Kind <select data-prop="kind">
+          <option value="line"${edge.kind === "line" ? " selected" : ""}>line</option>
+          <option value="curve"${edge.kind === "curve" ? " selected" : ""}>curve</option>
+          <option value="square"${edge.kind === "square" ? " selected" : ""}>square</option>
+        </select></label>
+        ${curveFields}${squareField}
+        <button data-action="delete">Delete edge</button>`;
+      return;
+    }
+    if (selection.type === "primitive") {
+      const primitive = state.template.primitives[selection.index];
+      if (!primitive) { state.selection = null; renderProperties(); return; }
+      const anchor = nodeById(primitive.anchor);
+      const maxSize = primitiveMaxSize(primitive.kind, anchor);
+      const anchorRow = state.showPoints ? `
+        <label>Anchor <select data-prop="anchor">${nodeOptions(primitive.anchor)}</select></label>` : `
+        <div class="row">Anchor <code>${escapeHtml(primitive.anchor)}</code> <span class="muted small">(internal)</span></div>`;
+      const sizeField = primitive.kind === "line" ? "" : `
+        <label>Size <input data-prop="size" type="number" step="0.001" min="0.001" max="${round4(maxSize)}" value="${primitive.size}"></label>
+        <div class="muted small">Canvas bounds allow up to ${round4(maxSize)} for this ${primitive.kind}; there is no 0.5 cap.</div>`;
+      const lineFields = primitive.kind === "line" ? `
+        <div class="two">
+          <label>Ex <input data-prop="linex" type="number" step="0.001" min="0" max="1" value="${primitive.line_end ? primitive.line_end[0] : 0.5}"></label>
+          <label>Ey <input data-prop="liney" type="number" step="0.001" min="0" max="1" value="${primitive.line_end ? primitive.line_end[1] : 0.5}"></label>
+        </div>` : "";
+      host.innerHTML = `
+        <div class="row">Primitive <code>${selection.index}</code></div>
+        <label>Kind <select data-prop="kind">
+          <option value="circle"${primitive.kind === "circle" ? " selected" : ""}>circle</option>
+          <option value="square"${primitive.kind === "square" ? " selected" : ""}>square</option>
+          <option value="line"${primitive.kind === "line" ? " selected" : ""}>line</option>
+        </select></label>
+        ${anchorRow}
+        ${sizeField}
+        ${lineFields}
+        <button data-action="delete">Delete primitive</button>`;
+    }
+  }
+
+  function onPropertiesEvent(event) {
+    if (event.type === "click") {
+      const button = event.target.closest("button[data-action]");
+      if (button && button.dataset.action === "delete") deleteSelection();
+      return;
+    }
+    const target = event.target;
+    const prop = target.dataset.prop;
+    if (!prop || !state.selection || !state.template) return;
+    const selection = state.selection;
+    const changed = applyTemplateMutation(() => {
+      if (selection.type === "node") {
+        const node = state.template.nodes[selection.index];
+        if (!node) return;
+        if (prop === "x" || prop === "y") {
+          node[prop] = round4(clamp01(target.value));
+        }
+      } else if (selection.type === "edge") {
+        const edge = state.template.edges[selection.index];
+        if (!edge) return;
+        if (prop === "a" || prop === "b") {
+          const node = nodeById(target.value);
+          if (!node) return;
+          const nextA = prop === "a" ? node.id : edge.a;
+          const nextB = prop === "b" ? node.id : edge.b;
+          if (String(nextA) === String(nextB)) {
+            setStatus("An edge cannot be a self-loop.", "error");
+            return;
+          }
+          const duplicate = state.template.edges.some((candidate, index) =>
+            index !== selection.index
+            && ((String(candidate.a) === String(nextA)
+                 && String(candidate.b) === String(nextB))
+              || (String(candidate.a) === String(nextB)
+                 && String(candidate.b) === String(nextA))));
+          if (duplicate) {
+            setStatus(
+              "An edge between these endpoints already exists.", "error");
+            return;
+          }
+          edge[prop] = node.id;
+        } else if (prop === "kind") {
+          edge.kind = target.value;
+          if (edge.kind !== "square") edge.square_bend = false;
+          ensureEdgeControls(edge);
+        } else if (prop === "square_bend") {
+          edge.square_bend = target.checked;
+        } else if (["c1x", "c1y", "c2x", "c2y"].includes(prop)) {
+          ensureEdgeControls(edge);
+          const which = prop.startsWith("c1") ? "c1" : "c2";
+          const axis = prop.endsWith("x") ? 0 : 1;
+          edge[which][axis] = round4(clamp01(target.value));
+        }
+      } else if (selection.type === "primitive") {
+        const primitive = state.template.primitives[selection.index];
+        if (!primitive) return;
+        if (prop === "kind") {
+          primitive.kind = target.value;
+          if (primitive.kind === "line") {
+            const anchor = nodeById(primitive.anchor);
+            if (anchor && !Array.isArray(primitive.line_end)) {
+              primitive.line_end = [
+                round4(clamp01(anchor.x + 0.18)),
+                round4(clamp01(anchor.y)),
+              ];
+            }
+            if (anchor && Array.isArray(primitive.line_end)) {
+              primitive.size = round4(Math.max(0.001, Math.hypot(
+                primitive.line_end[0] - anchor.x,
+                primitive.line_end[1] - anchor.y)));
+            }
+          } else {
+            primitive.line_end = null;
+            const anchor = nodeById(primitive.anchor);
+            const maximum = primitiveMaxSize(primitive.kind, anchor);
+            primitive.size = round4(Math.max(0.001, Math.min(
+              Number(primitive.size), maximum)));
+          }
+        } else if (prop === "anchor") {
+          const node = nodeById(target.value);
+          if (node) primitive.anchor = node.id;
+        } else if (prop === "size") {
+          const value = Number(target.value);
+          if (Number.isFinite(value)) {
+            const maximum = primitiveMaxSize(
+              primitive.kind, nodeById(primitive.anchor));
+            primitive.size = round4(Math.max(0.001, value));
+            if (value > maximum + 1e-9) {
+              setStatus(
+                `Primitive size ${round4(value)} exceeds canvas bounds `
+                + `(max ${round4(maximum)}).`, "error");
+            }
+          }
+        } else if (prop === "linex" || prop === "liney") {
+          const anchor = nodeById(primitive.anchor);
+          const point = Array.isArray(primitive.line_end)
+            ? [...primitive.line_end]
+            : [anchor ? anchor.x + 0.18 : 0.5, anchor ? anchor.y : 0.5];
+          point[prop === "linex" ? 0 : 1] = round4(clamp01(target.value));
+          if (anchor && Math.hypot(
+              point[0] - anchor.x, point[1] - anchor.y) <= 0.002) {
+            point[prop === "linex" ? 0 : 1] = round4(clamp01(
+              (prop === "linex" ? anchor.x : anchor.y) + 0.02));
+          }
+          primitive.line_end = point;
+          if (anchor) {
+            primitive.size = round4(Math.max(0.001, Math.hypot(
+              point[0] - anchor.x, point[1] - anchor.y)));
+          }
+        }
+      }
+    });
+    if (changed && target.tagName === "SELECT") renderProperties();
+  }
+
+  // -------------------------------------------------------------------
+  // Template metadata and library
+  // -------------------------------------------------------------------
+
+  function fillTemplateInputs() {
+    const template = state.template;
+    if (!template) return;
+    $("metaId").value = template.id;
+    $("metaName").value = template.name;
+    $("metaSymbol").value = template.symbol;
+    $("metaSplit").value = template.split;
+    $("metaSeed").value = template.seed;
+    $("metaStroke").value = "1.0";
+    fillGenerationInputs();
+    updateSplitWarning();
+    updateNextNameLabel();
+  }
+
+  function generationOrDefault(template = state.template) {
+    const generation = defaultGeneration();
+    if (template && template.generation
+        && typeof template.generation === "object") {
+      Object.assign(generation, clone(template.generation));
+    }
+    return generation;
+  }
+
+  function fillGenerationInputs() {
+    if (!state.template) return;
+    const explicit = state.template.generation
+      && typeof state.template.generation === "object"
+      ? state.template.generation : {};
+    state.generationTouched.clear();
+    state.generationExplicit = new Set(Object.keys(explicit));
+    const generation = generationOrDefault();
+    const selected = new Set(
+      (generation.resolutions || []).map(value => Number(value)));
+    document.querySelectorAll("#resGrid input[data-res]").forEach(input => {
+      input.checked = selected.has(Number(input.dataset.res));
+    });
+    $("genGroups").value = String(generation.groups);
+    $("genRotations").value = (generation.rotations || [])
+      .map(value => Number(value)).join(",");
+    $("genPosJitter").value = String(generation.position_jitter);
+    $("genCurveJitter").value = String(generation.curve_jitter);
+    $("genRadialJitter").value = String(generation.radial_jitter);
+    $("genStrokeMin").value = String(generation.stroke_min);
+    $("genStrokeMax").value = String(generation.stroke_max);
+    if (!TRAIN_SPLITS.has(state.template.split)) {
+      const diagnostic = document.querySelector(
+        'input[name="genMode"][value="diagnostic"]');
+      if (diagnostic) diagnostic.checked = true;
+    }
+    $("genAck").checked = false;
+    updateGenerateControls();
+  }
+
+  function readGenerationInputs(touchedKey) {
+    if (!state.template) return false;
+    if (touchedKey) state.generationTouched.add(touchedKey);
+    const values = {
+      resolutions: Array.from(
+        document.querySelectorAll("#resGrid input:checked"))
+        .map(input => Number(input.dataset.res))
+        .sort((first, second) => first - second),
+      groups: parseInt($("genGroups").value, 10),
+      rotations: $("genRotations").value.split(",")
+        .map(value => value.trim()).filter(Boolean).map(Number),
+      position_jitter: Number($("genPosJitter").value),
+      curve_jitter: Number($("genCurveJitter").value),
+      radial_jitter: Number($("genRadialJitter").value),
+      stroke_min: Number($("genStrokeMin").value),
+      stroke_max: Number($("genStrokeMax").value),
+    };
+    if (!values.resolutions.length || !Number.isFinite(values.groups)
+        || values.groups < 1 || values.groups > 24
+        || !values.rotations.length
+        || !values.rotations.every(Number.isFinite)
+        || ![values.position_jitter, values.curve_jitter,
+             values.radial_jitter].every(
+          value => Number.isFinite(value) && value >= 0 && value <= 0.5)
+        || ![values.stroke_min, values.stroke_max].every(
+          value => Number.isFinite(value) && value >= 0.1 && value <= 8)
+        || values.stroke_min > values.stroke_max) {
+      return false;
+    }
+    const previous = state.template.generation
+      && typeof state.template.generation === "object"
+      ? state.template.generation : null;
+    const keys = new Set([
+      ...state.generationExplicit, ...state.generationTouched,
+    ]);
+    const generation = {};
+    if (previous) {
+      for (const [key, value] of Object.entries(previous)) {
+        if (!GENERATION_KEYS.includes(key)) generation[key] = value;
+      }
+    }
+    for (const key of GENERATION_KEYS) {
+      if (keys.has(key)) generation[key] = values[key];
+    }
+    if (Object.keys(generation).length) {
+      state.template.generation = generation;
+    } else {
+      delete state.template.generation;
+    }
+    const before = previous ? JSON.stringify(previous) : "null";
+    const after = state.template.generation
+      ? JSON.stringify(state.template.generation) : "null";
+    if (before === after) return true;
+    setDirty(true);
+    return true;
+  }
+
+  function readTemplateInputs() {
+    if (!state.template) return;
+    state.template.id = $("metaId").value.trim();
+    state.template.name = $("metaName").value;
+    state.template.symbol = $("metaSymbol").value.trim();
+    state.template.split = $("metaSplit").value;
+    const seed = parseInt($("metaSeed").value, 10);
+    state.template.seed = Number.isFinite(seed) && seed >= 0 ? seed : 0;
+    state.template.stroke_width_32 = 1.0;
+    updateSplitWarning();
+    updateNextNameLabel();
+    setDirty(true);
+  }
+
+  function updateSplitWarning() {
+    if (!state.template) return;
+    const warning = $("splitWarning");
+    const diagnostic = !TRAIN_SPLITS.has(state.template.split);
+    warning.hidden = !diagnostic;
+    if (diagnostic) {
+      warning.textContent = `Split ${state.template.split} cannot generate training cases. Training corpora may use only train/calibration; use Diagnostic only for explicit labeled test output.`;
+    }
+    updateGenerateControls();
+  }
+
+  function renderLibrary() {
+    const host = $("library");
+    if (!state.library.length) {
+      host.innerHTML = '<p class="muted">No JSON templates found.</p>';
+      return;
+    }
+    host.innerHTML = state.library.map(item => {
+      const name = item.name || item.id || item.file;
+      const split = item.split || "invalid";
+      const id = item.id || item.file;
+      const overlap = Number(item.overlap_count || 0);
+      return `<div class="lib-item ${item.valid ? "" : "invalid"}">
+        <button class="lib-load" data-file="${escapeHtml(item.file)}">
+          <strong>${escapeHtml(name)}</strong>
+          <span>${escapeHtml(id)} | ${escapeHtml(split)}${overlap ? ` | overlaps: ${overlap}` : ""}${item.valid ? "" : " | invalid"}</span>
+        </button>
+        <button class="lib-del" data-file="${escapeHtml(item.file)}" data-action="delete" title="Delete JSON">Del</button>
+      </div>`;
+    }).join("");
+  }
+
+  async function refreshLibrary(autoLoad = false) {
+    try {
+      const response = await api("/api/library");
+      state.library = response.templates || [];
+      renderLibrary();
+      state.nextId = null;
+      await refreshNextId();
+      if (autoLoad && !state.loadedOnce && state.library.length) {
+        const candidate = state.library.find(
+          item => item.valid && item.training_allowed)
+          || state.library.find(item => item.valid);
+        if (candidate) await loadTemplateFile(candidate.file, { force: true });
+      }
+      state.loadedOnce = true;
+      updateNextNameLabel();
+    } catch (error) {
+      setStatus(`Library error: ${error.message}`, "error");
+    }
+  }
+
+  async function loadTemplateFile(file, options = {}) {
+    if (!options.force && !confirmDiscardChanges(`load ${file}`)) return false;
+    try {
+      const response = await api(
+        `/api/template?file=${encodeURIComponent(file)}`);
+      state.template = response.template;
+      state.file = file;
+      state.selection = null;
+      state.pendingDraw = null;
+      state.drag = null;
+      resetHistory();
+      setDirty(false);
+      fillTemplateInputs();
+      renderProperties();
+      draw();
+      await previewCurrent();
+      const overlap = Number((response.validation || {}).overlap_count || 0);
+      setStatus(
+        `Loaded ${file}; zoom/pan preserved`
+        + (overlap
+          ? `; ${overlap} overlap warning(s), non-blocking.` : "."),
+        "ok");
+      return true;
+    } catch (error) {
+      setStatus(`Load error: ${error.message}`, "error");
+      return false;
+    }
+  }
+
+  async function newTemplate(options = {}) {
+    if (!options.force && !confirmDiscardChanges("start a new template")) {
+      return false;
+    }
+    state.template = blankTemplate(suggestedNextId());
+    state.file = null;
+    state.selection = null;
+    state.pendingDraw = null;
+    state.drag = null;
+    state.nextId = null;
+    resetHistory();
+    setDirty(true);
+    fillTemplateInputs();
+    renderProperties();
+    clearPreview();
+    draw();
+    setStatus(
+      "New unsaved template; zoom/pan preserved. Draw a line, curve, elbow, "
+      + "circle, square, or segment directly on the empty canvas. "
+      + "No nodes are required.");
+    return true;
+  }
+
+  async function saveTemplate(overwrite = false) {
+    if (!state.template || !hasDrawableShapes()) {
+      setStatus("Draw at least one shape before saving.", "error");
+      return false;
+    }
+    if (!readGenerationInputs()) {
+      setStatus("Fix the per-template generation parameters before saving.",
+        "error");
+      return false;
+    }
+    try {
+      const body = { template: state.template, overwrite };
+      if (state.file) body.filename = state.file;
+      const response = await api("/api/template", { method: "POST", body });
+      state.template = response.template;
+      state.file = response.file;
+      setDirty(false);
+      fillTemplateInputs();
+      renderProperties();
+      draw();
+      await refreshLibrary(false);
+      await previewCurrent();
+      const overlap = Number((response.validation || {}).overlap_count || 0);
+      setStatus(
+        `Saved ${response.file}`
+        + (overlap
+          ? `; ${overlap} overlap warning(s), non-blocking.` : "."),
+        "ok");
+      return true;
+    } catch (error) {
+      if (error.status === 409 && !overwrite) {
+        if (confirm(`${error.message}\nOverwrite the existing template?`)) {
+          return saveTemplate(true);
+        }
+        return false;
+      }
+      setStatus(`Save error: ${error.message}`, "error");
+      return false;
+    }
+  }
+
+  async function duplicateTemplate() {
+    if (!state.template || !hasDrawableShapes()) {
+      setStatus("Draw at least one shape before duplicating.", "error");
+      return false;
+    }
+    if (!readGenerationInputs()) {
+      setStatus("Fix the per-template generation parameters before duplicating.",
+        "error");
+      return false;
+    }
+    try {
+      const response = await api("/api/duplicate", {
+        method: "POST", body: { template: state.template },
+      });
+      state.template = response.template;
+      state.file = response.file;
+      state.selection = null;
+      state.pendingDraw = null;
+      state.drag = null;
+      resetHistory();
+      setDirty(false);
+      fillTemplateInputs();
+      renderProperties();
+      await refreshLibrary(false);
+      draw();
+      await previewCurrent();
+      setStatus(
+        `Duplicated to ${response.file} as ${response.template.id}; `
+        + "the server allocated the next tNNNN.", "ok");
+      return true;
+    } catch (error) {
+      setStatus(`Duplicate error: ${error.message}`, "error");
+      return false;
+    }
+  }
+
+  async function deleteTemplateFile(file) {
+    if (!confirm(`Delete ${file}? This removes the JSON template.`)) return;
+    try {
+      await api("/api/delete", { method: "POST", body: { file } });
+      await refreshLibrary(false);
+      if (state.file === file) await newTemplate({ force: true });
+      setStatus(`Deleted ${file}.`, "ok");
+    } catch (error) {
+      setStatus(`Delete error: ${error.message}`, "error");
+    }
+  }
+
+  // -------------------------------------------------------------------
+  // Preview, validation and case generation
+  // -------------------------------------------------------------------
+
+  async function previewCurrent() {
+    if (!state.template) return;
+    if (!hasDrawableShapes()) {
+      clearPreview();
+      return;
+    }
+    try {
+      const response = await api("/api/preview", {
+        method: "POST", body: { template: state.template },
+      });
+      const preview32 = response.previews["32"];
+      const preview128 = response.previews["128"];
+      $("preview32").src = `data:image/png;base64,${preview32.png}`;
+      $("preview128").src = `data:image/png;base64,${preview128.png}`;
+      const overlap = Number((response.validation || {}).overlap_count || 0);
+      $("previewMeta").textContent =
+        `template stroke ${preview32.stroke_width_32} @32 | `
+        + `32 px: ${preview32.components} component(s), `
+        + `${preview32.border_pixels} border px, `
+        + `${preview32.width_px} px stroke | `
+        + `128 px: ${preview128.components} component(s), `
+        + `${preview128.border_pixels} border px, `
+        + `${preview128.width_px} px stroke | `
+        + `overlaps: ${overlap} (non-blocking)`;
+      if (overlap) {
+        setStatus(
+          `Preview rendered with ${overlap} non-blocking overlap warning(s).`,
+          "warn");
+      }
+    } catch (error) {
+      setStatus(`Preview error: ${error.message}`, "error");
+    }
+  }
+
+  function renderValidation(report) {
+    const host = $("validation");
+    host.replaceChildren();
+    const overlap = Number(report.overlap_count || 0);
+    const verdict = document.createElement("div");
+    verdict.className = report.valid ? "ok" : "bad";
+    verdict.textContent = report.valid
+      ? (overlap
+        ? `Valid vector template with ${overlap} overlap warning(s) (non-blocking).`
+        : "Valid vector template.")
+      : "Validation failed.";
+    host.append(verdict);
+    (report.errors || []).forEach(message => {
+      const line = document.createElement("div");
+      line.className = "bad";
+      line.textContent = `Error: ${message}`;
+      host.append(line);
+    });
+    (report.warnings || []).forEach(message => {
+      const line = document.createElement("div");
+      line.className = "warning-text";
+      line.textContent = `Warning: ${message}`;
+      host.append(line);
+    });
+    if (overlap) {
+      const line = document.createElement("div");
+      line.className = "warning-text";
+      line.textContent =
+        `Overlap warnings: ${overlap} (non-blocking; strict overlap is off).`;
+      host.append(line);
+    }
+    if (report.metrics) {
+      const metrics = report.metrics;
+      const line = document.createElement("div");
+      line.className = "muted";
+      line.textContent =
+        `template_stroke=${metrics.stroke_width_32} nodes=${metrics.nodes} `
+        + `edges=${metrics.edges} curves=${metrics.curve_edges} `
+        + `primitives=${metrics.primitives} loops=${metrics.loops} `
+        + `training_allowed=${metrics.training_allowed}`;
+      host.append(line);
+    }
+  }
+
+  async function validateCurrent() {
+    if (!state.template) return;
+    if (!hasDrawableShapes()) {
+      renderValidation({
+        valid: false,
+        errors: ["Draw at least one shape (edge or primitive) before validating."],
+        warnings: [],
+        overlap_count: 0,
+      });
+      setStatus("Draw at least one shape before validating.", "error");
+      return;
+    }
+    try {
+      const report = await api("/api/validate", {
+        method: "POST", body: { template: state.template },
+      });
+      renderValidation(report);
+      const overlap = Number(report.overlap_count || 0);
+      if (report.valid) {
+        setStatus(
+          overlap
+            ? `Validation passed with ${overlap} overlap warning(s) (non-blocking).`
+            : "Validation passed.",
+          "ok");
+      } else {
+        setStatus("Validation failed.", "error");
+      }
+    } catch (error) {
+      setStatus(`Validate error: ${error.message}`, "error");
+    }
+  }
+
+  function currentGenMode() {
+    const checked = document.querySelector('input[name="genMode"]:checked');
+    return checked ? checked.value : "train";
+  }
+
+  function updateGenerateControls() {
+    if (!state.template) return;
+    const mode = currentGenMode();
+    document.querySelectorAll('#resGrid input[data-res]').forEach(input => {
+      const resolution = Number(input.dataset.res);
+      const diagnostic = resolution < 16;
+      input.disabled = mode === "train" && diagnostic;
+      const label = input.closest("label");
+      if (label) label.classList.toggle("diagnostic", diagnostic);
+    });
+    $("ackWrap").hidden = mode !== "diagnostic";
+    const blocked = mode === "train"
+      && !TRAIN_SPLITS.has(state.template.split);
+    const warning = $("genWarning");
+    warning.hidden = !blocked;
+    if (blocked) {
+      warning.textContent =
+        `Split ${state.template.split} is blocked for training generation. `
+        + "Only train/calibration templates may synthesize training cases. "
+        + "Use Diagnostic only for explicit labeled test cases.";
+    }
+    $("generateBtn").disabled = blocked;
+  }
+
+  function showGeneration(result) {
+    const host = $("genResult");
+    host.innerHTML = `
+      <div>mode=<strong>${escapeHtml(result.mode)}</strong> cases=<strong>${result.cases}</strong> `
+      + `templates=<strong>${result.template_count}</strong> overlaps=<strong>${Number(result.overlap_count || 0)}</strong> training_eligible=<strong>${result.training_eligible}</strong></div>
+      <div>manifest: <code>${escapeHtml(result.manifest || "")}</code></div>
+      <div>stroke @32: template=${escapeHtml(String(result.template_stroke_width_32))} case=${escapeHtml(String(result.stroke_width && result.stroke_width.case_min))}-${escapeHtml(String(result.stroke_width && result.stroke_width.case_max))}</div>
+      <div>contact sheet: <code>${escapeHtml(result.contact_sheet || "")}</code></div>`
+      + (result.contact_sheet_png
+        ? `<img src="data:image/png;base64,${result.contact_sheet_png}" alt="generated contact sheet">`
+        : "");
+    if (!result.training_eligible) {
+      const warning = document.createElement("div");
+      warning.className = "warning";
+      warning.textContent =
+        "Diagnostic output only; never feed this corpus to training.";
+      host.prepend(warning);
+    }
+  }
+
+  async function generateCases() {
+    if (!state.template) return;
+    if (!hasDrawableShapes()) {
+      setStatus("Draw at least one shape before generating cases.", "error");
+      return;
+    }
+    if (!readGenerationInputs()) {
+      setStatus(
+        "Fix the per-template generation parameters before generating.",
+        "error");
+      return;
+    }
+    const mode = currentGenMode();
+    if (mode === "train" && !TRAIN_SPLITS.has(state.template.split)) {
+      setStatus(
+        "Split enforcement: holdout/test templates cannot generate training cases.",
+        "error");
+      return;
+    }
+    const resolutions = Array.from(
+      document.querySelectorAll("#resGrid input:checked:not(:disabled)"))
+      .map(input => Number(input.dataset.res))
+      .sort((first, second) => first - second);
+    if (!resolutions.length) {
+      setStatus("Select at least one resolution.", "error");
+      return;
+    }
+    const groups = parseInt($("genGroups").value, 10);
+    if (!Number.isFinite(groups) || groups < 1 || groups > 24) {
+      setStatus("Groups must be an integer in [1, 24].", "error");
+      return;
+    }
+    const rotations = $("genRotations").value.trim();
+    if (!rotations) {
+      setStatus("Rotations must not be empty.", "error");
+      return;
+    }
+    const positionJitter = Number($("genPosJitter").value);
+    const curveJitter = Number($("genCurveJitter").value);
+    const radialJitter = Number($("genRadialJitter").value);
+    if (![positionJitter, curveJitter, radialJitter].every(
+        value => Number.isFinite(value) && value >= 0 && value <= 0.5)) {
+      setStatus("Jitter values must be numbers in [0, 0.5].", "error");
+      return;
+    }
+    const strokeMin = Number($("genStrokeMin").value);
+    const strokeMax = Number($("genStrokeMax").value);
+    if (![strokeMin, strokeMax].every(
+        value => Number.isFinite(value) && value >= 0.1 && value <= 8)) {
+      setStatus(
+        "Case stroke widths must be numbers in [0.1, 8.0] @32.", "error");
+      return;
+    }
+    if (strokeMin > strokeMax) {
+      setStatus("Stroke min must be <= stroke max.", "error");
+      return;
+    }
+    const template = clone(state.template);
+    const body = {
+      template, mode, resolutions, groups, rotations,
+      position_jitter: positionJitter,
+      curve_jitter: curveJitter,
+      radial_jitter: radialJitter,
+      stroke_min: strokeMin,
+      stroke_max: strokeMax,
+    };
+    if (mode === "diagnostic") {
+      if (!$("genAck").checked) {
+        setStatus("Check the diagnostic acknowledgement first.", "error");
+        return;
+      }
+      body.acknowledge_diagnostic = true;
+    }
+    $("generateBtn").disabled = true;
+    setStatus(
+      "Generating cases with the accepted method B vector rasterizer...");
+    try {
+      const result = await api("/api/generate", { method: "POST", body });
+      showGeneration(result);
+      setStatus(
+        `Generated ${result.cases} ${result.mode} cases; `
+        + `training_eligible=${result.training_eligible}; `
+        + `overlaps=${Number(result.overlap_count || 0)} (non-blocking).`,
+        result.training_eligible ? "ok" : "error");
+    } catch (error) {
+      setStatus(`Generate error: ${error.message}`, "error");
+    } finally {
+      updateGenerateControls();
+    }
+  }
+
+  // -------------------------------------------------------------------
+  // Events and initialization
+  // -------------------------------------------------------------------
+
+  function bindEvents() {
+    document.querySelectorAll("#tools button[data-tool]").forEach(button => {
+      button.addEventListener("click", () => setTool(button.dataset.tool));
+    });
+    $("pointsBtn").addEventListener("click", () => {
+      setPointsMode(!state.showPoints);
+    });
+    canvas.addEventListener("pointerdown", pointerDown);
+    canvas.addEventListener("pointermove", pointerMove);
+    canvas.addEventListener("pointerup", pointerUp);
+    canvas.addEventListener("pointercancel", pointerUp);
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
+    canvas.addEventListener("selectstart", event => event.preventDefault());
+    canvas.addEventListener("dragstart", event => event.preventDefault());
+    canvas.addEventListener("wheel", event => {
+      event.preventDefault();
+      const point = canvasPoint(event);
+      zoomAtPoint(event.deltaY < 0 ? 1.1 : 0.9, point);
+    }, { passive: false });
+    window.addEventListener("resize", resizeCanvas);
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => resizeCanvas()).observe(canvas.parentElement);
+    }
+    $("zoomIn").addEventListener("click", () => zoomBy(1.15));
+    $("zoomOut").addEventListener("click", () => zoomBy(1 / 1.15));
+    $("zoomReset").addEventListener("click", resetView);
+    $("newBtn").addEventListener("click", () => newTemplate());
+    $("saveBtn").addEventListener("click", () => saveTemplate(false));
+    $("duplicateBtn").addEventListener("click", () => duplicateTemplate());
+    $("undoBtn").addEventListener("click", undo);
+    $("redoBtn").addEventListener("click", redo);
+    $("refreshBtn").addEventListener("click", () => refreshLibrary(false));
+    $("previewBtn").addEventListener("click", previewCurrent);
+    $("validateBtn").addEventListener("click", validateCurrent);
+    $("generateBtn").addEventListener("click", generateCases);
+    ["metaId", "metaName", "metaSymbol", "metaSeed"].forEach(id => {
+      $(id).addEventListener("input", readTemplateInputs);
+    });
+    $("metaSplit").addEventListener("change", readTemplateInputs);
+    document.querySelectorAll('input[name="genMode"]').forEach(input => {
+      input.addEventListener("change", updateGenerateControls);
+    });
+    $("resGrid").addEventListener("change", () => {
+      updateGenerateControls();
+      readGenerationInputs("resolutions");
+    });
+    const generationInputKeys = {
+      genGroups: "groups",
+      genRotations: "rotations",
+      genPosJitter: "position_jitter",
+      genCurveJitter: "curve_jitter",
+      genRadialJitter: "radial_jitter",
+      genStrokeMin: "stroke_min",
+      genStrokeMax: "stroke_max",
+    };
+    Object.entries(generationInputKeys).forEach(([id, key]) => {
+      $(id).addEventListener("input", () => readGenerationInputs(key));
+      $(id).addEventListener("change", () => readGenerationInputs(key));
+    });
+    $("properties").addEventListener("change", onPropertiesEvent);
+    $("properties").addEventListener("click", onPropertiesEvent);
+    $("library").addEventListener("click", event => {
+      const button = event.target.closest("button[data-file]");
+      if (!button) return;
+      if (button.dataset.action === "delete") {
+        deleteTemplateFile(button.dataset.file);
+      } else {
+        loadTemplateFile(button.dataset.file);
+      }
+    });
+    window.addEventListener("keydown", event => {
+      const target = event.target;
+      const tag = target && target.tagName ? target.tagName : "";
+      const typing = tag === "INPUT" || tag === "SELECT"
+        || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A"
+        || (target && target.isContentEditable);
+      if (event.code === "Space" && !typing) {
+        state.spaceHeld = true;
+        event.preventDefault();
+        updateCursor();
+        return;
+      }
+      if (typing) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo(); else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteSelection();
+        return;
+      }
+      if (event.key === "Escape") {
+        if (state.pendingDraw) {
+          cancelPendingDraw();
+          setStatus("Drawing canceled.");
+        } else {
+          state.selection = null;
+          renderProperties();
+          draw();
+        }
+      }
+    });
+    window.addEventListener("keyup", event => {
+      if (event.code === "Space") {
+        state.spaceHeld = false;
+        updateCursor();
+      }
+    });
+    window.addEventListener("blur", () => {
+      state.spaceHeld = false;
+      updateCursor();
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    resizeCanvas();
+    try {
+      const health = await api("/api/health");
+      $("health").textContent =
+        `${health.device.toUpperCase()} only | vector JSON input | no pixel upload`;
+    } catch (error) {
+      $("health").textContent = "server health unavailable";
+    }
+    await refreshNextId();
+    await newTemplate({ force: true });
+    await refreshLibrary(true);
+  }
+
+  window.__vectorEditorTest = {
+    state, canvas, viewMetrics, screenPoint, canvasPoint, normToScreen,
+    hitTest, toNorm, nodeAt, addNode, createNodeAt, addEdge, addPrimitive,
+    deleteSelection, setTool, setPointsMode, draw, resizeCanvas, newTemplate,
+    loadTemplateFile, saveTemplate, duplicateTemplate, api, cancelPendingDraw,
+    renderProperties, validateCurrent, renderValidation, previewCurrent,
+    primitiveHandlePoint, primitiveMaxSize, edgePoints: edgePolyline,
+    autoSequenceId, refreshNextId, refreshLibrary, undo, redo,
+    hasDrawableShapes, blankTemplate, pushUndo,
+  };
+
+  init();
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "architecture": "4x4 template-conditioned liquid field followed by BQ32",
+  "checkpoint_sha256": "435ab75ec056779e470c904e8972fff05f6249dac9fd4ca73852ef23b0cb1c20",
+  "field_checkpoint_sha256": "aa3781fad8bf656b151a1cd7cfe0b953731129b1e715d7759e0f75cff1ffa4ee",
+  "opset": 17,
+  "template_views_degrees": [0, 90, 180, 270],
+  "selected_view": "highest soft Dice; choose first view within 1e-6 of maximum",
+  "candidate_filter": "top 22 templates by selected-view soft Dice",
+  "query_preprocessing": "crop foreground, center-pad square to minimum 32; no resize",
+  "template_preprocessing": "aspect-preserving fit to 32 and center-pad",
+  "scoring": "BQ logits; filtered templates are not scored",
+  "debug_only": true,
+  "files_sha256": {
+    "bq_liquid_field_encoder.onnx": "56e257f794ec9138cf8f2be5f5ac9c07741409b68f170089551e0405741d762c",
+    "bq_liquid_aligner.onnx": "598ce0bbee18605d70da589ed9172fe1de06e1b6dd84cde626df995ba87489cc",
+    "bq_liquid_main_encoder.onnx": "c45826ddd39deae40b081ca69e39d989b0a730c7f6549f59cba783472e922293",
+    "bq_liquid_scorer.onnx": "2efaf1c81ab4d5cf8095e3fe39e157a2afa238ebc7106e1591d2769deccfe6db"
+  }
+}

@@ -1,6 +1,7 @@
 package com.astune.gyromancy.util;
 
 import java.util.*;
+import java.util.function.IntPredicate;
 
 /**
  * Full skeleton-extraction and skeleton-graph pipeline.
@@ -196,13 +197,24 @@ public final class GeometryPreprocessUtils {
 
     /** Prunes short endpoint branches and collapses leftover degree-2 path nodes. */
     public static void pruneShortBranches(List<SkelNode> nodes, List<SkelEdge> edges, int minLen) {
+        pruneShortBranches(nodes, edges, minLen, -1, -1);
+    }
+
+    /** Applies the normal branch cleanup with an optional protected or explicitly removed leaf. */
+    public static void pruneShortBranches(List<SkelNode> nodes, List<SkelEdge> edges, int minLen,
+                                          int protectedLeaf, int removedLeaf) {
+        pruneShortBranches(nodes, edges, minLen, id -> id == protectedLeaf, id -> id == removedLeaf);
+    }
+
+    public static void pruneShortBranches(List<SkelNode> nodes, List<SkelEdge> edges, int minLen,
+                                          IntPredicate preserveLeaf, IntPredicate removeLeaf) {
         int n=nodes.size(); List<List<Integer>> adj=new ArrayList<>(n); for(int i=0;i<n;i++)adj.add(new ArrayList<>());
         for(int ei=0;ei<edges.size();ei++){SkelEdge e=edges.get(ei);adj.get(e.from()).add(ei);adj.get(e.to()).add(ei);}
         Set<Integer> removeEdges=new HashSet<>(),removeNodes=new HashSet<>(); boolean changed=true;
         while(changed){changed=false;
-            for(int ni=0;ni<n;ni++){if(removeNodes.contains(ni))continue; SkelNode node=nodes.get(ni); if(!node.isEndpoint())continue;
+            for(int ni=0;ni<n;ni++){if(preserveLeaf.test(ni)||removeNodes.contains(ni))continue; SkelNode node=nodes.get(ni); if(!node.isEndpoint())continue;
                 List<Integer> myEdges=adj.get(ni); int livingEdge=-1; for(int ei:myEdges)if(!removeEdges.contains(ei)){livingEdge=ei;break;} if(livingEdge<0)continue;
-                SkelEdge e=edges.get(livingEdge); if(e.length()>=minLen)continue;
+                SkelEdge e=edges.get(livingEdge); if(!removeLeaf.test(ni)&&e.length()>=minLen)continue;
                 removeEdges.add(livingEdge);removeNodes.add(ni);
                 int otherId=(e.from()==ni)?e.to():e.from();
                 int livingCount=0; for(int ei:adj.get(otherId))if(!removeEdges.contains(ei))livingCount++;

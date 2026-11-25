@@ -25,24 +25,36 @@ returns `Match` records.
 
 ## Entry Points
 
-`SymbolRegistry` pre-registers each template PNG:
+`ModSymbols` pre-registers each template PNG.
 
 ```java
 SkeletonMatcher.getInstance().registerTemplate(id, resourcePath, thresholds);
 ```
 
 Registration loads the PNG through `TemplateLoader.load()`, computes
-`SkeletonStats`, and stores a `TemplateEntry(stats, thresholds)` in insertion
+`SkeletonStats`, and stores the graph, thresholds, and raw raster in insertion
 order. NeoForge registry registration later calls `SkeletonMatcher.init()`.
 
-Runtime recognition calls:
+After the secret-text check, `SymbolRecognizer` uses `LearnedSkeletonMatcher`
+for runes and numbered outer circles. The matcher traces the input once,
+checks `circle_outer` using the original matcher, then scores the other
+templates against the original and short-branch-edited skeleton hypotheses.
+Recognition returns an empty list when no candidate passes.
 
-```java
-SkeletonMatcher.getInstance().recognize(rawMatrix);
-```
+### Per-template settings
 
-If the matcher is not initialized, or the target matrix cannot produce
-`SkeletonStats`, recognition returns an empty list.
+Existing `SoftThresholds` calls with five arguments still compile. From
+left to right the arguments set the original matcher’s segment, length,
+turning, endpoint-angle, and graph-edit thresholds. These values still
+apply to `circle_outer`. Runes and numbered outer circles use the verifier’s
+calibrated score for acceptance. Its default threshold is `0.0`.
+
+To set a verifier threshold for a rune or numbered outer circle, use the optional sixth
+argument in its existing `SoftThresholds` declaration. For example,
+`new SoftThresholds(0.70, 0.55, 0.70, 0.70, 0.40, 0.5)` sets a verifier
+threshold of `0.5`. Larger values require stronger evidence to accept a match.
+
+### Secret text
 
 Before the regular skeleton path, `SymbolRecognizer` gives the raw matrix to
 the shared `SecretTextMatcher`. Each source PNG is required to be 3×3,
@@ -54,9 +66,8 @@ identified by the shared `SecretText` enum through its independent
 `SecretTextSymbol` object in `RecognitionResult.secretTextMatches()`. The
 object has `PARAMETER_RUNE` role and can produce the runtime `ParameterRune`
 representation. It is registered alongside ordinary symbols for persistent
-glyph identity, but is not added to the skeleton matcher. If there is no
-usable exact match, the original skeleton path receives the same, unchanged
-raw matrix.
+glyph identity. The skeleton matchers receive the raw matrix when exact
+matching finds no result.
 
 ## Skeleton Stats
 
@@ -152,7 +163,8 @@ combined =
   + 0.18 * edit
 ```
 
-The score is accepted only if it passes the template's `SoftThresholds`:
+The original matcher accepts a candidate when all five of its geometric
+scores pass the template’s `SoftThresholds`.
 
 ```java
 segment >= threshold.segment
@@ -210,3 +222,11 @@ build/skeleton_viz/hard_match/
 
 `SkeletonMatcherRotationTest` checks that rotation is produced from matched
 edge pairs for a simple asymmetric skeleton.
+
+## Topology Debug Matcher Research
+
+The separate, debug-only topology matcher and its rejected experiments are
+documented in [`topo_matcher_research.md`](topo_matcher_research.md). That
+document records why size-specific paths, hard structural rejection, raster
+fallbacks, and production-matcher changes were rejected, and lists the next
+single-path approaches under consideration.

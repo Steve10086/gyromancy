@@ -1,0 +1,37 @@
+{
+  "model": "BQ_POLAR_ROUND7_LENGTH",
+  "onnx": "bq_polar_round7.onnx",
+  "onnx_sha256": "1B8417B64F6857C11EB61857CC4455C45734EC71FF8A4CAECED05A4009751FE9",
+  "checkpoint": "build/topo_vector_calibration_round7/BQ_POLAR_ROUND7_LENGTH.pt",
+  "checkpoint_sha256": "45B4EAC0289F53F1609537A708E98AD4020B94697FDA18CC9D4D56ABEEBACE67",
+  "template_count": 24,
+  "inputs": {
+    "query": [
+      1,
+      1,
+      128,
+      128
+    ],
+    "templates": [
+      24,
+      1,
+      128,
+      128
+    ],
+    "query_polar": [
+      1,
+      1,
+      64,
+      128
+    ],
+    "templates_polar": [
+      24,
+      1,
+      64,
+      128
+    ]
+  },
+  "output": "scores [24]",
+  "preprocessing": "foreground crop -> centered square -> bicubic 128; polar 64x128; no TTA",
+  "debug_only": true
+}

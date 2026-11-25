@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gyromancy Topo 数据集标注</title>
+  <style>
+    :root { --glyph-size: 512px; color-scheme: dark; font: 14px/1.45 system-ui, "Microsoft YaHei", sans-serif; background: #15171b; color: #e8eaee; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; background: #202329; border-bottom: 1px solid #373c45; }
+    header h1 { margin: 0 14px 0 0; font-size: 17px; white-space: nowrap; }
+    .muted { color: #9fa7b3; font-size: 12px; }
+    .spacer { flex: 1; }
+    button, input { font: inherit; color: inherit; background: #2b3038; border: 1px solid #4b5360; border-radius: 5px; padding: 7px 10px; }
+    button { cursor: pointer; }
+    button:hover { background: #39404a; }
+    button:disabled { opacity: .45; cursor: default; }
+    #build { background: #246447; border-color: #3e8a69; }
+    main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
+    .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; padding: 20px; overflow: auto; scrollbar-gutter: stable; }
+    .stage > * { flex-shrink: 0; }
+    .glyph-box { flex: 0 0 var(--glyph-size); width: var(--glyph-size); height: var(--glyph-size); display: grid; place-items: center; overflow: visible; background: transparent; }
+    #glyph { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; background: #f4f4f4; border: 0; padding: 18px; }
+    .meta { font: 12px/1.5 ui-monospace, Consolas, monospace; color: #aeb6c2; text-align: center; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+    .controls label { display: flex; align-items: center; gap: 6px; color: #c4cbd5; }
+    aside { min-height: 0; overflow: auto; padding: 14px; border-left: 1px solid #373c45; background: #1b1e23; }
+    aside h2 { font-size: 14px; margin: 0 0 10px; color: #cdd3dd; }
+    .symbols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .symbol { display: grid; grid-template-rows: 45px auto; justify-items: center; align-items: center; min-height: 72px; padding: 5px; gap: 3px; font-size: 10px; overflow: hidden; }
+    .symbol img { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; background: #f4f4f4; border-radius: 3px; }
+    .symbol span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .negative { display: flex; gap: 8px; margin-top: 12px; }
+    .negative button { flex: 1; }
+    .view-mode { display: flex; align-items: center; gap: 6px; color: #c4cbd5; }
+    .view-mode select { min-width: 92px; }
+    .coverage { margin: 8px 0 12px; padding: 7px 8px; border: 1px solid #46505e; border-radius: 5px; background: #20252d; font-size: 11px; line-height: 1.5; }
+    .coverage strong { color: #f1d27a; }
+    .labeled-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-height: 190px; overflow: auto; margin-bottom: 12px; }
+    .labeled-item { display: grid; gap: 2px; padding: 3px; min-width: 0; }
+    .labeled-item img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; background: #f4f4f4; border-radius: 3px; }
+    .labeled-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: #c8d0db; }
+    .current-label { margin: 12px 0; padding: 8px; border: 1px solid #46505e; border-radius: 5px; background: #232831; font-size: 12px; }
+    .current-label strong { color: #f1d27a; }
+    #status { color: #aeb6c2; font-size: 12px; min-height: 20px; white-space: pre-wrap; }
+    .empty { max-width: 760px; padding: 22px; border: 1px dashed #596270; color: #b9c1cc; }
+    .empty code { color: #f1d27a; }
+    @media (max-width: 1050px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) auto; } aside { border-left: 0; border-top: 1px solid #373c45; } }
+    @media (max-width: 700px) { :root { --glyph-size: min(78vw, 512px); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gyromancy Topo 数据集标注</h1>
+    <span id="progress" class="muted">加载中…</span>
+    <span class="spacer"></span>
+    <button id="refresh">刷新</button>
+    <button id="nextUnlabeled">下一个未标注</button>
+    <button id="build">生成 topo 数据集</button>
+  </header>
+  <main>
+    <section class="stage">
+      <div id="empty" class="empty" hidden>
+        没有找到导出的 glyph PNG。请确认已启用 <code>enableSymbolMatchDebugOutput</code>，并在游戏中绘制/识别至少一个符文。
+      </div>
+      <div id="glyphBox" class="glyph-box" hidden>
+        <img id="glyph" alt="待标注 glyph">
+      </div>
+      <div id="meta" class="meta"></div>
+      <div class="controls">
+        <button id="prev" disabled>上一个</button>
+        <button id="clear" disabled>清除标签</button>
+        <button id="next" disabled>下一个</button>
+        <label class="view-mode">查看
+          <select id="viewMode">
+            <option value="unlabeled">未标注</option>
+            <option value="labeled">已标注</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+      </div>
+      <div class="muted">点击右侧符文完成标注后会自动跳到下一个未标注样本。键盘：←/→ 切换，N 标为 none，S 跳过。</div>
+    </section>
+    <aside>
+      <div id="currentLabel" class="current-label">当前标签：<strong>未标注</strong></div>
+      <div id="coverage" class="coverage">覆盖统计加载中…</div>
+      <h2>已标注回顾 <span id="labeledCount" class="muted"></span></h2>
+      <div id="labeledList" class="labeled-list"></div>
+      <h2>选择符文</h2>
+      <div id="symbols" class="symbols"></div>
+      <div class="negative">
+        <button id="labelNone">none（非符文）</button>
+        <button id="labelSkip">skip（不确定）</button>
+      </div>
+      <div id="status"></div>
+      <p class="muted">标注保存在导出目录的 <code>labels.tsv</code>；点击“生成 topo 数据集”会写入 <code>run/topo_dataset</code>，不会改动原始 PNG。</p>
+    </aside>
+  </main>
+<script>
+(() => {
+  const state = { items: [], symbols: [], index: 0, mode: 'unlabeled', input: '', output: '' };
+  const $ = id => document.getElementById(id);
+  const glyph = $('glyph');
+  const viewMode = $('viewMode');
+
+  function hasLabel(item) {
+    return Boolean(item.label) && item.label !== 'skip';
+  }
+
+  function visibleItems() {
+    if (state.mode === 'all') return state.items;
+    if (state.mode === 'labeled') return state.items.filter(hasLabel);
+    return state.items.filter(item => !item.label);
+  }
+
+  function currentItem() {
+    const items = visibleItems();
+    if (!items.length) return null;
+    if (state.index >= items.length) state.index = items.length - 1;
+    return items[state.index];
+  }
+
+  function setStatus(text) { $('status').textContent = text || ''; }
+
+  function updateProgress() {
+    const labeled = state.items.filter(hasLabel).length;
+    const skipped = state.items.filter(item => item.label === 'skip').length;
+    $('progress').textContent = `${labeled}/${state.items.length} 已标注` + (skipped ? `，${skipped} 跳过` : '');
+    $('labeledCount').textContent = `(${labeled})`;
+    $('nextUnlabeled').disabled = !state.items.some(item => !item.label);
+    $('build').disabled = !labeled;
+    updateCoverage();
+  }
+
+  function updateCoverage() {
+    if (!state.symbols.length) return;
+    const counts = new Map(state.symbols.map(symbol => [symbol.id, 0]));
+    for (const item of state.items) {
+      if (counts.has(item.label)) counts.set(item.label, counts.get(item.label) + 1);
+    }
+    const missing = state.symbols.filter(symbol => counts.get(symbol.id) === 0)
+      .map(symbol => symbol.name);
+    const low = state.symbols.filter(symbol => {
+      const count = counts.get(symbol.id);
+      return count > 0 && count < 5;
+    }).map(symbol => `${symbol.name}(${counts.get(symbol.id)})`);
+    const none = state.items.filter(item => item.label === 'none').length;
+    const positive = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    const parts = [`正样本 <strong>${positive}</strong>`, `none <strong>${none}</strong>`];
+    if (missing.length) parts.push(`缺: <strong>${missing.join(', ')}</strong>`);
+    if (low.length) parts.push(`少于5: ${low.join(', ')}`);
+    $('coverage').innerHTML = parts.join(' · ');
+  }
+
+  function renderLabeledList() {
+    const host = $('labeledList');
+    host.replaceChildren();
+    const labeled = state.items.filter(hasLabel);
+    if (!labeled.length) {
+      const hint = document.createElement('span');
+      hint.className = 'muted';
+      hint.textContent = '还没有已标注样本';
+      host.append(hint);
+      return;
+    }
+    for (const item of labeled) {
+      const button = document.createElement('button');
+      button.className = 'labeled-item';
+      button.title = `${item.file} → ${item.label}`;
+      const image = document.createElement('img');
+      image.src = item.url;
+      image.alt = item.label;
+      const caption = document.createElement('span');
+      caption.textContent = item.label.replace('gyromancy:', '');
+      button.append(image, caption);
+      button.addEventListener('click', () => {
+        state.mode = 'labeled';
+        viewMode.value = 'labeled';
+        const items = visibleItems();
+        const index = items.findIndex(candidate => candidate.file === item.file);
+        state.index = Math.max(0, index);
+        render();
+      });
+      host.append(button);
+    }
+  }
+
+  function renderSymbols() {
+    const host = $('symbols');
+    host.replaceChildren();
+    for (const symbol of state.symbols) {
+      const button = document.createElement('button');
+      button.className = 'symbol';
+      button.title = symbol.id;
+      const image = document.createElement('img');
+      image.alt = symbol.name;
+      image.src = `/api/template?name=${encodeURIComponent(symbol.template)}`;
+      const caption = document.createElement('span');
+      caption.textContent = symbol.name;
+      button.append(image, caption);
+      button.addEventListener('click', () => applyLabel(symbol.id));
+      host.append(button);
+    }
+  }
+
+  function render() {
+    viewMode.value = state.mode;
+    const item = currentItem();
+    const items = visibleItems();
+    $('prev').disabled = !items.length || state.index <= 0;
+    $('next').disabled = !items.length || state.index >= items.length - 1;
+    $('clear').disabled = !item;
+    $('empty').hidden = state.items.length > 0;
+    $('glyphBox').hidden = !item;
+    renderLabeledList();
+    updateProgress();
+    if (!item) {
+      $('meta').textContent = '';
+      $('currentLabel').innerHTML = '当前标签：<strong>无可用样本</strong>';
+      return;
+    }
+    glyph.src = item.url;
+    $('meta').textContent = `${item.file} · ${item.width}×${item.height}` +
+      (item.pixels == null ? '' : ` · ${item.pixels} px`) +
+      ` · ${state.index + 1}/${items.length}`;
+    $('currentLabel').innerHTML = '当前标签：<strong>' +
+      (item.label ? item.label : '未标注') + '</strong>';
+  }
+
+  async function applyLabel(label) {
+    const item = currentItem();
+    if (!item) return;
+    try {
+      const response = await fetch('/api/label', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: item.file, label })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '保存失败');
+      const mode = state.mode;
+      item.label = data.label || undefined;
+      setStatus(`已保存 ${item.file} → ${label}`);
+      updateProgress();
+      if (mode === 'unlabeled' || (mode === 'labeled' && !hasLabel(item))) {
+        const items = visibleItems();
+        state.index = items.length ? Math.min(state.index, items.length - 1) : 0;
+        if (!items.length) {
+          if (mode === 'unlabeled' && state.items.some(hasLabel)) state.mode = 'labeled';
+          if (mode === 'labeled' && state.items.some(candidate => !candidate.label)) {
+            state.mode = 'unlabeled';
+          }
+          state.index = 0;
+        }
+      } else if (mode === 'all' && label) {
+        nextUnlabeled();
+      }
+      render();
+    } catch (error) {
+      setStatus(`错误：${error.message}`);
+    }
+  }
+
+  function nextUnlabeled() {
+    const items = visibleItems();
+    if (!items.length) return;
+    for (let step = 1; step <= items.length; step++) {
+      const index = (state.index + step) % items.length;
+      if (!items[index].label) { state.index = index; render(); return; }
+    }
+    state.index = Math.min(state.index + 1, items.length - 1);
+    render();
+  }
+
+  function load() {
+    fetch('/api/items')
+      .then(response => response.json())
+      .then(data => {
+        state.items = data.items || [];
+        state.symbols = data.symbols || [];
+        state.input = data.input;
+        state.output = data.output;
+        const hasUnlabeled = state.items.some(item => !item.label);
+        state.mode = hasUnlabeled || !state.items.length ? 'unlabeled' : 'labeled';
+        state.index = 0;
+        renderSymbols();
+        render();
+        setStatus(`导出目录：${state.input}\n数据集目录：${state.output}`);
+        updateProgress();
+      })
+      .catch(error => setStatus(`加载失败：${error.message}`));
+  }
+
+  $('refresh').addEventListener('click', load);
+  $('prev').addEventListener('click', () => { if (state.index > 0) { state.index--; render(); } });
+  $('next').addEventListener('click', () => { if (state.index < visibleItems().length - 1) { state.index++; render(); } });
+  $('nextUnlabeled').addEventListener('click', () => {
+    state.mode = 'unlabeled';
+    const index = visibleItems().findIndex(item => !item.label);
+    if (index < 0 && state.items.some(hasLabel)) {
+      state.mode = 'labeled';
+      state.index = 0;
+    } else {
+      state.index = Math.max(0, index);
+    }
+    render();
+  });
+  $('clear').addEventListener('click', () => applyLabel(''));
+  $('labelNone').addEventListener('click', () => applyLabel('none'));
+  $('labelSkip').addEventListener('click', () => applyLabel('skip'));
+  viewMode.addEventListener('change', () => {
+    const currentFile = currentItem()?.file;
+    state.mode = viewMode.value;
+    const items = visibleItems();
+    const index = items.findIndex(item => item.file === currentFile);
+    state.index = index >= 0 ? index : 0;
+    render();
+  });
+  $('build').addEventListener('click', async () => {
+    setStatus('正在生成数据集…');
+    try {
+      const response = await fetch('/api/build', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '生成失败');
+      setStatus(`已生成：${data.output}\n新增 ${data.added}，跳过 ${data.skipped}，总文件 ${data.totalFiles}`);
+    } catch (error) {
+      setStatus(`错误：${error.message}`);
+    }
+  });
+  window.addEventListener('keydown', event => {
+    if (event.target instanceof HTMLInputElement) return;
+    if (event.key === 'ArrowLeft') { $('prev').click(); event.preventDefault(); }
+    if (event.key === 'ArrowRight') { $('next').click(); event.preventDefault(); }
+    if (event.key === 'n' || event.key === 'N') { applyLabel('none'); event.preventDefault(); }
+    if (event.key === 's' || event.key === 'S') { applyLabel('skip'); event.preventDefault(); }
+  });
+  load();
+})();
+</script>
+</body>
+</html>

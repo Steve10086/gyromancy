@@ -1,24 +1,26 @@
 # 当前 Op 规范化 Guide
 
-状态：**待实施的工程对照与迁移指南**  
+状态：**工厂化迁移已完成（2026-11-25，由维护者确认）**；G11 搁置，其余条目按本节说明处理  
 依据：[Op Protocol 1.0（已冻结）](op_matching_protocol.md)  
-状态核对日期：2026-10-24  
-源码基点：`b378e57`，并包含核对时工作区已有的未提交修改。
+状态核对日期：2026-11-25（按源码重新核对，不沿用 2026-10-24 的旧结论）  
+源码基点：分支 `feature/topological-rune-debug`，HEAD `bfff83b`，并包含核对时工作区已有的未提交修改。
 
-本文件记录当前实现事实、协议缺口、具体 Op 合同的目标映射、实施顺序与验证要求。实现推进时更新本文件的状态，不因工程历史调整冻结协议。以下“已有”只表示存在相应基础，不表示整体已经符合 Protocol 1.0；“目标”与“建议”均不表示已经实现。
+本文件记录当前实现事实、剩余缺口、具体 Op 合同的目标映射、实施顺序与验证要求。“已完成”指定义构造、匹配声明与参数绑定均已由 factory 托管，且代码中没有旧路径残留；“基本完成”指主路径已托管，但仍有待核对的边界；“部分”与“未完成”按代码中的具体证据标注。“目标”与“建议”均不表示已经实现。
 
 ## 1. 状态总览
 
 | 范围 | 状态 | 工程结论 |
 | --- | --- | --- |
-| 内置入口与分域注册 | 已有基础 | 16 个全局入口、8 个 Vector Definition、2 个 Position Definition，另有独立 payload codec 表 |
-| 必需输入与 extra 粗筛 | 已有基础 | 支持 direct 输入匹配与 extra 白名单；尚缺协议级合同校验与参数用途校验 |
-| 最长完整候选 | 部分成立 | 选择最长完整候选；最高分同分仍取首项 |
-| 参数合同与统一 binder | 已实现基础 | 稳定参数表、纯 binder、compiler-class 参数解析；Factory 在 owner compiler 前解析 raw payload |
-| 空环省略 | 局部特例 | Spacing 使用 shape/vector typed queue；不是任意层空环寻址 |
-| Projection 参数合同 | 已实现 | source 为 RawGroup 队列第 2 位，emit 为 EmitOp 第 1 位；Position 试编译与 source 取首已移除 |
-| 整树物化与失败传播 | 已有基础 | 存在递归 materialize 和失败记录；新生成局部产物、来源替换与派生引用需逐类核对 |
-| 规范化测试 | 部分实现 | 当前全量 562 项、1 个已知无关失败（LightSword）、3 skipped；Factory 参数 compiler 已有覆盖 |
+| 内置入口与分域注册 | 已完成 | 17 个 `@RegisteredOp` 持有类（含 `SecretTextOp`、`MomentumDefinitions`）的 Definition 全部由 `FactoryOpDefinition` 构造；8 个 Vector Definition、2 个 Position Definition 同样由 factory 构造；`ElementOp` 有 Definition 但未注册（设计如此）；另有独立 payload codec 表 |
+| 必需输入与 extra 粗筛 | 已完成 | `match()` / `accepted()` 由 schema 生成（`FactoryOpDefinition.buildMatch` / `buildAccepted`）；`accepted` 仍是粗粒度白名单，业务禁配写在 op 代码中（见 4.7） |
+| 最长完整候选 | 未完成 | `GroupCompiler` 以 `>` 比较匹配长度，同长时保留首项（G01） |
+| 参数合同与统一 binder | 已完成 | `OpFactoryBinder` 纯结构绑定，数量超界在编译前拒绝；compiler-class 参数在 owner compiler 前解析 raw payload |
+| 贪心匹配 | 未完成 | `firstMatch` 按 matcher 逐项取首个可用输入，未校验交叠（G08） |
+| 注册顺序 | 未完成 | 发现后注册的定义插到队首，用于覆盖同长匹配（G02） |
+| 空环省略 | 局部特例 | Spacing 与 Projection 使用 queue + marker（`outer_circle_1..3`）寻址；不是任意层空环寻址 |
+| Projection 参数合同 | 已完成 | queue `["emit", "source"]`；source 为 RawGroup，emit 为 EmitOp；Position 试编译与 source 取首已移除 |
+| 整树物化与失败传播 | 部分 | 存在递归 materialize 与失败记录；新生成局部产物、来源替换与派生引用未逐类核对（G09、G13、G14） |
+| 规范化测试 | 部分 | 本次仅运行 factory 相关 14 项（全部通过，见 6.2）；全量测试本次未运行 |
 
 ## 2. 当前 Op 盘点
 
@@ -26,30 +28,33 @@
 
 以下为源码声明的内置入口，不包含运行中临时注入的扩展。表格来自注解与 Definition。`C` 表示任意已编译 child（`op(CompiledOp.class)`）；它只是当前的宽白名单，不代表这些 child 均有实际效果。
 
-| Op / Definition 持有者 | `match()` | 当前 `accepted()` | 局部处理 / 额外约束 |
-| --- | --- | --- | --- |
-| `FireProjectileOp` | `fire` | `arrow, engaging, fix, C` | 拒绝 direct `ShapeOp`；child 递归物化；无局部输入 compiler |
-| `WaterProjectileOp` | `water` | `arrow, engaging, fix, C` | 同上 |
-| `ManaProjectileOp` | `mana` | `arrow, revert, C` | `create()` 实际拒绝 `revert`；无局部输入 compiler |
-| `TornadoProjectileOp` | `wind` | `engaging, revert, C` | 不接收 direct arrow；拒绝 direct `ShapeOp` |
-| `IlluminationOp` | `star` | `arrow, engaging, fix, C` | 拒绝 direct `ShapeOp` |
-| `CrushSpellOp` | `earth + revert` | `arrow, arrow_up, C` | 消费 emission / payload 贡献；无局部输入 compiler |
-| `LightSwordSpellOp` | `star + motion` | 空 | 严格只允许这两个 direct 输入 |
-| `WindFieldOp` | `wind + split` | `arrow, revert, ShapeOp 0..1, typed parts` | Shape 与 parts 由 factory 绑定；Momentum 和不支持 capability 的 child 在 schema 阶段拒绝 |
-| `MomentumDefinitions → MomentumOp` | `motion` | `arrow, arrow_up, loop, drain, vector, MomentumOp acceleration` | 从 `OpFactoryArguments` 消费 typed vector / acceleration；raw vector 按 vector 参数编译 |
-| `PlacementEmitOp` | `split` | `arrow, arrow_up, loop, positions (PositionOp/raw)` | factory 按 `positions` 参数绑定；raw 只编译为该参数的位置，不再扫描全部 inputs |
-| `ProjectionOp` | `star + split` | `arrow, arrow_up, secretText, EmitOp, RawGroup` | 队列参数 1 为 plain EmitOp，参数 2 为 `outer_circle_1` RawGroup source；不再试编译 Position |
-| `LoopOp` | `loop` | `PersistentOp` | 必须恰好一个 direct persistent child；局部阶段再次检查 |
-| `OnDiscardOp` | `cross` | `EntityEffectOp` | 编译期从 `effects` 参数保存 discard child，生成 discard payload |
-| `RotationOp` | `drain` | `revert` | 无局部输入 compiler |
-| `ShapeOp` | `fix` | `split, 任意 raw group` | 自己解析 shape 参数；第二阶段物化 shape，不使用 Vector / PositionCompiler |
-| `WirelessOp` | `space + secretText` | `secretText, source` | factory `source` 参数接受 compiled sourceGroup 或 raw outer circle，最多一个；`DynamicStructure` 静态解析 |
+状态列含义：**已完成** 指 schema 托管匹配与绑定、代码中无旧路径残留；**部分** 指 schema 已托管，但仍有宽白名单或代码内的业务判断。
+
+| Op / Definition 持有者 | schema id | `match()`（最少必需） | `accepted()`（额外允许） | 状态 | 代码中的残留 |
+| --- | --- | --- | --- | --- | --- |
+| `FireProjectileOp` | `fireball` | `fire` | `arrow, engaging, fix, effects(宽)` | 部分 | `ShapeOp` 拒绝在 `ProjectileEntityOp.compile`（代码，非 schema）；`effects` 无类型限制（G11） |
+| `WaterProjectileOp` | `water_projectile` | `water` | `arrow, engaging, fix, effects(宽)` | 部分 | 同上 |
+| `ManaProjectileOp` | `mana_projectile` | `mana` | `arrow, revert, effects(宽)` | 部分 | `revert` 在 `ManaProjectileOp` 代码中拒绝（schema 仍接受 `revert`） |
+| `TornadoProjectileOp` | `tornado_projectile` | `wind` | `engaging, revert, effects(宽)` | 部分 | schema 无 `arrow` 参数；`ShapeOp` 拒绝同上 |
+| `IlluminationOp` | `illumination` | `star` | `arrow, engaging, fix, effects(宽)` | 部分 | `ShapeOp` 拒绝同上 |
+| `CrushSpellOp` | `crush` | `earth, revert` | `arrow, arrow_up, effects(宽)` | 部分 | 代码按 rune 名称扫描 `earth` / `revert` 等（约第 119–147 行）；`effects` 宽 |
+| `LightSwordSpellOp` | `light_sword` | `star, motion` | 无 | 已完成 | — |
+| `WindFieldOp` | `wind_field` | `wind, split` | `arrow, revert, shape(0..1), parts(typed)` | 已完成 | `parts` 谓词在 schema 中排除 `MomentumOp` 与 `ShapeOp`；方向校验见 4.7 |
+| `MomentumDefinitions → MomentumOp` | `momentum_motion` | `motion` | `arrow, arrow_up, loop, drain, vector, acceleration(0..1)` | 已完成 | `MomentumOp` 对 `vector` 参数做 `instanceof VectorOp` 检查（第 143 行） |
+| `PlacementEmitOp` | `placement_emit` | `split` | `arrow, arrow_up, loop, positions` | 已完成 | `instanceof PositionOp` 检查（第 46、129 行） |
+| `ProjectionOp` | `projection` | `star, split` | `arrow, arrow_up, secret, emit(0..1), source(RawGroup)` | 已完成 | `instanceof EmitOp` 检查（第 106、150 行） |
+| `LoopOp` | `loop` | `loop, child(PersistentOp 1..1)` | 无 | 已完成 | 实例隔离未验证（G15） |
+| `OnDiscardOp` | `on_discard` | `cross` | `effects(EntityEffectOp 0..MANY)` | 部分 | 数量与触发顺序未写入合同 |
+| `RotationOp` | `rotation` | `drain` | `revert` | 部分 | 重复策略未写入合同 |
+| `ShapeOp` | `field_shape` | `fix` | `split, length, width, height, circular` | 已完成 | — |
+| `WirelessOp` | `wireless` | `space` | `key(secretText), source(0..1)` | 已完成 | 动态结构的依赖与失效路径未单独核对 |
+| `SecretTextOp` | `secret_text` | `value`（secretText 1..MANY） | — | 已完成 | 此前指南表格漏列，现补上 |
 
 注册实际是扫描 `compile.operator` 包下的注解持有类；持有类不必自己实现 `CompiledOp`，`MomentumDefinitions` 就是现有例子。`Gyromancy` 入口还手动重复注入 Crush / LightSword 的同一 Definition 实例，这是幂等兜底。
 
 ### 2.2 Vector 匹配域：8 个 Definition，6 类产物
 
-这些 Definition 由 `VectorOpDefinitions.definitions()` 显式列出，**没有加入全局自动注册集合**。
+这些 Definition 由 `VectorOpDefinitions.definitions()` 显式列出，**没有加入全局自动注册集合**。8 个 Definition 均由 factory 构造（schema id 为 `vector_*`），匹配与绑定已托管；`VectorCompiler` 是域内解析器（`GroupCompiler` 子类），持有域内 Definition 列表（`VectorOpDefinitions`），由 factory 的 compiler 参数调用；这是有意的域内注册入口，用于缩小检索范围，不是遗留代码。
 
 | Definition / 产物 | `match()` | 当前额外输入与处理 |
 | --- | --- | --- |
@@ -68,7 +73,7 @@
 
 ### 2.3 Position 匹配域：2 个 Definition
 
-这些 Definition 由 `PositionOpDefinitions.definitions()` 显式列出。
+这些 Definition 由 `PositionOpDefinitions.definitions()` 显式列出。两者均由 factory 构造：`EngagingOp` 使用 schema `engaging`，`SpacingOp` 使用 `SpacingFactoryDefinition` 自带的 SCHEMA。`PositionCompiler` 同样保留为 factory 调用的辅助类。
 
 | Op | `match()` | 当前额外输入与处理 |
 | --- | --- | --- |
@@ -90,22 +95,26 @@
 
 | 编号 | 优先级 | 当前状态 / 证据 | 对应协议 | 下一步 |
 | --- | --- | --- | --- | --- |
-| G01 | P0 | GroupCompiler 的 bestMatch 仅在分数更高时替换，同分保留第一项 | M4 | 收集最高分候选，同分返回明确歧义；修复内置同分入口后启用 |
-| G02 | P0 | discovery 后注册的定义被插到队首，明确用来覆盖同分 | R1 | 移除隐式覆盖；扩展使用互斥语法或独立定义集合，调整依赖该行为的测试 |
-| G03 | P0 | 已有参数 schema、纯 binder 与 compiler-class 参数解析；完整参数形式仍待补齐 | C1、B1—B3、S6 | 保留 role、原输入、payload、壳、来源及诊断 |
-| G04 | P0 | moreThanNLayer 只验证至少 n 层，无法精确区分参数 2 / 3 | S1—S4 | 复用结构检查，增加最大纯空环前缀的精确解码；未知 index 拒绝 |
-| G05 | P0 | 原始 source 可以自带空环，尚无统一的显式角色入口 | S4 | 先定案并实现完整参数形式；保证任意源结构保真，避免匿名糖误剥真实结构 |
-| G06 | P0 | GroupCompiler 先递归编译 child；后续 normalizer 可能替换动态结构 | L1、B3 | 参数区域先保留地址和原始 source；普通可执行 child 与被动数据 / 局部参数使用明确的解析路径 |
-| G07 | P1 | rune matcher 使用 path，忽略 namespace | C2 | 使用完整符号 id；字符串简写固定 namespace，增加异 namespace 同名反例 |
-| G08 | P1 | match 采用逐项贪心，注册未校验 required matcher 的交叠 | M2、R1 | 校验合法合同内不同 required matcher 互斥；重复 matcher 只表示语义对称数量 |
-| G09 | P1 | Factory 参数 compiler 已统一在 owner compiler 前解析；Op 不再自行调用 Shape/Vector/Position compiler | L1—L2 | 继续核对剩余物化边界与 copy/materialize 引用 |
-| G10 | P1 | 任意嵌套 NoCandidate / Failure 可以保留为 RawGroup | L3、E1 | 记录解释域和参数归属；区分其他不适用域诊断、被动数据与已选解释的终局失败 |
-| G11 | P1 | 多个 root 允许 CompiledOp 粗类型，但无用途 child 可能被忽略 | C3、M3 | factory / 参数合同验证实际能力与用途；未知 child 拒绝 |
-| G12 | P1 | 部分单值约束晚到 runtime，或只取首个 | C3、B2 | 编译阶段验证数量，最终结构不得携带已知重复单值 |
-| G13 | P1 | LocalCompiler 不自动再次遍历 localCompile 返回的新根 | L2、L4 | owner 完成新增产物的物化；重建缓存引用并验证最终执行边 |
-| G14 | P1 | 编译树、来源数据、合成向量可能同时保留相似结构 | L4 | 明确执行边与来源证据，排除旧 / 新解释同时执行及重复成本 |
-| G15 | P1 | runtime 实例隔离尚未作为统一合同验证 | L4—L5 | 对有状态 payload、Loop 和位置实例检查模板复用；未核对前不判定存在缺陷 |
-| G16 | P1 | Definition 可被直接调用，绕过 matcher 与白名单 | M2—M3、R2 | 统一带校验的调用入口，或保证内部手动调用做等价校验 |
+状态列为 2026-11-25 代码核对结果。“未核对”表示本次没有读代码确认；维护者已表示除 G11 外其余条目没有当前问题，因此 G10、G13、G14、G15 不作为阻断项，但代码层面仍未逐条验证。
+
+| 编号 | 优先级 | 当前状态 / 代码证据 | 对应协议 | 下一步 |
+| --- | --- | --- | --- | --- |
+| G01 | P0 | **未解决**：`GroupCompiler` 以 `definition.match().size() > best...` 比较，同长保留首项 | M4 | 收集最高分候选，同分返回明确歧义；修复内置同分入口后启用 |
+| G02 | P0 | **未解决**：`OpDefinitionRegistry.register` 在发现完成后把新定义插到队首，注释写明用于覆盖同长匹配 | R1 | 移除隐式覆盖；扩展使用互斥语法或独立定义集合，调整依赖该行为的测试 |
+| G03 | P0 | **部分**：`OpFactorySchema`、纯 binder 与 compiler-class 参数解析已实现；完整参数形式（显式形式）未定案 | C1、B1—B3、S6 | 保留 role、原输入、payload、壳、来源及诊断 |
+| G04 | P0 | **部分**：marker 0..3（`outer_circle_1..3`）与 queue 寻址已实现（`OpFactoryMarkers`、`OpFactoryBinder`）；G04 原列的“最大纯空环前缀精确解码”未单独核对 | S1—S4 | 补反例测试：参数 2 / 3 精确、未知 index 拒绝 |
+| G05 | P0 | **未解决**：完整参数形式未定案；原始 source 前导空环的保真没有统一验证 | S4 | 先定案并实现完整参数形式；保证任意源结构保真，避免匿名糖误剥真实结构 |
+| G06 | P0 | **部分**：`FactoryOpDefinition.resolveArguments` 在 owner compiler 前解析 raw 参数并替换输入；动态结构的参数壳保留未单独验证 | L1、B3 | 参数区域先保留地址和原始 source；普通可执行 child 与被动数据使用明确的解析路径 |
+| G07 | P1 | **已解决（工厂路径）**：`FactorySchemas` 用完整 `ResourceLocation`，`RuneId` 比较完整 id。旧 `OpInputMatcher.rune(String)` 仍存在，调用方未逐一核对 | C2 | 核对剩余 `rune(String)` 调用方；字符串简写固定 namespace |
+| G08 | P1 | **实现约束，不是缺口**：工厂在定义时对包含集与重复集排序；直属符文不参与该排序，且不存在单符文位置的通配 matcher，因此直属符文不会被其他输入占用。实现时需遵守该规则。 | M2、R1 | 无（规则已由实现遵守） |
+| G09 | P1 | **基本解决**：op 代码中已无 `ShapeCompiler` / `VectorCompiler` / `PositionCompiler` 的直接调用，只通过 factory 参数调用；仍有 `instanceof` 类型检查 | L1—L2 | 继续核对剩余物化边界与 copy/materialize 引用 |
+| G10 | P1 | 未核对 | L3、E1 | 记录解释域和参数归属；区分其他不适用域诊断、被动数据与已选解释的终局失败 |
+| G11 | P1 | **搁置**（维护者决定，等进度推后再设计；接口归类方向保留）：`fireball`、`water_projectile`、`mana_projectile`、`tornado_projectile`、`illumination`、`crush` 的 `effects` 为 `compiledAny`，任何已编译 op 都接受；`on_discard` 的 `effects` 按 `EntityEffectOp` 类型限制，但同样不检查用途。`EntityEffectOp.emissions` 运行时只消费 `EmitOp` 与 `EntityEmissionModifier`，其他子节点被接受后忽略 | C3、M3 | 用接口归类：为“可作为效果子节点且已验证用途”的 op 定义一个接口（如 effect child 接口），`effects` 参数按该接口收窄，一次性覆盖全部已验证 op；不为每个 op 单独加输入。运行时扫描改为使用绑定结果 |
+| G12 | P1 | **基本解决**：`OpFactoryBinder.bind` 在编译前检查 min / max 数量。业务层面的禁配仍在 op 代码中（见 4.7） | C3、B2 | 把业务禁配移入合同或绑定时检查 |
+| G13 | P1 | 未核对 | L2、L4 | owner 完成新增产物的物化；重建缓存引用并验证最终执行边 |
+| G14 | P1 | 未核对 | L4 | 明确执行边与来源证据，排除旧 / 新解释同时执行及重复成本 |
+| G15 | P1 | 未核对（`LoopOp` 持有可变 child 与 copy 行为，尚未验证实例隔离） | L4—L5 | 对有状态 payload、Loop 和位置实例检查模板复用 |
+| G16 | P1 | **基本解决**：全仓 grep 未找到直接调用 `DEFINITION.compile` 的位置；但 Definition 仍是 public，保护靠约定 | M2—M3、R2 | 统一带校验的调用入口，或在类型层面限制直接调用 |
 
 ### 3.1 建议的工程接入点
 
@@ -183,6 +192,7 @@ FactoryOpDefinition -> 参数 compiler 解析 + owner compiler
 - 删除 `positionOpsOf`、`resolveParts`、source 试编译、first source 与 `positionOps` 元数据。
 - `emissions` 只应用绑定的单个 emit；`dynamicPlacement` 只读取该 emit 的 `PlacementEmitOp.dynamic()`。
 - `copyWithInputs` 按保存的 source / emit 位置替换 child，不重新分类。
+- arrow / arrow_up 与 secretText 均从 `OpFactoryArguments` 读取，不再在运行时扫描 inputs。
 - 因 source 必须是 RawGroup，内容本身若能编译成 Op，就不会作为 source；这类结构需要保持为不可编译的原始数据。
 
 兼容性变化：
@@ -207,7 +217,8 @@ Vector Definition 集合：
 - DIRECTION 与 VELOCITY 在 `arrow + arrow_up` 时同分。启用 G01 前，先合并为一个规范静态向量入口，或采用明确、无最高分歧义的统一候选方案。
 - 若采用“至少一个 arrow / arrow_up”的统一入口，需要补充对应 matcher 或等价声明；不能靠列表优先级继续兜底。
 - 不能为了消除同分就禁止历史合法的多箭头组合。
-- 五个 broad Definition 已改为 compiler-class vector 参数与 typed `VectorOp` 参数；raw 由 Factory 解析，`VectorInputCompiler` 只做绑定结果到组合输入的转换。
+- 五个 broad Definition 已改为 compiler-class vector 参数与 typed `VectorOp` 参数；raw 由 Factory 解析。
+- direct arrow / scale / revert / curl 以及 `secretScale` 均从 `OpFactoryArguments` 读取；`VectorInputCompiler` 只做绑定结果到组合输入的转换，不再扫描 inputs。
 - 检查 raw authored 结构与 composedVectors 的保留方式：前者可以作为来源，后者必须成为唯一执行解释；新增 child 的物化不能停留在 identity 默认返回。
 
 ### 4.4 PlacementEmitOp 与 EngagingOp
@@ -235,43 +246,45 @@ Wireless：
 
 ### 4.6 其余全局入口与 payload
 
-| Op / 类别 | 已有基础 | 下一步 |
+| Op / 类别 | 当前状态（代码） | 剩余工作 |
 | --- | --- | --- |
-| FireProjectileOp / WaterProjectileOp / IlluminationOp / TornadoProjectileOp | root、direct 参数与部分非法 child 校验 | 收窄宽 child 用途，写明参数数量和组合，验证物化后引用；保持业务专属禁配 |
-| ManaProjectileOp | factory 给 revert 专用拒绝诊断 | 在合同中明确该禁止组合，避免把 accepted 粗筛误写成最终允许语义；保留有价值诊断 |
-| CrushSpellOp | 双 rune 入口、emission / payload 消费 | 明确额外 child 的支持能力和数量，不因粗筛 CompiledOp 而忽略无用途 child |
-| LightSwordSpellOp | 严格两个 direct 输入 | 保持无 extra 的合同，验证发现 / 手动幂等注册不会影响匹配优先级 |
-| WindFieldOp | 方向校验、shape 参数、typed parts | Shape 最多一个，Momentum / 非支持 capability 在 schema 阶段拒绝；不再 runtime 扫描 Shape |
-| LoopOp | 恰好一个 persistent child，第二阶段再次检查 | 将基数写入合同；核对有状态 payload / runtime 的实例隔离 |
-| OnDiscardOp | `effects` 参数保存 EntityEffect child、生成 payload | 明确允许的数量及触发顺序，检查 child 重建与序列化 |
-| RotationOp | drain / revert 的专用解释 | 明确参数重复策略，保持其全局入口与 Vector 域同名符号的隔离 |
-| ElementOp | 有 Definition，无全局注册；存在 payload 用途 | 记录为未注册状态；不为了“统一”自动增加入口。若将来启用，按协议独立设计注册 |
-| 纯 payload 与 codec | codec 表独立；含旧 id 的兼容映射 | 保持独立接入职责，验证 round-trip，不因名称带 Op 就加入 group 匹配 |
+| FireProjectileOp / WaterProjectileOp / IlluminationOp / TornadoProjectileOp | 匹配与绑定已由 factory 托管；`effects` 为宽白名单；`ShapeOp` 拒绝在 `ProjectileEntityOp` 代码中 | 收窄 `effects` 用途与数量（G11）；把 `ShapeOp` 拒绝移入合同或绑定时检查 |
+| ManaProjectileOp | `revert` 在 op 代码中拒绝（schema 仍接受）；`effects` 宽 | 在合同中明确该禁止组合，并让 schema 与代码一致 |
+| CrushSpellOp | 双 rune 入口由 factory 绑定；代码仍按 rune 名称扫描 | 把 rune 扫描改为绑定结果；明确额外 child 的支持能力和数量 |
+| LightSwordSpellOp | 已完成：严格 `star` + `motion`，无 extra | 验证注册幂等不影响匹配优先级（G02） |
+| WindFieldOp | 已完成：shape、arrow、revert、typed parts 由 factory 绑定；Momentum 在 `parts` 谓词中排除 | 物化后的一致性核对（G09、G13） |
+| LoopOp | 已完成：schema 要求恰好一个 persistent child | 实例隔离（G15） |
+| OnDiscardOp | `effects` 参数由 factory 绑定，生成 payload | 明确允许数量及触发顺序，检查 child 重建与序列化 |
+| RotationOp | `drain` / `revert` 由 factory 绑定 | 明确参数重复策略；与 Vector 域同名符号的隔离 |
+| ElementOp | 有 Definition，无全局注册（设计如此） | 无需迁移；若将来启用，按协议独立设计注册 |
+| 纯 payload 与 codec | codec 表独立；含旧 id 的兼容映射 | 验证 round-trip 与生命周期回归（F 阶段） |
+
+已由 factory 直接绑定读取（不再扫描 inputs）：WindField、Projection、Rotation、SecretText、Loop、LightSword、Momentum、PlacementEmit、Engaging、Shape、Wireless，以及 8 个 Vector Definition。仍保留类型扫描的宽 root effect 见 G11。
 
 ### 4.7 当前业务组合约束
 
 以下是工程业务规则，不属于通用 Protocol 的内置特例：
 
 - stationary Field 不接受 direct Momentum。
-- ProjectileEntityOp 家族不接受 direct Shape。
-- WindField 要求有效 arrow 方向。
-- Tornado 不接受 direct arrow。
-- Mana 的 revert 组合被 factory 拒绝。
-- Loop 要求恰好一个 persistent child。
-- LightSword 只允许 star + motion，无 extra。
+- ProjectileEntityOp 家族不接受 direct Shape（代码拒绝，位于 `ProjectileEntityOp.compile`，不在 schema 中）。
+- WindField 要求有效 arrow 方向（未核对具体位置）。
+- Tornado 不接受 direct arrow（schema 中无 `arrow` 参数）。
+- Mana 的 revert 组合被 `ManaProjectileOp` 代码拒绝（schema 仍接受 `revert`）。
+- Loop 要求恰好一个 persistent child（schema 1..1）。
+- LightSword 只允许 star + motion，无 extra（schema 无 extra 参数）。
 
 参数糖的引入不能绕过这些功能约束。业务规则若调整，在此处及对应 Op 合同中记录，不往冻结协议加入具体 Op 名称。
 
 ## 5. 实施顺序与阶段验收
 
-| 阶段 | 工作 | 进入下一阶段前的验证 |
-| --- | --- | --- |
-| A：建立基线与合同 | 导出实际定义集合，为各 Op 补参数 / extra / 数量合同；整理旧数据与现有测试 | 区分已存在行为、协议目标与业务禁配；完整参数形式及角色语法定案 |
-| B：参数基础设施 | G03—G06：schema、纯 binder、精确空环与来源保真；接入静态阶段的角色保留 | 参数 1 / 2 / 3 精确，未知编号拒绝；完整形式可保留前导空环；不调用 compiler |
-| C：候选选择与注册 | 先处理 Vector 同分入口，再启用 G01 / G02 / G07 / G08 | 合法多箭头保留；同分明确失败；打乱注册顺序不改变结果 |
-| D：迁移结构省略 | Spacing 先验证双层圆，再迁移 Projection 的 emit / source 队列参数 | 糖与完整形式语义一致；raw 角色固定；失败不换角色；旧图案兼容策略明确 |
-| E：物化与消费边界 | Momentum、Placement、Engaging、Shape、Wireless、WindField、Vector 参数已迁移；其余处理 G09—G15 | child 替换与失败传播、最终树和派生字段一致、被动源不执行、实例状态隔离 |
-| F：其余 Op 与维护 | 收窄 root extra、提前基数检查、codec / lifecycle 回归、同步 operator.md | 每个已迁移 Op 的合同与代码一致；更新本 guide 状态，记录剩余缺口 |
+| 阶段 | 工作 | 进入下一阶段前的验证 | 当前状态（2026-11-25 代码核对） |
+| --- | --- | --- | --- |
+| A：建立基线与合同 | 导出实际定义集合，为各 Op 补参数 / extra / 数量合同；整理旧数据与现有测试 | 区分已存在行为、协议目标与业务禁配；完整参数形式及角色语法定案 | 部分：2.1 / 2.2 / 2.3 的定义集合已按 schema 重新导出；完整参数形式（G03 / G05）未定案 |
+| B：参数基础设施 | G03—G06：schema、纯 binder、精确空环与来源保真；接入静态阶段的角色保留 | 参数 1 / 2 / 3 精确，未知编号拒绝；完整形式可保留前导空环；不调用 compiler | 部分：schema、纯 binder、marker 寻址已实现（G03、G04、G06 部分）；G05 未做 |
+| C：候选选择与注册 | 先处理 Vector 同分入口，再启用 G01 / G02 / G07 / G08 | 合法多箭头保留；同分明确失败；打乱注册顺序不改变结果 | 未开始：G01、G02、G08 未解决；G07 工厂路径已解决 |
+| D：迁移结构省略 | Spacing 先验证双层圆，再迁移 Projection 的 emit / source 队列参数 | 糖与完整形式语义一致；raw 角色固定；失败不换角色；旧图案兼容策略明确 | 部分：Projection 队列与 Spacing 的 shape / vector 参数已迁移；双层圆糖的语义验证未做 |
+| E：物化与消费边界 | Momentum、Placement、Engaging、Shape、Wireless、WindField、Vector 参数已迁移；其余处理 G09—G15 | child 替换与失败传播、最终树和派生字段一致、被动源不执行、实例状态隔离 | 部分：参数迁移已完成；G09、G12 基本解决；G10、G13、G14、G15 未核对；G11 宽 effects 与运行时扫描仍在 |
+| F：其余 Op 与维护 | 收窄 root extra、提前基数检查、codec / lifecycle 回归、同步 operator.md | 每个已迁移 Op 的合同与代码一致；更新本 guide 状态，记录剩余缺口 | 未开始；`operator.md` 与本指南的状态此前不一致，本次已按代码更新本指南 |
 
 普通新增 Op 在基础设施完成后，只增加自身合同、实现、正确 scope 注册与必要验证。不得为每个新 Op 重复修改通用匹配器或 dispatcher。
 
@@ -295,23 +308,18 @@ Wireless：
 
 ### 6.2 已执行过的 focused baseline
 
-此前核对运行了以下 9 个测试类，共 **83 项：82 通过、1 失败**：
+**2026-11-25（本次核对）**：运行了 factory 相关测试，结果来自已有的 Gradle 测试报告（`build/test-results`，Gradle 标记为 UP-TO-DATE，即源码未变化）：
 
-- ArrayNodeCompilerTest
-- StaticCompilerTest
-- VectorCompilerTest
-- OpResolutionTest
-- MomentumOpTest
-- PlacementEmitOpTest
-- ShapeOpTest
-- SpacingOpProviderTest
-- EngagingOpTest
+- `FactoryDefinitionCoverageTest`：4 项通过
+- `OpFactoryBinderTest`：5 项通过
+- `SpacingFactoryMigrationTest`：3 项通过
+- `WirelessPublisherTreeTest`：2 项通过
 
-失败项：`StaticCompilerTest.localCompilerMaterializesFieldShapeThroughTheParent`，在第 63 行静态成功断言失败。
+共 **14 项全部通过**。全量测试本次未运行，因此不能据此宣称整体通过。
 
-测试根层为 wind、arrow 与一个嵌套 shape，缺少 WindField 当前入口所需的根层 split；Tornado 又不接收 direct arrow，因此静态阶段拒绝，尚未进入测试原本要验证的 shape 物化。规范化时应使 fixture 表达合法 WindField，再验证 shape 物化；这不是通过放宽生产语法来修复的理由。
+**2026-10-24（历史记录，未在本次重跑）**：当时运行 9 个测试类，共 83 项，82 通过、1 失败。失败项为 `StaticCompilerTest.localCompilerMaterializesFieldShapeThroughTheParent`，在第 63 行静态成功断言失败。该失败的原因是测试 fixture 的根层缺少 WindField 所需的 split，且 Tornado 不接收 direct arrow，因此在静态阶段被拒绝，尚未进入 shape 物化。修复应改 fixture 使其表达合法的 WindField，而不是放宽生产语法。该失败在本次核对中未重新确认。
 
-本次文档拆分没有修改该测试或生产代码，也未重跑测试。上述历史 baseline 不证明新参数糖或 Protocol 1.0 已实现。
+上述历史 baseline 与本次结果都不证明 Protocol 1.0 已实现。
 
 ## 7. 文档与状态维护
 

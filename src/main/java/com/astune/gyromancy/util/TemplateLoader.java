@@ -23,18 +23,27 @@ public final class TemplateLoader {
     private record ImagePair(int[][] raw, int[][] normalized) {}
 
     private static final ConcurrentHashMap<String, ImagePair> cache = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, int[][]> nativeCache = new ConcurrentHashMap<>();
 
     // ═══════════════════════ Public API ═══════════════════════
 
     /**
-     * Loads a 32×32 PNG from the classpath, thresholding only.
-     * Returns the raw binary — no centering, padding, or scaling applied.
+     * Loads a 32?32 PNG from the classpath, thresholding only.
+     * Returns the raw binary ? no centering, padding, or scaling applied.
      *
      * @param path resource path, e.g. "/test_images/symbol/square_1.png"
      * @return int[32][32] raw binary (1=foreground pixel, 0=background)
      */
     public static int[][] loadRaw(String path) {
         return getPair(path).raw();
+    }
+
+    /**
+     * Loads a PNG at its native resolution for topology diagnostics.
+     * This deliberately does not use the 32x32 production cache path.
+     */
+    public static int[][] loadNative(String path) {
+        return nativeCache.computeIfAbsent(path, TemplateLoader::loadNativePair);
     }
 
     /**
@@ -90,12 +99,45 @@ public final class TemplateLoader {
         }
     }
 
+    private static int[][] loadNativePair(String path) {
+        try (InputStream is = TemplateLoader.class.getResourceAsStream(path)) {
+            if (is == null) {
+                Gyromancy.LOGGER.error("[TemplateLoader] Resource not found: {}", path);
+                return new int[0][0];
+            }
+            BufferedImage img = ImageIO.read(is);
+            if (img == null) {
+                Gyromancy.LOGGER.error("[TemplateLoader] Failed to decode: {}", path);
+                return new int[0][0];
+            }
+            return thresholdImageNative(img);
+        } catch (IOException e) {
+            Gyromancy.LOGGER.error("[TemplateLoader] Error loading native: {}", path, e);
+            return new int[0][0];
+        }
+    }
+
     private static int[][] thresholdImage(BufferedImage img) {
         int w = img.getWidth();
         int h = img.getHeight();
         int[][] raw = new int[32][32];
         for (int y = 0; y < 32 && y < h; y++) {
             for (int x = 0; x < 32 && x < w; x++) {
+                int argb = img.getRGB(x, y);
+                int alpha = (argb >>> 24) & 0xFF;
+                int rgb = argb & 0xFFFFFF;
+                raw[y][x] = alpha == 0 ? 0 : (rgb < 0x202020 ? 1 : 0);
+            }
+        }
+        return raw;
+    }
+
+    private static int[][] thresholdImageNative(BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int[][] raw = new int[h][w];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
                 int argb = img.getRGB(x, y);
                 int alpha = (argb >>> 24) & 0xFF;
                 int rgb = argb & 0xFFFFFF;

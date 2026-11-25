@@ -11,6 +11,7 @@ import com.astune.gyromancy.api.symbol.SymbolMatch;
 import com.astune.gyromancy.api.symbol.SymbolRole;
 import com.astune.gyromancy.canvas.CanvasEntity;
 import com.astune.gyromancy.entity.projection.ProjectionSurfaceEntity;
+import com.astune.gyromancy.registry.GyromancyRegistries;
 import com.astune.gyromancy.registry.ModAttachments;
 import com.astune.gyromancy.registry.ModSymbols;
 import com.astune.gyromancy.symbol.FloodFillExtractor.ExtractedGlyph;
@@ -21,6 +22,7 @@ import com.astune.gyromancy.symbol.GlyphMarker;
 import com.astune.gyromancy.symbol.ManaPixelDetector;
 import com.astune.gyromancy.symbol.SymbolRecognizer;
 import com.astune.gyromancy.symbol.SymbolMana;
+import com.astune.gyromancy.symbol.topo.TopoDebugMatcher;
 import com.astune.gyromancy.network.SyncArrayPacket;
 import com.astune.gyromancy.network.SyncGlyphPacket;
 import com.astune.painter.api.CanvasData;
@@ -367,6 +369,11 @@ public final class MagicArrayDetector {
                     glyph.pixels().size(), glyph.blockCount());
 
             List<SymbolMatch> matches = SymbolRecognizer.recognize(glyph);
+            try {
+                TopoDebugMatcher.observe(level, glyph, matches, GyromancyRegistries.SYMBOL);
+            } catch (RuntimeException e) {
+                Gyromancy.LOGGER.warn("[TopoDebug] Debug matcher failed", e);
+            }
             if (matches.isEmpty()) {
                 Gyromancy.LOGGER.debug("[MagicArrayDetector] No match - pixels NOT marked");
                 continue;

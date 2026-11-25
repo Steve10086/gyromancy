@@ -16,9 +16,14 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -135,14 +140,11 @@ public final class SymbolRecognizer {
             return new RecognitionResult(exactMatches, secretTextResults);
         }
 
-        // Secret-text matching is deliberately a strict fast path. If it has
-        // no usable result, preserve the original skeleton matching path and
-        // pass the untouched raw matrix into it.
+        // Pass the original rune raster to the skeleton matchers after the secret-text fast path.
         Map<String, SymbolTemplate> tplIndex = new HashMap<>();
         for (SymbolTemplate t : symbolRegistry) tplIndex.put(t.id().toString(), t);
 
-        SkeletonMatcher matcher = SkeletonMatcher.getInstance();
-        List<SkeletonMatcher.Match> results = matcher.recognize(rawMatrix);
+        List<SkeletonMatcher.Match> results = LearnedSkeletonMatcher.recognize(rawMatrix, SkeletonMatcher.getInstance());
 
         List<SymbolMatch> matches = new ArrayList<>();
         for (SkeletonMatcher.Match result : results) {
@@ -295,13 +297,28 @@ public final class SymbolRecognizer {
             for (int x = 0; x < width; x++)
                 img.setRGB(x, y, matrix[y][x] != 0 ? 0xFF000000 : 0x00000000);
 
-        File out = new File(outDir, String.format("glyph_%05d_%dx%d.png",
-                DEBUG_IMAGE_ID.incrementAndGet(), width, height));
+        String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
+                .format(LocalDateTime.now());
+        String base = String.format("glyph_%s_%05d_%dx%d",
+                stamp, DEBUG_IMAGE_ID.incrementAndGet(), width, height);
+        File out = new File(outDir, base + ".png");
         try {
             ImageIO.write(img, "PNG", out);
+            Files.writeString(new File(outDir, base + ".txt").toPath(),
+                    matrixText(matrix), StandardCharsets.UTF_8);
             LOGGER.debug("[SymbolRecognizer] Raw glyph matrix saved: {}", out.getPath());
         } catch (IOException e) {
             LOGGER.debug("[SymbolRecognizer] Failed to save raw glyph matrix PNG", e);
         }
+    }
+
+    private static String matrixText(int[][] matrix) {
+        StringBuilder out = new StringBuilder(
+                matrix.length * (matrix.length == 0 ? 0 : matrix[0].length + 1));
+        for (int[] row : matrix) {
+            for (int value : row) out.append(value == 0 ? '0' : '1');
+            out.append('\n');
+        }
+        return out.toString();
     }
 }
