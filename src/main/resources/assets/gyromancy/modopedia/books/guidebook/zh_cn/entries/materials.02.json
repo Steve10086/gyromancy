@@ -1,0 +1,11 @@
+{
+  "title": "高阶魔墨与结晶粉",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/materials.02.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

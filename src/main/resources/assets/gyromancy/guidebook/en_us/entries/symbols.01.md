@@ -1,12 +1,13 @@
-# The Basic Structure of an Array
+# Building Blocks of an Array
 
-## Runes
+## Your First Rune
 
-Runes form the most basic language. From their endless combinations, people have slowly discovered those that carry meaning.
+Runes are the words of an array. Draw a closed outer circle first, then place the right runes inside so the ambient mana lights up along your strokes.
 
 :::image gyromancy:textures/guide/example.png width=60 height=60
 :::
+<!-- [Caption: An outer circle containing a Fire rune and a forward-pointing Arrow rune] -->
 
-The fireball called forth by the Fire rune has been given a direction by the arrows.
+Look at the pattern above: ${symbol.gyromancy.fire} calls forth a fireball, and the ${symbol.gyromancy.arrow} beside it tells the fireball which way to fly.
 
-Do the opposing arrows make the fireball fly higher?
+If you draw two arrows pointing against each other, the fireball even seems to lift higher. Find an open patch of ground and try it yourself.

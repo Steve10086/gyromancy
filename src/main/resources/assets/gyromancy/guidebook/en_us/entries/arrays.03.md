@@ -1,7 +1,7 @@
 # Altering an Array
 
-## When Things Go Wrong...
+## When Things Go Sideways...
 
-Most arrays must remain in constant resonance with the mana in the air. Once that balance is broken, the effect vanishes at once.
+Most arrays depend on continuous resonance with the elements in the air. The moment that balance breaks, the active effect vanishes.
 
-Building a new structure outside an array will also cause its original effect to disappear.
+Drawing a new outer ring around an already lit array, or accidentally smudging the strokes inside, will immediately shut the previous effect down. When working with risky patterns, either leave yourself a quick way to break the circle or sketch it calmly on a canvas before unfolding it.

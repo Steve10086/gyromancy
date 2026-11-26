@@ -1,0 +1,11 @@
+{
+  "title": "残页：光之刃",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.lightsword.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

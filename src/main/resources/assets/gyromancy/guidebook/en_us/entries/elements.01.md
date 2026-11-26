@@ -1,26 +1,28 @@
 # Elemental Runes
 
-## Elements
+## The Nine Elements
 
-Elements give an effect its form. There are nine in this world: wind, fire, water, earth, light, dark, space, time, and mana.
+Elements give form to every effect. Nine exist in this world: Wind, Fire, Water, Earth, Light, Dark, Space, Time, and Mana.
+
+The first seven and Mana can be bound into ink and drawn by hand. Space and Time settle into no ink at all, drifting only through the air according to the lay of the land.
 
 <!-- page -->
 
 # Wind
 
-Wind grants the power of motion.
+Wind grants the force of motion.
 
-Use the Wind rune to control a trajectory.
+Use the Wind rune to steer trajectories, or gather currents into a field that pushes everything in its path.
 
 <!-- page -->
 
 # Fire
 
-Fire grants destruction, burning, and forging.
+Fire grants ruin, combustion, and forging.
 
-Use the Fire rune to ignite and destroy.
+Use the Fire rune to ignite and shatter.
 
-Could controlled fire also be used for smelting and cooking?
+When held in check, fire can also smelt ore and cook food.
 
 <!-- page -->
 
@@ -28,19 +30,17 @@ Could controlled fire also be used for smelting and cooking?
 
 Water grants life and blending.
 
-Use the Water rune for brewing and irrigation.
+Use the Water rune to brew potions and drench the ground.
 
-Water seems able to carry objects.
+Water can carry loose items along with its flow.
 
 <!-- page -->
 
 # Earth
 
-Earth grants matter.
+Earth grants weight and substance.
 
-Use the Earth rune to transform matter.
-
-But can it also be used to destroy?
+Use the Earth rune to crush stubborn stone, or reshape bare rock into crystal ore.
 
 <!-- page -->
 
@@ -50,31 +50,35 @@ Light grants illumination and ??
 
 Use the Light rune for illumination and projection.
 
+The rest of the page has been scraped clean, leaving only a scorched mark on the back.
+
 <!-- page -->
 
 # Dark
 
-Darkness g?ants ??
+Dark ?ants ??
 
 Use the Dark rune.
 
 Close your eyes.
 
+...do not look at it... the ink is already mixed, the bottom of the bottle is still black... why are the drawn lines still silent? Is the paper ruined, or am I no longer inside ??...
+
 <!-- page -->
 
 # Space
 
-Space makes up this world.
+Space holds the world together.
 
-Use the Space rune with care.
+Use the Space rune with caution.
 
-The world is solid, but we are not. When everything begins to fold, only space itself remains.
+The world is solid, yet we are not. When everything begins to fold, only space itself remains.
 
 <!-- page -->
 
 # Time
 
-Time controls all things.
+Time governs all things.
 
 The Time rune cannot be used.
 
@@ -84,6 +88,6 @@ The Time rune cannot be used.
 
 Mana is the root of every spell.
 
-With the Mana rune, we can touch the most fundamental element.
+With the Mana rune, we touch the most fundamental element of all.
 
-Mana in high concentrations can also be destructive. Those who prefer solving problems by throwing money at them may enjoy that.
+Dense Mana can also bring ruin, though throwing that much wealth around is mostly a habit of the rich.

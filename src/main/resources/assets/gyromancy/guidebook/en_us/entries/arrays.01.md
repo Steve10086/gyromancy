@@ -1,14 +1,15 @@
-# The Circle
+# Circles
 
 ## From Beginning to End
 
-A circle defines an area. When the symbols inside it carry meaning, their effects promptly take hold. Among the endless combinations of symbols, only a finite few can resonate with the mana in the world.
+Use a closed outer circle to bound a space. When the runes inside form a valid combination, the lines glow and the effect awakens.
 
-The mana in the air can be stirred only when the symbols are drawn correctly. Any overlap or fork will break this fragile balance.
+Ambient mana is fussy and answers only clean geometry. Overlapping strokes, stray branches, or an unclosed ring will break that fragile balance.
 
 <!-- page -->
 
-Try this combination:
+Try drawing the combination below and watch the lines catch light:
 
 :::image gyromancy:textures/guide/example.png width=60 height=60
 :::
+<!-- [Caption: An outer circle containing a Fire rune and an Arrow rune] -->

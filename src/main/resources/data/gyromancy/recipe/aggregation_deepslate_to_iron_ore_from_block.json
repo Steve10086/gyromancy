@@ -1,0 +1,7 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:deepslate",
+  "catalyst": "minecraft:iron_block",
+  "output": "minecraft:deepslate_iron_ore",
+  "duration": 1000
+}

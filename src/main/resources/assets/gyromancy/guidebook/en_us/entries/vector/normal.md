@@ -1,7 +1,11 @@
-# Source
+# Array Normal and Speed
 
-This modifier effect supplies an array's facing.
+## Array Normal
 
-Source matches any $(symbol.gyromancy.engaging) rune, accepts no additional runes, and supplies the array's facing with a magnitude of 1.
+Triggered by ${symbol.gyromancy.engaging} with no extraneous runes, outputting a unit vector of length 1 meter along the array plane's normal. Supports Secret Text scaling and ${symbol.gyromancy.revert} inversion.
 
-To the parent array, a Source modifier is equivalent to a single vector modifier rune, and changes continuously.
+<!-- page -->
+
+## Speed
+
+Triggered by ${symbol.gyromancy.engaging} together with ${symbol.gyromancy.curl}, reading and outputting the host effect's live velocity vector. Paired with dynamic Momentum acceleration, it adapts continuously in flight. Cassius.

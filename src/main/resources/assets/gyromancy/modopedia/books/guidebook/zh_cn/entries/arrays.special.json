@@ -1,0 +1,11 @@
+{
+  "title": "终末触发与自旋",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.special.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

@@ -131,10 +131,12 @@ public final class AggregationFieldWorkOp extends OnEntityTickOp {
         return CENTER_EFFICIENCY - (CENTER_EFFICIENCY - EDGE_EFFICIENCY) * clamped;
     }
 
-    /** Computes {@code max(0.1, averageEarth / 1000)}. */
+    /** Computes {@code max(0.1, ln(max(0, averageEarth) / 1000 + 1))}. */
     public static double elementEfficiency(double averageEarthConcentration) {
         if (!Double.isFinite(averageEarthConcentration)) return MIN_ELEMENT_MULTIPLIER;
-        return Math.max(MIN_ELEMENT_MULTIPLIER, averageEarthConcentration / EARTH_REFERENCE_CONCENTRATION);
+        double clampedEarth = Math.max(0.0, averageEarthConcentration);
+        return Math.max(MIN_ELEMENT_MULTIPLIER,
+                Math.log(clampedEarth / EARTH_REFERENCE_CONCENTRATION + 1.0));
     }
 
     /** Collects all recipes whose input matches {@code state} and whose optional catalyst is present. */

@@ -1,0 +1,11 @@
+{
+  "title": "环境元素与平衡",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/elements.03.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

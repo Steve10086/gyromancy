@@ -1,56 +1,13 @@
-# 简易法阵全解
+# 常见术式索引
 
-## ${symbol.gyromancy.fire}
+## 我整理的一份速查表
 
-火球术：唯一符文${symbol.gyromancy.fire}，制造出接触时爆炸的火球，持续消耗空气中的魔力。
+翻了这么多残页，光靠脑子实在记不住哪个符文配哪个。下面按中心符文顺手抄了个简目，具体细节翻各自的单页就行。
 
-- 变种：
- - - 稳定 ：唯一符文${symbol.gyromancy.fix}，不再爆炸，能够用于冶炼和烹饪。仍然高温。
-
-<!-- page -->
-
-## ${symbol.gyromancy.water}
-
-水球术：唯一符文${symbol.gyromancy.water}，制造出水球球，能够携带物品与溶解药水，撞击时破碎，持续消耗空气中的魔力。
-
-- 变种：
-- - 稳定 ：唯一符文${symbol.gyromancy.fix}，不再爆炸，能够用于炼药。
-
-<!-- page -->
-
-
-## ${symbol.gyromancy.star}
-
-照明术：唯一符文${symbol.gyromancy.star}，制造出自动跟随的光球。
-
-投影术：唯一符文${symbol.gyromancy.star} + ${symbol.gyromancy.split}，投影剩余结构，距离与箭头有关，大小默认和法阵一致，**投影能够和魔力共鸣**。
-
-- 变种：
-  - 多重投影：剩余结构中包含位置类结构（例如间距组）时，每个有效位置都会投影一份结构。采样位置在该次施法中固定。投影位置由该结构决定，箭头只提供额外偏移。
-  - 尺寸：叠加秘文符文以二进制方式指定投影边长：每枚秘文提供一位，尺寸为该数值乘以0.25格，最大16格。
-
-<!-- page -->
-
-## ${symbol.gyromancy.mana}
-
-魔力弹：唯一符文${symbol.gyromancy.mana}，制造出魔力弹，能够吸引周围的魔力。
-
-<!-- page -->
-
-## 光剑术
-
-在同一环内绘制${symbol.gyromancy.star}与${symbol.gyromancy.motion}，瞬间向法阵正面召唤一柄光剑。不接受额外符文或嵌套结构。
-
-光剑大小为源法阵大小的一半（最小为0.5），以每刻1格的固定速度直线飞行，不受重力影响，总寿命为100刻。
-
-基础伤害为2点；大小的自然对数大于1时，以该值作为伤害倍率。
-
-<!-- page -->
-
-## 光剑命中
-
-光剑命中玩家或方块后会留在表面，命中其他实体后消失。持续命中同一个方块会累积破坏进度，爆炸抗性越低，破坏越快；被击碎的方块不产生掉落物。
-
-留在完整方块上的光剑在寿命结束时，有1%的基础概率产生一枚${item.gyromancy.light_crystal}。概率随所在位置的光浓度线性增长，光浓度1000时为10%，最高100%。
-
-命中其他生物、在空中或玩家身上消失，以及支撑方块被破坏时，都不会产生结晶。
+- ${symbol.gyromancy.fire}：火球。可加${symbol.gyromancy.fix}烧炼，或加${symbol.gyromancy.engaging}聚火。
+- ${symbol.gyromancy.water}：水球。可加${symbol.gyromancy.fix}酿药，或加${symbol.gyromancy.engaging}聚水。
+- ${symbol.gyromancy.wind}：单绘为龙卷，配${symbol.gyromancy.split}与箭头为风场。
+- ${symbol.gyromancy.earth}：配${symbol.gyromancy.revert}为粉碎术，配${symbol.gyromancy.drain}与形状为聚合术。
+- ${symbol.gyromancy.mana}：魔力弹，聚拢并放大周围魔力。
+- ${symbol.gyromancy.star}：单绘为照明光球，配${symbol.gyromancy.split}为投影术，配${symbol.gyromancy.motion}为那页残篇里记下的光剑。
+- ${symbol.gyromancy.space}：配秘文构成跨距共鸣的无线结构，或于向量簇中唤出重力。

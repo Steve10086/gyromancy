@@ -1,0 +1,11 @@
+{
+  "title": "空间共振与无线",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/modifiers.wireless.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

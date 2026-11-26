@@ -1,0 +1,11 @@
+{
+  "title": "投影术",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.projection.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

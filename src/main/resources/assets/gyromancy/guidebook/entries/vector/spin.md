@@ -1,9 +1,7 @@
-# 旋转
+# 持续旋转
 
-这个修饰效果用于提供围绕最终效果旋转的向量。
+以${symbol.gyromancy.loop}触发，令环内箭头合成出的向量绕指定轴线持续旋转。
 
-旋转匹配任意$(symbol.gyromancy.loop)符文，会提供内部所有向量修饰与$(symbol.gyromancy.arrow)符文相加后的方向为轴持续旋转的向量。
+其中${symbol.gyromancy.arrow}与${symbol.gyromancy.arrow_up}合成被旋转的向量（前箭头取切向，上箭头直接叠加）；环内嵌套的原始组与向量子结构则合成旋转轴。若旋转轴为零，则自动取宿主的运动速度、朝向或法阵法线为轴。
 
-注：此方向恒定参考系，不会被效果和法阵朝向影响。但是在缺乏任何$(symbol.gyromancy.arrow)类符文的情况下会变为围绕效果速度旋转。
-
-对于父法阵，旋转修饰等价于单个向量修饰符文，会持续变化。
+转速与${symbol.gyromancy.loop}的笔画长度成正比；绘入${symbol.gyromancy.revert}可使旋转方向反转。此向量随时间持续演变，适合作为动态输入接入动量。卡修斯。

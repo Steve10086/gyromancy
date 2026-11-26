@@ -8,6 +8,7 @@ import com.astune.gyromancy.recipe.CrushRecipe;
 import com.astune.gyromancy.recipe.InkMixingRecipe;
 import com.astune.gyromancy.recipe.MortarGrindingRecipe;
 import com.astune.gyromancy.recipe.SmeltRecipe;
+import com.astune.gyromancy.recipe.WaterBrewingRecipe;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -43,6 +44,12 @@ public final class ModRecipes {
 
     public static final Supplier<RecipeSerializer<SmeltRecipe>> SMELT_RECIPE =
             RECIPE_SERIALIZERS.register("smelt", SmeltRecipe.Serializer::new);
+
+    public static final Supplier<RecipeType<WaterBrewingRecipe>> WATER_BREWING_TYPE =
+            RECIPE_TYPES.register("water_brewing", () -> new RecipeType<>() {});
+
+    public static final Supplier<RecipeSerializer<WaterBrewingRecipe>> WATER_BREWING_RECIPE =
+            RECIPE_SERIALIZERS.register("water_brewing", WaterBrewingRecipe.Serializer::new);
 
     public static final Supplier<RecipeSerializer<CanvasUpgradeRecipe>> CANVAS_UPGRADE =
             RECIPE_SERIALIZERS.register("canvas_upgrade",

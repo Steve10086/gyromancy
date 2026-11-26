@@ -5,7 +5,17 @@
     "arrays.02",
     "arrays.03",
     "arrays.04",
-    "arrays.05"
+    "arrays.fireball",
+    "arrays.water",
+    "arrays.mana",
+    "arrays.tornado",
+    "arrays.illumination",
+    "arrays.lightsword",
+    "arrays.projection",
+    "arrays.windfield",
+    "arrays.aggregation",
+    "arrays.crush",
+    "arrays.special"
   ],
   "display_front_page": true,
   "sort_num": 3

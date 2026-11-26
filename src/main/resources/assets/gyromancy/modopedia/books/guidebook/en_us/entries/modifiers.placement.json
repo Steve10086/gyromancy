@@ -1,0 +1,11 @@
+{
+  "title": "Placement Emission and Position",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/modifiers.placement.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

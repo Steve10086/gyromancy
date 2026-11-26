@@ -1,0 +1,11 @@
+{
+  "title": "光球观测记",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.illumination.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

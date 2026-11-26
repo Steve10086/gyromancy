@@ -1,0 +1,11 @@
+{
+  "title": "Aggregation",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/arrays.aggregation.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

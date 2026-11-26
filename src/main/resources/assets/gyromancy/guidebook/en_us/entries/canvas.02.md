@@ -1,25 +1,17 @@
-# Basic Controls
+# Working With Canvases
 
-## Simple to Use?
+## Scrolls and Unfurling
 
-Placing a stored scroll does not activate its arrays. Right-click the scroll to open the editor; when you leave the editor, the canvas unfurls and activates valid arrays. Shift-place to unfurl immediately, or Shift-right-click a stored scroll to unfurl it directly. You will also need a pen and ink.
+Canvases are wonderfully handy. If you accidentally close a line too early, you can just roll the thing back up; draw on a stone wall and you are stuck punching it out with your bare fists.
 
-<!-- page -->
+Placing a canvas normally sets it down as a rolled scroll without activating its arrays. Right-click the scroll to keep drawing; stepping back out unfurls the canvas and lights any valid array on it.
 
-# Placement Direction
-
-The canvas is anchored at the bottom-left corner of your view: its bottom edge always faces you, and it grows towards your right and away from you, so placing from a different direction occupies different blocks. Wall canvases stay upright; floor and ceiling canvases rotate with your facing (a ceiling canvas looks upside down when you look up at it from the side you placed it).
-
-Blank canvases of the same size stack; once anything is drawn they no longer stack. In creative mode, middle-click a placed canvas to get a complete copy that carries its recognized rune structure.
+Hold `Shift` while placing, or `Shift + right-click` a rolled scroll, to unfurl it right away. If there is not enough room where you aim, the canvas refuses to unfurl.
 
 <!-- page -->
 
-# The Editor
+## Orientation and Drawing Aids
 
-Select the tool you wish to use from the hotbar.
+A canvas anchors at your lower-left corner: its bottom edge always faces you, unfolding to your right and away from you. Wall canvases stand upright, while floor and ceiling canvases turn with your facing.
 
-Use Ctrl + scroll and drag to control the view's scale and position.
-
-The panel on the right can help you draw more complex arrays: besides undo, redo, clear and resolution controls it holds a row of rotate and mirror buttons (counter-clockwise, clockwise, mirror horizontally, mirror vertically). The whole canvas is transformed at once, and every transform can be undone or redone.
-
-Ctrl + Z undoes and Ctrl + R redoes (rebind them under Options - Controls - Gyromancy; they only apply inside the canvas and carving screens).
+While working on a canvas, hold `Ctrl` and scroll to zoom, or drag to pan. Side controls provide undo (`Ctrl + Z`), redo (`Ctrl + R`), clear, fineness adjustment, 90-degree rotations, and horizontal or vertical mirroring, all safely undoable. V.

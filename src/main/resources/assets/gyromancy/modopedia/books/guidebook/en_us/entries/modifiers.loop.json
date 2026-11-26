@@ -1,0 +1,11 @@
+{
+  "title": "Loop Modifier",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/modifiers.loop.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

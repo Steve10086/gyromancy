@@ -1,0 +1,11 @@
+{
+  "title": "聚合术",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.aggregation.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

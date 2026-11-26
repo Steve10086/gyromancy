@@ -1,13 +1,15 @@
-# The Principles Beneath Mana
+# Underlying Principles of Mana
 
-## On the Relation Between Array Effects and Non-Elemental Runes
+## On the Correlation Between Array Effects and Non-Elemental Runes
 
-The solution of a magic array has long been thought to obey no law whatsoever, determined entirely by the resonance between rune and mana. After long study and collation, I shall overturn those former theorems in this paper and establish a formula for the construction of arrays that accords with human understanding.
-
-<!-- page -->
-
-Most array effects share the same basis. Adding an arrow to a fireball array, for example, does not alter the fireball's form; it grants direction on top of that form. Traditional thought has always held such modifications to be irregular and impossible to generalize, but I have discovered independent functional clusters. Every rune within a cluster can be accepted by any base rune that accepts that cluster. This, beyond doubt, allows us to deliberately construct arrays that have never existed before..
+Solutions to spell arrays have long been dismissed by fools as lawless mysticism, left entirely to chance resonance between runes and mana. In this volume, I shall overturn that nonsense once and for all and establish a rational formulation of array construction.
 
 <!-- page -->
 
-This paper shall introduce the rune clusters I have discovered thus far. It will be the ?? of ??.
+Most spell effects share common bases. Adding an arrow to a fireball array does not alter the fireball's own nature; it layers motion atop it. Traditionalists insisted such modifiers could never be generalized, yet I have isolated independent functional clusters: whenever a base spell accepts a cluster, any operator within that cluster, nested as deeply as one pleases, evaluates from the inside out and propagates cleanly to produce effects no predecessor ever imagined.
+
+<!-- page -->
+
+Well-constructed vector combinations stack indefinitely without a trace of error. Where argument order matters in higher structures, pair them with indexed circles (${symbol.gyromancy.outer_circle_1}, ${symbol.gyromancy.outer_circle_2}, ${symbol.gyromancy.outer_circle_3}) to mark each slot.
+
+The following pages catalog every operator and cluster I have mapped thus far. This will be the ?? of ??. Cassius.

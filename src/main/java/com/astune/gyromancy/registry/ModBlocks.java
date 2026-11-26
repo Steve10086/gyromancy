@@ -68,6 +68,33 @@ public final class ModBlocks {
                     .strength(2.0F, 3.0F)
                     .sound(SoundType.AMETHYST)));
 
+    /** Iron crystal catalyst block; obtained from iron crystal potion + deepslate, drops deepslate. */
+    public static final DeferredBlock<Block> IRON_CRYSTAL =
+            BLOCKS.register("iron_crystal", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .requiresCorrectToolForDrops()
+                    .strength(3.0F, 6.0F)
+                    .sound(SoundType.DEEPSLATE)));
+
+    /** Gold crystal catalyst block; obtained from gold crystal potion + deepslate, drops deepslate. */
+    public static final DeferredBlock<Block> GOLD_CRYSTAL =
+            BLOCKS.register("gold_crystal", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.GOLD)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .requiresCorrectToolForDrops()
+                    .strength(3.0F, 6.0F)
+                    .sound(SoundType.DEEPSLATE)));
+
+    /** Diamond crystal seed catalyst block; brewed in water ball, drops diamond. */
+    public static final DeferredBlock<Block> DIAMOND_CRYSTAL_SEED =
+            BLOCKS.register("diamond_crystal_seed", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.DIAMOND)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .requiresCorrectToolForDrops()
+                    .strength(3.5F, 6.0F)
+                    .sound(SoundType.AMETHYST)));
+
     /** River silver tree log; carries tip and natural-growth states. */
     public static final DeferredBlock<SilverLogBlock> SILVER_LOG =
             BLOCKS.register("silver_log", SilverLogBlock::new);

@@ -12,9 +12,12 @@ import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.CopperRingItem;
 import com.astune.gyromancy.item.CreativeInkItem;
 import com.astune.gyromancy.item.CreativeWandItem;
+import com.astune.gyromancy.item.CrystalPotionItem;
 import com.astune.gyromancy.item.ElementResonanceGlassesItem;
 import com.astune.gyromancy.item.StampItem;
 import com.astune.gyromancy.item.WandItem;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -114,6 +117,38 @@ public final class ModItems {
 
     public static final DeferredItem<BlockItem> EARTH_CRYSTAL_SEED = ITEMS.register(
             "earth_crystal_seed", () -> new BlockItem(ModBlocks.EARTH_CRYSTAL_SEED.get(), new Item.Properties()));
+
+    public static final DeferredItem<Item> IRON_POWDER = ITEMS.register(
+            "iron_powder", () -> new Item(new Item.Properties()));
+
+    public static final DeferredItem<Item> GOLD_POWDER = ITEMS.register(
+            "gold_powder", () -> new Item(new Item.Properties()));
+
+    /** 1:20 (1600 ticks) Iron Skin buff; right-click deepslate -> iron_crystal. */
+    public static final DeferredItem<CrystalPotionItem> IRON_CRYSTAL_POTION = ITEMS.register(
+            "iron_crystal_potion", () -> new CrystalPotionItem(
+                    ModBlocks.IRON_CRYSTAL,
+                    entity -> entity.addEffect(new MobEffectInstance(ModMobEffects.IRON_SKIN, 1600, 0))));
+
+    /** 1:20 (1600 ticks) Shiny + instant heal + 4 absorption HP + hunger; right-click deepslate -> gold_crystal. */
+    public static final DeferredItem<CrystalPotionItem> GOLD_CRYSTAL_POTION = ITEMS.register(
+            "gold_crystal_potion", () -> new CrystalPotionItem(
+                    ModBlocks.GOLD_CRYSTAL,
+                    entity -> {
+                        entity.addEffect(new MobEffectInstance(ModMobEffects.SHINY, 1600, 0));
+                        entity.addEffect(new MobEffectInstance(MobEffects.HEAL, 1, 0));
+                        entity.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 1600, 0));
+                        entity.addEffect(new MobEffectInstance(MobEffects.HUNGER, 1600, 0));
+                    }));
+
+    public static final DeferredItem<BlockItem> IRON_CRYSTAL = ITEMS.register(
+            "iron_crystal", () -> new BlockItem(ModBlocks.IRON_CRYSTAL.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> GOLD_CRYSTAL = ITEMS.register(
+            "gold_crystal", () -> new BlockItem(ModBlocks.GOLD_CRYSTAL.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> DIAMOND_CRYSTAL_SEED = ITEMS.register(
+            "diamond_crystal_seed", () -> new BlockItem(ModBlocks.DIAMOND_CRYSTAL_SEED.get(), new Item.Properties()));
 
     /** Placeable silver tree log. */
     public static final DeferredItem<BlockItem> SILVER_LOG = ITEMS.register(

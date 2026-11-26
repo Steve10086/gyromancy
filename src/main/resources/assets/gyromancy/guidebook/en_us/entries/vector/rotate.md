@@ -1,7 +1,5 @@
-# Angle
+# Fixed-Angle Rotation
 
-This modifier effect is used for angular addition.
+Triggered by ${symbol.gyromancy.drain}, combining all enclosed arrows and vector sub-structures into a target vector and outputting the rotation needed to turn straight up onto that target direction. Returns zero if the target is zero.
 
-Angle matches any $(symbol.gyromancy.drain) rune. It changes the direction of every child array within it that belongs to the vector cluster to the direction obtained by adding together all $(symbol.gyromancy.arrow) runes within itself.
-
-To the parent array, an Angle modifier is equivalent to a single vector modifier rune.
+Adding ${symbol.gyromancy.curl} orients the target along the host's current motion first; adding ${symbol.gyromancy.revert} negates the target during composition. Cassius.

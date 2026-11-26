@@ -1,0 +1,11 @@
+{
+  "title": "Torn Page: Blade of Light",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/arrays.lightsword.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

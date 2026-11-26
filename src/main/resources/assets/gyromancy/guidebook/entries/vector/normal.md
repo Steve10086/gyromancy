@@ -1,7 +1,11 @@
-# 源
+# 法阵法线与速率
 
-这个修饰效果用于提供法阵朝向。
+## 法阵法线
 
-源匹配任意$(symbol.gyromancy.engaging)符文，不接受任何多余符文，提供法阵朝向，大小为1。
+以${symbol.gyromancy.engaging}触发，不接纳多余杂项，输出沿法阵所在平面法线方向、长度为 1 米基准的单位向量，可配合秘文缩放或${symbol.gyromancy.revert}取反。
 
-对于父法阵，源修饰等价于单个向量修饰符文，会持续变化。
+<!-- page -->
+
+## 速率
+
+以${symbol.gyromancy.engaging}与${symbol.gyromancy.curl}共同触发，实时读取并输出宿主效果当前的运动速度向量。作为动态加速度接入动量时，可随宿主飞行实时变化。卡修斯。

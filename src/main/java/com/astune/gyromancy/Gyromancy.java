@@ -62,6 +62,7 @@ public class Gyromancy {
         ModSymbols.register(modEventBus);
         ModEntityDataSerializers.register(modEventBus);
         ModParticles.PARTICLE_TYPES.register(modEventBus);
+        ModMobEffects.MOB_EFFECTS.register(modEventBus);
 
         // ── NeoForge.EVENT_BUS — explicit (no @EventBusSubscriber) ──
         NeoForge.EVENT_BUS.register(this); // picks up @SubscribeEvent instance methods

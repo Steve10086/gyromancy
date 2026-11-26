@@ -1,0 +1,11 @@
+{
+  "title": "Shape Modifier",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/modifiers.shape.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

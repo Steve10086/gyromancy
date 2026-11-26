@@ -1,7 +1,9 @@
-# Addition
+# Direction, Velocity, and Scale
 
-This modifier effect appears in several different clusters, and may be regarded as a kind of fundamental combination.
+## Basic Composition
 
-Within the vector cluster, Addition matches any $(symbol.gyromancy.arrow) rune. It adds every child array within it that belongs to the vector cluster to every $(symbol.gyromancy.arrow) rune within itself.
+Direction and Initial Velocity are the foundational nodes of the Vector Cluster, triggered by ${symbol.gyromancy.arrow} and ${symbol.gyromancy.arrow_up} respectively.
 
-To the parent array, an Addition modifier is equivalent to a single vector modifier rune.
+${symbol.gyromancy.arrow} yields a vector along the arrow's facing scaled by its stroke length; ${symbol.gyromancy.arrow_up} yields a vector along the array normal scaled by its stroke length. Both accept additional vector sub-structures inside their ring and sum them together. To a parent array, the whole cluster acts as a single vector input.
+
+Any vector cluster may scale its output with Secret Texts: sum their bitmask and halve it for the scale factor; if ${symbol.gyromancy.secret_text_1} is included, divide by that factor instead of multiplying. Adding ${symbol.gyromancy.revert} flips the output direction. Cassius.

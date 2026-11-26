@@ -54,6 +54,13 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.EARTH_CRYSTAL.get());
                         output.accept(ModItems.EARTH_CRYSTAL_ORE.get());
                         output.accept(ModItems.EARTH_CRYSTAL_SEED.get());
+                        output.accept(ModItems.IRON_POWDER.get());
+                        output.accept(ModItems.IRON_CRYSTAL_POTION.get());
+                        output.accept(ModItems.IRON_CRYSTAL.get());
+                        output.accept(ModItems.GOLD_POWDER.get());
+                        output.accept(ModItems.GOLD_CRYSTAL_POTION.get());
+                        output.accept(ModItems.GOLD_CRYSTAL.get());
+                        output.accept(ModItems.DIAMOND_CRYSTAL_SEED.get());
                         output.accept(ModItems.LIGHT_CRYSTAL.get());
                         output.accept(ModItems.DARK_CRYSTAL.get());
                         output.accept(ModItems.SILVER_LOG.get());

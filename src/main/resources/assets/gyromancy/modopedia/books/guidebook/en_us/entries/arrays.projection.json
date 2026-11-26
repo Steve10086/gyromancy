@@ -1,0 +1,11 @@
+{
+  "title": "Projection",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/arrays.projection.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

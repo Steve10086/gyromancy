@@ -1,0 +1,13 @@
+{
+  "type": "gyromancy:crush",
+  "ingredient": {
+    "item": "minecraft:gold_ingot"
+  },
+  "results": [
+    {
+      "id": "gyromancy:gold_powder",
+      "count": 1
+    }
+  ],
+  "level": 1
+}

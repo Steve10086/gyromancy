@@ -1,1 +1,11 @@
-{"title":"Angle","pages":[{"type":"gyromancy:markdown","file":"gyromancy:guidebook/en_us/entries/vector/rotate.md","padding":2,"gap":3}]}
+{
+  "title": "Fixed-Angle Rotation",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/vector/rotate.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

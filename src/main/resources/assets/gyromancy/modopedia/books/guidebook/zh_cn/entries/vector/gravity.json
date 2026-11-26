@@ -1,0 +1,11 @@
+{
+  "title": "重力向量",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/vector/gravity.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

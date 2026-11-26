@@ -1,15 +1,15 @@
-# Saving and Recasting
+# Saving and Independent Casting
 
-## Remember to Save (You Do Not Need To)
+## Held Resonance
 
-Even after it has been drawn, an array on a canvas remains balanced and will not activate. Put the canvas down again, however, and everything begins to operate.
+Canvas itself seems to hold ambient resonance at bay: while you sketch an intricate array stroke by stroke, every line stays quiet until the sheet is unfurled and everything awakens together.
 
-Altering an array while it is running will stop it.
+Altering an active array on an unfurled canvas stops its current effect at once.
 
 <!-- page -->
 
-# Every Canvas Is Independent
+## Every Sheet Stands Alone
 
-Placing a canvas assigns fresh identities to the runes drawn on it, so placing the same item again, or copying one canvas, never makes two canvases compete for the same effects: the arrays on each canvas run on their own.
+Each time a canvas is placed down, its runes take on a fresh, independent identity. Laying the same pattern out repeatedly or copying one canvas into several sheets never makes them fight over each other's effects; each sheet runs on its own.
 
-Breaking a canvas leaves the item with the drawing and the recognized rune structure only; placing it again mints new identities and reactivates it. If the structure is missing (for example on an item from an older version), the canvas is recognized again from the drawing when it is placed.
+Picking a canvas back up preserves both its ink and its recognized rune structure so it awakens cleanly the next time you lay it out. V.

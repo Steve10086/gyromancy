@@ -1,0 +1,18 @@
+{
+  "type": "gyromancy:water_brewing",
+  "ingredients": [
+    {
+      "item": "gyromancy:iron_powder"
+    },
+    {
+      "item": "gyromancy:earth_crystal_powder"
+    }
+  ],
+  "results": [
+    {
+      "id": "gyromancy:iron_crystal_potion",
+      "count": 1
+    }
+  ],
+  "brewing_time": 400
+}

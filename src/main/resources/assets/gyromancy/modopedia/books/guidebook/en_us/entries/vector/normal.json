@@ -1,1 +1,11 @@
-{"title":"Source","pages":[{"type":"gyromancy:markdown","file":"gyromancy:guidebook/en_us/entries/vector/normal.md","padding":2,"gap":3}]}
+{
+  "title": "Array Normal and Speed",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/vector/normal.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "title": "水球术",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.water.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

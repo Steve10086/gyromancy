@@ -1,0 +1,18 @@
+{
+  "type": "gyromancy:water_brewing",
+  "ingredients": [
+    {
+      "item": "minecraft:diamond"
+    },
+    {
+      "item": "gyromancy:earth_crystal_powder"
+    }
+  ],
+  "results": [
+    {
+      "id": "gyromancy:diamond_crystal_seed",
+      "count": 1
+    }
+  ],
+  "brewing_time": 400
+}

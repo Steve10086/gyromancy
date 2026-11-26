@@ -1,0 +1,11 @@
+{
+  "title": "循环修饰",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/modifiers.loop.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

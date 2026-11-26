@@ -1,0 +1,11 @@
+{
+  "title": "Mana Projectile",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/arrays.mana.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

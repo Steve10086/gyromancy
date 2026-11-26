@@ -1,0 +1,11 @@
+{
+  "title": "魔力弹",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/arrays.mana.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

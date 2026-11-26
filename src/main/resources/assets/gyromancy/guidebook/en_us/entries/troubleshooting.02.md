@@ -1,9 +1,9 @@
-# Finding Those Wretched Bugs
+# Hunting Down Stubborn Flaws
 
-## Magic Arrays
+## Order of Strokes
 
-Once the circle lights, an array can accept nothing new. Be sure to place the runes inside it beforehand.
+Once an outer circle lights up, the array stops accepting anything new inside it; finish every interior rune before closing the ring.
 
-Layered arrays permit more precise control over mana, including control along the dimension of time. Once a rune has been defined by one circle, a new circle can no longer distinguish it.
+Nested layers allow finer control over mana flow, yet any rune already claimed by an inner circle cannot be claimed again by a newly drawn outer ring.
 
-Arrays trigger in real time. When working with a dangerous inner structure, interrupt the array before it finishes forming. This requires an additional outer circle—though, of course, you could draw it on paper instead.
+Arrays awaken in real time. When working on hazardous patterns, leave yourself a way to interrupt formation, either by keeping an extra ring ready outside or by drawing calmly on a canvas first.

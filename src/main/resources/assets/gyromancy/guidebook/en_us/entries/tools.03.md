@@ -1,15 +1,12 @@
-# Pen
+# Mana Pen
 
-## Making and Using a Pen
+## A Staff? No, Just a Pen
 
-For all the talk of magic this and magic that, who would have thought you could draw magic with any old pen?
+Everyone talks about magic as if it takes grand relics, yet half the craft comes down to a decent pen.
 
-Right-click to draw.
+Hold a filled ink bottle in your off-hand and right-click any block face with the pen to draw. `Shift + scroll` changes stroke thickness. Bolder strokes and larger runes carry more elemental weight.
 
-Shift + scroll adjusts the brush thickness (stored per character).
+:::recipe gyromancy:pen
+:::
 
-The material of your pen will not improve your technique, but no magician wants to be seen drawing with a feather.
-
-<!-- page -->
-
-A fine pen can accept more powerful magical inks. Here are several ways to make one:
+The material of your pen will not limit your skill, though no self-respecting mage wants to be caught drawing circles with a bare chicken feather. (Mel)

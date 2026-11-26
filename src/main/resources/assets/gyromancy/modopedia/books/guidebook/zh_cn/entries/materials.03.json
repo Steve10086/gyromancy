@@ -1,0 +1,11 @@
+{
+  "title": "金属粉末、晶药水与矿脉晶核",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/materials.03.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

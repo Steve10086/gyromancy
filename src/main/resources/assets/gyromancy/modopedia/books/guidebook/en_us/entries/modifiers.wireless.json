@@ -1,0 +1,11 @@
+{
+  "title": "Spatial Resonance and Wireless",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/modifiers.wireless.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

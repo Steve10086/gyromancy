@@ -95,13 +95,13 @@ class AggregationFieldOpTest {
     }
 
     @Test
-    void elementEfficiencyUsesFloorZeroPointOneAndScalesByThousand() {
+    void elementEfficiencyUsesFloorZeroPointOneAndScalesLogarithmically() {
         assertEquals(0.1, AggregationFieldWorkOp.elementEfficiency(0.0), 1.0E-9);
         assertEquals(0.1, AggregationFieldWorkOp.elementEfficiency(50.0), 1.0E-9);
         assertEquals(0.1, AggregationFieldWorkOp.elementEfficiency(-500.0), 1.0E-9);
-        assertEquals(0.5, AggregationFieldWorkOp.elementEfficiency(500.0), 1.0E-9);
-        assertEquals(1.0, AggregationFieldWorkOp.elementEfficiency(1000.0), 1.0E-9);
-        assertEquals(2.5, AggregationFieldWorkOp.elementEfficiency(2500.0), 1.0E-9);
+        assertEquals(Math.log(1.5), AggregationFieldWorkOp.elementEfficiency(500.0), 1.0E-9);
+        assertEquals(Math.log(2.0), AggregationFieldWorkOp.elementEfficiency(1000.0), 1.0E-9);
+        assertEquals(Math.log(3.5), AggregationFieldWorkOp.elementEfficiency(2500.0), 1.0E-9);
     }
 
     @Test

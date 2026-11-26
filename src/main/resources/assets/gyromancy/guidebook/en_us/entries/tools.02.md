@@ -1,18 +1,20 @@
-# Stamp
+# Arcane Stamp
 
 ## Making and Using a Stamp
 
-A stamp can draw the rune carved upon it in a single impression.
+The stamp is the one tool you actually have to carve yourself. Do not groan about it; wait until you need to draw ten Fire runes in a row, and you will see what a stamp is worth.
 
-While drawing: left-click to stamp, right-click to erase. Press R to rotate by 45° (hold Shift to rotate the other way); Shift + scroll resizes the stamp.
+`Shift + right-click` while holding a stamp to carve its face: left-click to engrave, right-click to erase, hold `Shift` while dragging to pan or zoom, and press **`R`** to rotate by 45 degrees.
 
-The stamp size and the pen thickness are stored per character and survive logging out.
+Once carved, use the stamp on a wall or canvas to press the whole pattern down at once. Press **`R`** to rotate (`Shift + R` to reverse) and `Shift + scroll` to resize.
+
+(Mel: stamps do not pull color from an ink bottle. Every stroke they leave naturally carries a faint trace of all nine elements, which makes them wonderfully handy for fiddly corner glyphs.)
 
 <!-- page -->
 
-# Stamp Recipe
+## Stamp Blueprint
 
-The following materials are required. The copper ring must be carved separately so that ink can be held within its grooves:
+Assembly calls for one carved copper ring containing a single outer circle around ${symbol.gyromancy.split}, ${symbol.gyromancy.earth}, and two ${symbol.gyromancy.fix} runes so the grooves hold their charge. Old Godric.
 
 :::recipe gyromancy:stamp
 :::

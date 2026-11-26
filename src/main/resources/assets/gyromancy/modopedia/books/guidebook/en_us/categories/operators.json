@@ -1,6 +1,14 @@
 {
   "title": "Effects",
-  "entries": ["operators.01"],
+  "entries": [
+    "operators.01",
+    "arrays.05",
+    "modifiers.placement",
+    "modifiers.loop",
+    "modifiers.shape",
+    "modifiers.wireless",
+    "vector/menu"
+  ],
   "display_front_page": true,
   "sort_num": 4
 }

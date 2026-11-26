@@ -1,1 +1,11 @@
-{"title":"Modifier Arrays and Their Scope","pages":[{"type":"gyromancy:markdown","file":"gyromancy:guidebook/en_us/entries/arrays.05.md","padding":2,"gap":3}]}
+{
+  "title": "Momentum Modifier",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/arrays.05.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

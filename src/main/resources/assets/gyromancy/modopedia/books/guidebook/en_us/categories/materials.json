@@ -1,6 +1,9 @@
 {
   "title": "Preparation",
-  "entries": ["materials.01"],
+  "entries": [
+    "materials.01",
+    "materials.02"
+  ],
   "display_front_page": true,
   "sort_num": 1
 }

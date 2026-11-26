@@ -1,12 +1,12 @@
 {
-  "title": "符文簇",
+  "title": "向量簇",
   "pages": [
     {
       "components": [
         {
           "type": "modopedia:text",
           "width": 96,
-          "text": "$(b)符文簇$(/b)\n\n$(gyromancy:link:entry:vector/add)加$(/gyromancy:link)\n$(gyromancy:link:entry:vector/normal)源$(/gyromancy:link)\n$(gyromancy:link:entry:vector/rotation)角度$(/gyromancy:link)\n$(gyromancy:link:entry:vector/spining)旋转$(/gyromancy:link)"
+          "text": "$(b)向量簇$(/b)\n\n$(gyromancy:link:entry:vector/add)方向、初速与缩放$(/gyromancy:link)\n$(gyromancy:link:entry:vector/normal)法阵法线与速率$(/gyromancy:link)\n$(gyromancy:link:entry:vector/rotation)定角旋转$(/gyromancy:link)\n$(gyromancy:link:entry:vector/spining)持续旋转$(/gyromancy:link)\n$(gyromancy:link:entry:vector/gravity)重力向量$(/gyromancy:link)"
         }
       ]
     }

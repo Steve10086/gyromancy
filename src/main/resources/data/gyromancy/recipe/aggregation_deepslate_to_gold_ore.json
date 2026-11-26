@@ -1,0 +1,7 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:deepslate",
+  "catalyst": "gyromancy:gold_crystal",
+  "output": "minecraft:deepslate_gold_ore",
+  "duration": 2000
+}
