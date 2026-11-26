@@ -40,10 +40,11 @@ class LightSwordLogicTest {
     }
 
     @Test
-    void facingAlwaysProducesExactlyOneBlockPerTickMotion() {
+    void facingAlwaysProducesFixedSpeedMotion() {
         for (Vec3 facing : new Vec3[]{new Vec3(5, -2, 9), new Vec3(0, 1, 0),
                 Vec3.ZERO, new Vec3(Double.NaN, 0, 0)}) {
-            assertEquals(1, LightSwordLogic.direction(facing).scale(LightSwordLogic.SPEED).length(), 1E-12);
+            assertEquals(LightSwordLogic.SPEED,
+                    LightSwordLogic.direction(facing).scale(LightSwordLogic.SPEED).length(), 1E-12);
         }
     }
 
