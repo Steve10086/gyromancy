@@ -1,0 +1,7 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:deepslate",
+  "catalyst": "gyromancy:earth_crystal_seed",
+  "output": "gyromancy:earth_crystal_ore",
+  "duration": 600
+}

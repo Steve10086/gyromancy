@@ -63,6 +63,11 @@ public final class FactorySchemas {
             entry("light_sword", schema(
                     rune("star", "star", 1, 1),
                     rune("motion", "motion", 1, 1))),
+            entry("aggregation_field", schema(
+                    rune("earth", "earth", 1, 1),
+                    rune("drain", "drain", 1, 1),
+                    rune("engaging", "engaging", 0, MANY),
+                    compiled("shape", ShapeOp.class, 1, 1))),
             entry("wind_field", schema(
                     rune("wind", "wind", 1, 1),
                     rune("split", "split", 1, 1),

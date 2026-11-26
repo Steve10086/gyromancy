@@ -6,6 +6,8 @@
     "gyromancy:wind_crystal",
     "gyromancy:earth_crystal",
     "gyromancy:light_crystal",
-    "gyromancy:dark_crystal"
+    "gyromancy:dark_crystal",
+    "gyromancy:earth_crystal_ore",
+    "gyromancy:earth_crystal_seed"
   ]
 }

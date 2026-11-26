@@ -6,6 +6,7 @@ import com.astune.gyromancy.client.entity.HugeFireballRenderer;
 import com.astune.gyromancy.client.entity.ManaballRenderer;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.WaterBallRenderer;
+import com.astune.gyromancy.client.entity.AggregationFieldRenderer;
 import com.astune.gyromancy.client.entity.WindFieldRenderer;
 import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.canvas.CanvasEntityRenderer;
@@ -123,6 +124,7 @@ public final class ClientSetup {
         event.registerEntityRenderer(ModEntities.TORNADO_BALL.get(), context ->
                 new ElementBallRenderer<>(context, TORNADO_FX, 0xFFB8F8FF));
         event.registerEntityRenderer(ModEntities.WIND_FIELD.get(), WindFieldRenderer::new);
+        event.registerEntityRenderer(ModEntities.AGGREGATION_FIELD.get(), AggregationFieldRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHT_SWORD.get(), LightSwordRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS.get(), CanvasEntityRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS_PROJECTION.get(), CanvasEntityRenderer::new);

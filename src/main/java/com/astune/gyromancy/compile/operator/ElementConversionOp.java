@@ -2,6 +2,7 @@ package com.astune.gyromancy.compile.operator;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.element.ElementType;
+import com.astune.gyromancy.entity.field.MagicFieldEntity;
 import com.astune.gyromancy.util.MagicBallGeometry;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -55,7 +56,9 @@ public final class ElementConversionOp extends OnEntityTickOp {
     public void onEntityTick(EntityTickContext ctx) {
         if (ctx.isClientSide() || !ctx.isFullyGrown() || interval <= 0 || ctx.tickCount() % interval != 0) return;
 
-        List<BlockPos> positions = MagicBallGeometry.containedPositions(ctx.position(), ctx.targetSize());
+        List<BlockPos> positions = ctx.owner() instanceof MagicFieldEntity field
+                ? field.listInside()
+                : MagicBallGeometry.containedPositions(ctx.position(), ctx.targetSize());
         if (positions.isEmpty()) return;
 
         double convertedElement = drainMana(ctx, positions);

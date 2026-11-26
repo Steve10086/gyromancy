@@ -1,0 +1,7 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:dirt",
+  "catalyst": "minecraft:stone",
+  "output": "minecraft:stone",
+  "duration": 300
+}

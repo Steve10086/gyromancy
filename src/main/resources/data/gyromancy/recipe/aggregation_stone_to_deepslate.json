@@ -1,0 +1,7 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:stone",
+  "catalyst": "minecraft:deepslate",
+  "output": "minecraft:deepslate",
+  "duration": 400
+}

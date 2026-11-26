@@ -33,6 +33,13 @@
 | 符文雕刻台 | `gyromancy:rune_carving_table` | [rune_carving_table.json](../../../src/main/resources/data/gyromancy/recipe/rune_carving_table.json) | 当前版本缺少方块战利品表（破坏不掉落） |
 | 奥术印章 | `gyromancy:stamp` | [stamp.json](../../../src/main/resources/data/gyromancy/recipe/stamp.json) | 需 1 个指定雕刻铜环，雕刻结构见《雕刻》第四节 |
 | 法杖 | `gyromancy:wand` | [wand.json](../../../src/main/resources/data/gyromancy/recipe/wand.json) | 需 4 个指定雕刻铜环（两种各 2 个），雕刻结构见《雕刻》第四节 |
+| 土元素晶种 | `gyromancy:earth_crystal_seed` | [earth_crystal_seed.json](../../../src/main/resources/data/gyromancy/recipe/earth_crystal_seed.json) | 土元素结晶粉 + 沙子（`#minecraft:sand`）无序 1+1；挖掘掉落土元素结晶粉（精准采集掉落自身），见 [earth_crystal_seed.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/earth_crystal_seed.json) |
+
+### 土元素结晶原矿（`gyromancy:earth_crystal_ore`）
+
+- **自然生成**：在主世界（`#minecraft:is_overworld`）以与原版金矿相同的概率与高度分布自然生成（主层 −64 至 32 梯形分布、每区块 4 脉；深层 −64 至 −48 均匀分布、每区块 0–1 脉；单脉规模 9，暴露空气丢弃率 0.5），见 [earth_crystal_ore.json（结构）](../../../src/main/resources/data/gyromancy/worldgen/configured_feature/earth_crystal_ore.json)、[earth_crystal_ore.json（主层）](../../../src/main/resources/data/gyromancy/worldgen/placed_feature/earth_crystal_ore.json)、[earth_crystal_ore_lower.json（深层）](../../../src/main/resources/data/gyromancy/worldgen/placed_feature/earth_crystal_ore_lower.json) 与 [earth_crystal_ore.json（群系修饰）](../../../src/main/resources/data/gyromancy/neoforge/biome_modifier/earth_crystal_ore.json)。
+- **聚合再生**：也可在聚合术（`gyromancy:aggregation_field`）中以土元素晶种催化深板岩转化得到，见《聚合术》。
+- **开采掉落**：需铁镐及以上工具采集；挖掘掉落**土元素结晶粉**（`gyromancy:earth_crystal_powder`，受时运影响，精准采集掉落原矿自身），见 [earth_crystal_ore.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/earth_crystal_ore.json)。
 
 注：**元素共鸣眼镜（`gyromancy:element_resonance_glasses`）**与**法阵配置器（`gyromancy:array_configurator`）**当前版本无生存合成配方与战利品来源（仅创造模式或指令获取）；**创造模式墨水（`gyromancy:creative_ink`）**、**创造法杖（`gyromancy:creative_wand`）**与**调试笔刷（`gyromancy:debug_brush`）**为创造/调试物品。
 

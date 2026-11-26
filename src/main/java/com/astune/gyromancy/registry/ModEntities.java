@@ -9,6 +9,7 @@ import com.astune.gyromancy.entity.ball.WaterBallEntity;
 import com.astune.gyromancy.entity.ball.IceBallEntity;
 import com.astune.gyromancy.entity.ball.DryBallEntity;
 import com.astune.gyromancy.entity.ball.TornadoBallEntity;
+import com.astune.gyromancy.entity.field.AggregationFieldEntity;
 import com.astune.gyromancy.entity.field.WindFieldEntity;
 import com.astune.gyromancy.entity.projectile.LightSwordEntity;
 import com.astune.gyromancy.canvas.CanvasEntity;
@@ -84,6 +85,14 @@ public final class ModEntities {
                     .updateInterval(1)
                     .clientTrackingRange(64)
                     .build(Gyromancy.MODID + ":wind_field"));
+
+    public static final Supplier<EntityType<AggregationFieldEntity>> AGGREGATION_FIELD =
+            ENTITIES.register("aggregation_field", () -> EntityType.Builder
+                    .<AggregationFieldEntity>of(AggregationFieldEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F)
+                    .updateInterval(1)
+                    .clientTrackingRange(64)
+                    .build(Gyromancy.MODID + ":aggregation_field"));
 
     public static final Supplier<EntityType<CanvasEntity>> CANVAS =
             ENTITIES.register("canvas", () -> EntityType.Builder

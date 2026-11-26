@@ -31,6 +31,7 @@
 | 投射物：照明 | `zh_cn/projectiles_illumination.md` |
 | 光剑 | `zh_cn/effects_light_sword.md` |
 | 风场 | `zh_cn/effects_wind_field.md` |
+| 聚合术（土元素场与聚合配方） | `zh_cn/effects_aggregation_field.md` |
 | 其他效果（粉碎术、丢弃触发、旋转） | `zh_cn/effects_other.md` |
 | 修饰：放置发射 | `zh_cn/modifier_placement.md` |
 | 修饰：投影 | `zh_cn/modifier_projection.md` |

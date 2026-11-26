@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "gyromancy:earth_crystal_ore",
+    "gyromancy:earth_crystal_ore_lower"
+  ],
+  "step": "underground_ores"
+}

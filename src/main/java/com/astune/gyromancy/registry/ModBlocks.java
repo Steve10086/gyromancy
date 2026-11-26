@@ -50,6 +50,24 @@ public final class ModBlocks {
     public static final DeferredBlock<CrystalBlock> DARK_CRYSTAL =
             BLOCKS.register("dark_crystal", CrystalBlock::dark);
 
+    /** Naturally generated & aggregation-grown ore that drops earth crystal powder. */
+    public static final DeferredBlock<Block> EARTH_CRYSTAL_ORE =
+            BLOCKS.register("earth_crystal_ore", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.STONE)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .requiresCorrectToolForDrops()
+                    .strength(3.0F, 3.0F)
+                    .sound(SoundType.STONE)));
+
+    /** Catalyst block crafted from earth crystal powder and sand; drops powder when mined. */
+    public static final DeferredBlock<Block> EARTH_CRYSTAL_SEED =
+            BLOCKS.register("earth_crystal_seed", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.DIRT)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .requiresCorrectToolForDrops()
+                    .strength(2.0F, 3.0F)
+                    .sound(SoundType.AMETHYST)));
+
     /** River silver tree log; carries tip and natural-growth states. */
     public static final DeferredBlock<SilverLogBlock> SILVER_LOG =
             BLOCKS.register("silver_log", SilverLogBlock::new);

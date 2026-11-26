@@ -50,6 +50,6 @@
 编写正式引导时，以下内容在当前版本**不可通过纯生存流程获取或触发**，不应写成可正常合成/游玩的生存路径：
 
 - **无生存获取途径的物品**：**元素共鸣眼镜**（`gyromancy:element_resonance_glasses`）、**法阵配置器**（`gyromancy:array_configurator`）目前无合成配方与战利品来源（仅创造模式/指令）。
-- **无产出法术的结晶**：**土元素结晶**（`gyromancy:earth_crystal`）与**暗元素结晶**（`gyromancy:dark_crystal`）当前没有任何法术能生成，对应的土魔墨/暗魔墨也因此无法在纯生存中获得。
+- **无产出法术的结晶**：**暗元素结晶**（`gyromancy:dark_crystal`）当前没有任何法术或矿石能生成，对应的暗魔墨也因此无法在纯生存中获得。（土元素结晶现已可通过自然生成/聚合术产出的**土元素结晶原矿**挖掘得粉，并在土元素浓度 ≥ 1000 的火球熔炼中制得。）
 - **未启用的符文**：**暗**（`gyromancy:dark`）与**禁**（`gyromancy:eliminate`）当前未被任何已注册法术使用。
 - **方块标签与战利品表**：元素扩散阻挡标签（`gyromancy:blocks_element_flow`）默认为空；符文雕刻台（`gyromancy:rune_carving_table`）当前缺少破坏掉落表。

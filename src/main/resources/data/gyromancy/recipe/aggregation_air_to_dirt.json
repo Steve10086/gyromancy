@@ -1,0 +1,6 @@
+{
+  "type": "gyromancy:aggregation",
+  "input": "minecraft:air",
+  "output": "minecraft:dirt",
+  "duration": 200
+}

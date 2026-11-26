@@ -1,0 +1,17 @@
+{
+  "type": "gyromancy:smelt",
+  "ingredient": {
+    "item": "gyromancy:earth_crystal_powder"
+  },
+  "result": {
+    "id": "gyromancy:earth_crystal",
+    "count": 1
+  },
+  "cooking_time": 200,
+  "element_ranges": [
+    {
+      "element": "earth",
+      "min": 1000
+    }
+  ]
+}

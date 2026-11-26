@@ -102,7 +102,7 @@
 | --- | --- |
 | 通用默认（未特别声明的修饰/算子，以及魔力弹 `gyromancy:mana_projectile`） | 10 点魔力 |
 | 投射物：火球（`gyromancy:fireball`）、水球（`gyromancy:water_projectile`）、龙卷（`gyromancy:tornado_projectile`）、照明（`gyromancy:illumination`） | 20 点对应主元素（替代默认的 10 点魔力） |
-| 场类与独立效果：风场（`gyromancy:wind_field`）、粉碎术（`gyromancy:crush`）、光剑（`gyromancy:light_sword`） | 20 点对应主元素（风 / 土 / 光，替代默认的 10 点魔力） |
+| 场类与独立效果：风场（`gyromancy:wind_field`）、聚合术（`gyromancy:aggregation_field`）、粉碎术（`gyromancy:crush`）、光剑（`gyromancy:light_sword`） | 20 点对应主元素（风 / 土 / 光，替代默认的 10 点魔力） |
 | 散布修饰（`gyromancy:spacing`） | 10 + 10 × 数量 点魔力 |
 | 秘文数值节点（`gyromancy:secret_text`） | 0 |
 

@@ -17,7 +17,7 @@
 | 火 | `gyromancy:fire` | 否 | `FF8888` | 火球（`gyromancy:fireball`） |
 | 水 | `gyromancy:water` | 否 | `8888FF` | 水球（`gyromancy:water_projectile`） |
 | 风 | `gyromancy:wind` | 是 | `88FFFF` | 龙卷（`gyromancy:tornado_projectile`）、风场（`gyromancy:wind_field`） |
-| 土 | `gyromancy:earth` | 否 | `8B4513` | 粉碎（`gyromancy:crush`，需同时带反符文） |
+| 土 | `gyromancy:earth` | 否 | `8B4513` | 粉碎（`gyromancy:crush`，需同时带反符文）、聚合术（`gyromancy:aggregation_field`，需同时带旋符文与唯一形状子结构） |
 | 魔力 | `gyromancy:mana` | 否 | `9D7AA7` | 魔力弹（`gyromancy:mana_projectile`） |
 | 光（星） | `gyromancy:star` | 是 | `FFFF88` | 照明（`gyromancy:illumination`）、光剑（`gyromancy:light_sword`，需同时带动量符文）、投影（`gyromancy:projection`，需同时带裂符文） |
 | 空间 | `gyromancy:space` | 否 | `7AA7FF` | 无线（`gyromancy:wireless`）、重力向量（`gyromancy:vector_gravity`） |
@@ -38,7 +38,7 @@
 | 固 | `gyromancy:fix` | 固定；火球、水球、照明的修饰；形状与散布的中心符文 |
 | 裂 | `gyromancy:split` | 分裂；投影、放置发射、形状、风场的核心/参数符文 |
 | 魔 | `gyromancy:engaging` | 接触；火球、水球、龙卷、照明的转化修饰；接触修饰与法阵法线/速率向量 |
-| 旋 | `gyromancy:drain` | 旋转；旋转效果、动量与定角旋转向量的参数 |
+| 旋 | `gyromancy:drain` | 旋转；聚合术的必需符文；旋转效果、动量与定角旋转向量的参数 |
 | 曲 | `gyromancy:curl` | 弯曲；速率向量与定角旋转向量的参数 |
 | 轮 | `gyromancy:loop` | 循环；循环修饰、放置发射、动量与旋转向量的参数 |
 | 动量 | `gyromancy:motion` | 动量；动量修饰与光剑的必需符文 |

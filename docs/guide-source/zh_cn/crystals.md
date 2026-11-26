@@ -10,7 +10,7 @@
 | 水元素结晶 | 水球在其覆盖范围内生长（见《投射物：水球》）。 |
 | 风元素结晶 | 龙卷在其覆盖范围内生长（见《投射物：龙卷》）。 |
 | 光元素结晶 | 光剑的掉落。光剑在寿命结束时仍嵌在完好的方块上，有概率掉落一个光元素结晶（见《光剑》第五节）。 |
-| 土元素结晶 | 没有任何法术生成土元素结晶。 |
+| 土元素结晶 | `gyromancy:earth_crystal`：先由自然生成或聚合术转化的**土元素结晶原矿**（`gyromancy:earth_crystal_ore`）挖掘获得**土元素结晶粉**（`gyromancy:earth_crystal_powder`），再通过火球专用熔炼配方（`gyromancy:smelt`，要求平均土元素浓度 ≥ 1000，见 [smelt_earth_crystal.json](../../../src/main/resources/data/gyromancy/recipe/smelt_earth_crystal.json)）熔炼成土元素结晶（见《投射物：火球》第六节与《聚合术》）。 |
 | 暗元素结晶 | 没有任何法术生成暗元素结晶。 |
 
 ## 二、结晶的生长

@@ -109,6 +109,12 @@ public final class ModItems {
     public static final DeferredItem<Item> DARK_CRYSTAL = ITEMS.register(
             "dark_crystal", () -> new Item(new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> EARTH_CRYSTAL_ORE = ITEMS.register(
+            "earth_crystal_ore", () -> new BlockItem(ModBlocks.EARTH_CRYSTAL_ORE.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> EARTH_CRYSTAL_SEED = ITEMS.register(
+            "earth_crystal_seed", () -> new BlockItem(ModBlocks.EARTH_CRYSTAL_SEED.get(), new Item.Properties()));
+
     /** Placeable silver tree log. */
     public static final DeferredItem<BlockItem> SILVER_LOG = ITEMS.register(
             "silver_log", () -> new BlockItem(ModBlocks.SILVER_LOG.get(), new Item.Properties()));
