@@ -249,10 +249,6 @@ dependencies {
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    // ── ONNX Runtime for ML inference ──
-    jarJar(implementation('com.microsoft.onnxruntime:onnxruntime:1.18.0'))
-    additionalRuntimeClasspath 'com.microsoft.onnxruntime:onnxruntime:1.18.0'
-
     // For more info:
     // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
     // http://www.gradle.org/docs/current/userguide/dependency_management.html

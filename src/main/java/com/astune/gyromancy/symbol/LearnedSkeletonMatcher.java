@@ -1,9 +1,5 @@
 package com.astune.gyromancy.symbol;
 
-import ai.onnxruntime.OnnxTensor;
-import ai.onnxruntime.OrtEnvironment;
-import ai.onnxruntime.OrtException;
-import ai.onnxruntime.OrtSession;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.util.GeometryPreprocessUtils;
 import com.astune.gyromancy.util.GeometryPreprocessUtils.SkelEdge;
@@ -13,7 +9,6 @@ import com.google.gson.Gson;
 import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
-import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,45 +31,23 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
     private static final int PATCH = 13;
     private static final ResourceLocation LEGACY_OUTER_CIRCLE = CircleOuterSymbol.INSTANCE.id();
 
-    private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
-    private final OrtSession branch, encoder, edgeCost, verifier;
+    private final LearnedSkeletonNet net;
     private final Config config;
     private final Map<ResourceLocation, Cached> cache = new HashMap<>();
 
-    private LearnedSkeletonMatcher() throws IOException, OrtException {
+    private LearnedSkeletonMatcher() throws IOException {
         this(null);
     }
 
-    private LearnedSkeletonMatcher(Path overrides) throws IOException, OrtException {
+    private LearnedSkeletonMatcher(Path overrides) throws IOException {
         config = new Gson().fromJson(new String(resource("config.json", overrides), StandardCharsets.UTF_8), Config.class);
         if (config == null || !(config.branch_low() < config.branch_high())) throw new IOException("Invalid learned skeleton config");
-        var opened = new ArrayList<OrtSession>();
-        try (var options = new OrtSession.SessionOptions()) {
-            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
-            options.setIntraOpNumThreads(1);
-            options.setInterOpNumThreads(1);
-            for (String name : List.of("branch.onnx", "edge_encoder.onnx", "edge_cost.onnx", "verifier.onnx"))
-                opened.add(environment.createSession(resource(name, overrides), options));
-        } catch (IOException | OrtException | RuntimeException e) {
-            for (var session : opened) {
-                try { session.close(); } catch (OrtException closeError) { e.addSuppressed(closeError); }
-            }
-            throw e;
-        }
-        branch = opened.get(0); encoder = opened.get(1); edgeCost = opened.get(2); verifier = opened.get(3);
+        net = new LearnedSkeletonNet(resource("weights.bin", overrides));
     }
 
     @Override
-    public void close() throws OrtException {
-        OrtException failure = null;
-        for (var session : List.of(verifier, edgeCost, encoder, branch)) {
-            try { session.close(); }
-            catch (OrtException e) {
-                if (failure == null) failure = e;
-                else failure.addSuppressed(e);
-            }
-        }
-        if (failure != null) throw failure;
+    public void close() {
+        // Pure-Java weights hold no native resources.
     }
 
     static List<SkeletonMatcher.Match> recognize(int[][] raw, SkeletonMatcher registry) {
@@ -100,7 +73,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
                         best != null && best.alternate(), ratings.size(), (System.nanoTime() - start) / 1_000_000.);
             }
             return matches;
-        } catch (OrtException | RuntimeException e) {
+        } catch (RuntimeException e) {
             Gyromancy.LOGGER.warn("[LearnedSkeleton] Rune inference failed", e);
             return List.of();
         }
@@ -124,21 +97,20 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         private static LearnedSkeletonMatcher load() {
             try {
                 return new LearnedSkeletonMatcher();
-            } catch (IOException | OrtException | RuntimeException | LinkageError e) {
+            } catch (IOException | RuntimeException | LinkageError e) {
                 Gyromancy.LOGGER.error("[LearnedSkeleton] Could not load rune models", e);
                 return null;
             }
         }
     }
 
-    static LearnedSkeletonMatcher openForTest() throws IOException, OrtException { return new LearnedSkeletonMatcher(); }
-    static LearnedSkeletonMatcher openForTest(Path overrides) throws IOException, OrtException {
+    static LearnedSkeletonMatcher openForTest() throws IOException { return new LearnedSkeletonMatcher(); }
+    static LearnedSkeletonMatcher openForTest(Path overrides) throws IOException {
         return new LearnedSkeletonMatcher(overrides);
     }
 
     record Rated(ResourceLocation id, boolean alternate, float rotation, float balanced, float strict) {}
     private record Config(double branch_low, double branch_high) {}
-    private record Tensor(float[] data, long... shape) {}
     private record Hypothesis(SkeletonMatcher.SkeletonStats stats, Graph graph, float[] tokens) {}
     private record Trace(SkeletonMatcher.SkeletonStats primary, int[][] cropped, List<SkelNode> nodes,
                          List<SkelEdge> edges, int x0, int y0, int scale, boolean reliableFrame) {}
@@ -159,31 +131,11 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         }
     }
 
-    private float[] run(OrtSession model, Map<String, Tensor> args) throws OrtException {
-        Map<String, OnnxTensor> feed = new HashMap<>();
-        try {
-            for (var entry : args.entrySet()) {
-                var t = entry.getValue();
-                feed.put(entry.getKey(), OnnxTensor.createTensor(environment, FloatBuffer.wrap(t.data), t.shape));
-            }
-            try (var result = model.run(feed)) {
-                var buffer = ((OnnxTensor) result.get(0)).getFloatBuffer();
-                float[] values = new float[buffer.remaining()];
-                buffer.get(values);
-                return values;
-            }
-        } finally {
-            feed.values().forEach(OnnxTensor::close);
-        }
-    }
-
-    private Hypothesis hypothesis(SkeletonMatcher.SkeletonStats stats, int x, int y, int k) throws OrtException {
+    private Hypothesis hypothesis(SkeletonMatcher.SkeletonStats stats, int x, int y, int k) {
         Graph graph = graph(stats, x, y, k);
         int n = stats.edges();
         var features = edgeInput(graph);
-        float[] tokens = n == 0 ? new float[0] : run(encoder, Map.of(
-                "paths", new Tensor(features.paths(), n, 2, 8, SAMPLES),
-                "context", new Tensor(features.context(), n, 2, 23)));
+        float[] tokens = n == 0 ? new float[0] : net.runEncoder(features.paths(), features.context(), n);
         return new Hypothesis(stats, graph, tokens);
     }
 
@@ -212,7 +164,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         return new Trace(primary, cropped, nodes, edges, x0, y0, k, reliableFrame);
     }
 
-    private Frame encodeTrace(int[][] raw, Trace input) throws OrtException {
+    private Frame encodeTrace(int[][] raw, Trace input) {
         if (input == null) return null;
         Hypothesis primary = hypothesis(input.primary, input.x0, input.y0, input.scale);
         Hypothesis alternate = input.reliableFrame
@@ -230,7 +182,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
     }
 
     private Hypothesis branchVariant(int[][] raw, int[][] cropped, List<SkelNode> nodes, List<SkelEdge> edges,
-                                     int x0, int y0, int k) throws OrtException {
+                                     int x0, int y0, int k) {
         int[] degree = new int[nodes.size()];
         List<BranchOption> options = new ArrayList<>();
         for (var edge : edges) { degree[edge.from()]++; degree[edge.to()]++; }
@@ -275,7 +227,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
                 x[base+PATCH*PATCH] = (float) Math.rint(255 * bilinear(trace, p.x()*k-.5, p.y()*k-.5));
             }
         }
-        float[] logits = run(branch, Map.of("patch", new Tensor(x,count,2,PATCH,PATCH), "geometry", new Tensor(g,count,11)));
+        float[] logits = net.runBranch(x, g, count);
         Set<Integer> keep = new HashSet<>(), remove = new HashSet<>();
         for (int i = 0; i < count; i++) {
             BranchOption b = options.get(i);
@@ -301,14 +253,14 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         return selected;
     }
 
-    private Candidate candidate(ResourceLocation id, Hypothesis t, Hypothesis q, boolean alt) throws OrtException {
+    private Candidate candidate(ResourceLocation id, Hypothesis t, Hypothesis q, boolean alt) {
         if (!SkeletonMatcher.passesHardLayers(t.stats,q.stats)) return null;
         var live = SkeletonMatcher.survivingEdges(t.stats,q.stats);
         int n = live.template().size(), m = live.input().size();
         double[][] cost = new double[n][m];
         if (n > 0 && m > 0) {
-            float[] cells = run(edgeCost, Map.of("template", new Tensor(chooseTokens(t.tokens,live.template()),n,2,80),
-                    "query", new Tensor(chooseTokens(q.tokens,live.input()),m,2,80)));
+            float[] cells = net.runEdgeCost(chooseTokens(t.tokens, live.template()), n,
+                    chooseTokens(q.tokens, live.input()), m);
             for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) cost[i][j] = cells[i*m+j];
         }
         int[] match = SkeletonMatcher.assignEdges(t.stats, q.stats, live, cost);
@@ -340,7 +292,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         return sum;
     }
 
-    private synchronized Frame template(ResourceLocation id, int[][] raw) throws OrtException {
+    private synchronized Frame template(ResourceLocation id, int[][] raw) {
         int hash = Arrays.deepHashCode(raw);
         Cached entry = cache.get(id);
         if (entry != null && entry.hash == hash) return entry.frame;
@@ -355,11 +307,11 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         return true;
     }
 
-    List<Candidate> candidates(int[][] raw, Map<ResourceLocation, int[][]> templates) throws OrtException {
+    List<Candidate> candidates(int[][] raw, Map<ResourceLocation, int[][]> templates) {
         return candidates(encodeTrace(raw, trace(raw)), templates);
     }
 
-    private List<Candidate> candidates(Frame q, Map<ResourceLocation, int[][]> templates) throws OrtException {
+    private List<Candidate> candidates(Frame q, Map<ResourceLocation, int[][]> templates) {
         if (q == null) return List.of();
         var primary = new ArrayList<Candidate>();
         var alternates = new ArrayList<Candidate>();
@@ -378,11 +330,11 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
         return primary;
     }
 
-    List<Rated> evaluate(int[][] raw, Map<ResourceLocation, int[][]> templates) throws OrtException {
+    List<Rated> evaluate(int[][] raw, Map<ResourceLocation, int[][]> templates) {
         return rate(candidates(raw, templates));
     }
 
-    List<Rated> rate(List<Candidate> candidates) throws OrtException {
+    List<Rated> rate(List<Candidate> candidates) {
         int count = candidates.size();
         if (count == 0) return List.of();
         int n = candidates.stream().mapToInt(r -> r.input.size()).max().orElseThrow();
@@ -397,8 +349,7 @@ public final class LearnedSkeletonMatcher implements AutoCloseable {
             for (int side = 0; side < 2; side++) for (int j = 0; j < size; j++)
                 System.arraycopy(c.input.links(), (side*size+j)*size, links, (i*2*n+side*n+j)*n, size);
         }
-        float[] values = run(verifier, Map.of("info",new Tensor(info,count,11), "edges",new Tensor(nodes,count,n,FEATURES),
-                "links",new Tensor(links,count,2,n,n),"mask",new Tensor(mask,count,n)));
+        float[] values = net.runVerifier(info, nodes, links, mask, count, n);
         List<Rated> out = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             var c = candidates.get(i);
