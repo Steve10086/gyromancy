@@ -193,6 +193,7 @@ public final class FactorySchemas {
             entry("engaging", schema(
                     rune("engaging", "engaging", 1, 1),
                     rune("revert", "revert", 0, MANY),
+                    secretText("scale", 0, MANY),
                     position("positions", 0, MANY)))
     );
 

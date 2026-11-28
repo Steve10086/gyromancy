@@ -8,8 +8,12 @@ public record SpacingFactoryBinding(
         ShapeOp shape,
         VectorOp vector,
         long quantity,
-        boolean reverted
+        boolean reverted,
+        boolean uniform
 ) {
+    public SpacingFactoryBinding(ShapeOp shape, VectorOp vector, long quantity, boolean reverted) {
+        this(shape, vector, quantity, reverted, false);
+    }
     public boolean hasShape() {
         return shape != null;
     }

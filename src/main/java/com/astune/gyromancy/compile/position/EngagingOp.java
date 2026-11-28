@@ -67,7 +67,7 @@ public final class EngagingOp extends PositionOp {
                 List<Integer> positionIndices = indicesOf(resolved, positions);
                 return new CompileResult.Success<>(new EngagingOp(
                         boundary, matchedInputs, resolved,
-                        arguments.has("revert"), innerPositions, positionIndices, null));
+                        arguments.has("revert"), PositionOp.secretScale(arguments), innerPositions, positionIndices, null));
             });
 
     private static List<Integer> indicesOf(List<OpInput> inputs, List<OpInput.Op> targets) {
@@ -87,17 +87,19 @@ public final class EngagingOp extends PositionOp {
 
     private final List<OpInput> matchedInputs;
     private final boolean reverted;
+    private final double weight;
     private final List<PositionOp> positions;
     private final List<Integer> positionIndices;
     private final PositionOp inner;
 
     private EngagingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
-                       List<OpInput> inputs, boolean reverted,
+                       List<OpInput> inputs, boolean reverted, double weight,
                        List<PositionOp> positions, List<Integer> positionIndices,
                        PositionOp inner) {
         super(ID, boundary, inputs, SymbolCatalog.glyphColorFor(ENGAGING_SYMBOL));
         this.matchedInputs = List.copyOf(matchedInputs);
         this.reverted = reverted;
+        this.weight = weight;
         this.positions = List.copyOf(positions);
         this.positionIndices = List.copyOf(positionIndices);
         this.inner = inner;
@@ -108,9 +110,10 @@ public final class EngagingOp extends PositionOp {
                     .forGetter(op -> PositionOpSerialization.encode(op.inner)
                             .orElseThrow(() -> new IllegalStateException(
                                     "EngagingOp has no serializable inner position"))),
-            Codec.BOOL.optionalFieldOf("reverted", false).forGetter(op -> op.reverted)
-    ).apply(instance, (serialized, reverted) -> new EngagingOp(
-            null, List.of(), List.of(), reverted, List.of(), List.of(),
+            Codec.BOOL.optionalFieldOf("reverted", false).forGetter(op -> op.reverted),
+            Codec.DOUBLE.optionalFieldOf("weight", 1.0).forGetter(op -> op.weight)
+    ).apply(instance, (serialized, reverted, weight) -> new EngagingOp(
+            null, List.of(), List.of(), reverted, weight, List.of(), List.of(),
             PositionOpSerialization.decode(serialized))));
 
     /**
@@ -126,27 +129,52 @@ public final class EngagingOp extends PositionOp {
             for (PositionOp nested : position.instantiate(activationContext)) {
                 List<OpInput> wrapped = List.of(new OpInput.Op(nested));
                 instances.add(new EngagingOp(boundary(), matchedInputs, wrapped,
-                        reverted, List.of(nested), List.of(0), nested));
+                        reverted, weight, List.of(nested), List.of(0), nested));
             }
         }
         return List.copyOf(instances);
     }
 
     @Override
+    public boolean contributesDirection() {
+        return true;
+    }
+
+    @Override
+    public Optional<Vec3> initialPosition(PositionContext context) {
+        return inner == null ? Optional.empty() : inner.initialPosition(context);
+    }
+
+    @Override
+    public boolean containsPoint(Vec3 point, PositionContext context, Vec3 extraOffset) {
+        if (inner != null) return inner.containsPoint(point, context, extraOffset);
+        for (PositionOp position : positions) {
+            if (position.containsPoint(point, context, extraOffset)) return true;
+        }
+        return false;
+    }
+
+    @Override
     protected Optional<PositionValue> providePosition(PositionContext context) {
         if (inner == null) return Optional.empty();
         PositionContext effective = context == null ? PositionContext.EMPTY : context;
-        Vec3 direction = direction(effective);
-        return inner.provide(effective)
-                .map(value -> new PositionValue(value.position(), direction))
-                .or(() -> Optional.of(new PositionValue(effective.ownerPosition(), direction)));
+        Vec3 delta = direction(effective);
+        Optional<PositionValue> innerValue = inner.provide(effective);
+        if (innerValue.isPresent()) {
+            PositionValue value = innerValue.get();
+            Vec3 combined = inner.contributesDirection()
+                    ? value.direction().add(delta) : delta;
+            return Optional.of(new PositionValue(value.position(), combined));
+        }
+        return Optional.of(new PositionValue(effective.ownerPosition(), delta));
     }
 
     private Vec3 direction(PositionContext context) {
         Vec3 facing = unit(reference(context).frame().normal());
         if (facing.lengthSqr() < 1.0E-8) facing = unit(context.facing());
         if (facing.lengthSqr() < 1.0E-8) facing = new Vec3(0.0, 0.0, 1.0);
-        return reverted ? facing.scale(-1.0) : facing;
+        Vec3 scaled = facing.scale(weight);
+        return reverted ? scaled.scale(-1.0) : scaled;
     }
 
     @Override
@@ -160,7 +188,7 @@ public final class EngagingOp extends PositionOp {
             }
             resolved.add(position);
         }
-        return new EngagingOp(boundary(), matchedInputs, inputs, reverted,
+        return new EngagingOp(boundary(), matchedInputs, inputs, reverted, weight,
                 resolved, positionIndices, inner);
     }
 

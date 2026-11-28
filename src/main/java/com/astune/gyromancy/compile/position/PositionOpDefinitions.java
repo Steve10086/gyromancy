@@ -9,6 +9,14 @@ public final class PositionOpDefinitions {
     private PositionOpDefinitions() {}
 
     public static List<OpDefinition> definitions() {
-        return List.of(SpacingFactoryDefinition.INSTANCE, EngagingOp.DEFINITION);
+        return List.of(
+                SpacingFactoryDefinition.INSTANCE,
+                TowardOriginOp.DEFINITION,
+                EngagingOp.DEFINITION,
+                DirectionOp.DEFINITION,
+                RandomDirectionOp.DEFINITION,
+                PositionSubtractOp.DEFINITION,
+                PositionAddOp.DEFINITION
+        );
     }
 }

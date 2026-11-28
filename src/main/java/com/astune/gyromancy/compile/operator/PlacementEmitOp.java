@@ -178,7 +178,7 @@ public final class PlacementEmitOp extends EmitOp {
                         Optional<PositionValue> provided = instance.provide(positionContext);
                         if (provided.isEmpty()) continue;
                         PositionValue value = provided.get();
-                        Vec3 direction = value.direction();
+                        Vec3 direction = unit(value.direction());
                         double speed = direction.length();
                         boolean hasMotion = direction.lengthSqr() >= 1.0E-8;
                         placed.add(emission.withPosition(value.position())

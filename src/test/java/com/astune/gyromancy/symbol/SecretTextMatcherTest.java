@@ -96,6 +96,50 @@ class SecretTextMatcherTest {
         assertTrue(SecretTextMatcher.INSTANCE.recognize(new int[0][0]).isEmpty());
     }
 
+    @Test
+    void everySecretTextMatchesUniquelyAcrossAllEightDihedralOrientations() {
+        for (SecretText secret : SecretText.values()) {
+            int[][] base = SecretTextMatcher.INSTANCE.patternFor(secret);
+            int[][] flipped = flipHorizontal(base);
+            for (int[][] start : new int[][][]{base, flipped}) {
+                int[][] current = copy(start);
+                for (int rot = 0; rot < 4; rot++) {
+                    int degrees = rot * 90;
+                    List<SecretTextMatcher.Match> matches = SecretTextMatcher.INSTANCE.recognize(current);
+                    assertEquals(1, matches.size(),
+                            () -> "Expected unique match for " + secret + " at rot=" + degrees
+                                    + ", got " + matches);
+                    assertEquals(secret, matches.getFirst().secretText());
+                    current = rotate90(current);
+                }
+            }
+        }
+    }
+
+    private static int[][] rotate90(int[][] source) {
+        int h = source.length;
+        int w = source[0].length;
+        int[][] result = new int[w][h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                result[x][h - 1 - y] = source[y][x];
+            }
+        }
+        return result;
+    }
+
+    private static int[][] flipHorizontal(int[][] source) {
+        int h = source.length;
+        int w = source[0].length;
+        int[][] result = new int[h][w];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                result[y][w - 1 - x] = source[y][x];
+            }
+        }
+        return result;
+    }
+
     private static void assertHasMatch(SecretText expected, int[][] image, int rotation) {
         assertHasMatch(expected, SecretTextMatcher.INSTANCE.recognize(image), rotation);
     }

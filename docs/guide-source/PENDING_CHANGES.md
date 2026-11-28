@@ -55,3 +55,24 @@
 | 深板岩（`minecraft:deepslate`） | 金块（`minecraft:gold_block`） | 深板岩金矿石（`minecraft:deepslate_gold_ore`） | 2000 | [aggregation_deepslate_to_gold_ore_from_block.json](../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_gold_ore_from_block.json) |
 | 深板岩（`minecraft:deepslate`） | 钻石晶种（`gyromancy:diamond_crystal_seed`） | 深板岩钻石矿石（`minecraft:deepslate_diamond_ore`） | 10000 | [aggregation_deepslate_to_diamond_ore.json](../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_diamond_ore.json) |
 | 深板岩（`minecraft:deepslate`） | 钻石块（`minecraft:diamond_block`） | 深板岩钻石矿石（`minecraft:deepslate_diamond_ore`） | 10000 | [aggregation_deepslate_to_diamond_ore_from_block.json](../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_diamond_ore_from_block.json) |
+
+---
+
+## [待提交] 位置簇（PositionOp）加减运算与方向叠加体系
+
+影响基线：`zh_cn/modifiers.md`、`zh_cn/syntax_and_structure.md`
+
+### 一、新增位置空间运算
+
+| 术式 | 注册 ID | 中心符文 | 参数队列 | 行为 |
+| --- | --- | --- | --- | --- |
+| 位置加 | `gyromancy:position_add` | 无（纯外环） | `circle_outer`（1+ 个位置簇）、`outer_circle_1`（可选，0-1 个向量簇） | 合并内部所有位置簇的实例化结果；若提供偏移向量，则将全部输出位置平移该向量 |
+| 位置减 | `gyromancy:position_subtract` | 禁（`gyromancy:eliminate`） | `circle_outer`（1+ 个被减位置簇）、`outer_circle_1`（1 个减去位置簇）、`outer_circle_2`（可选，0-1 个向量簇） | 仅保留被减空间中**不落入**减去空间范围内的实例化点位；可选向量用于平移被减去的空间范围 |
+
+### 二、新增方向操作符与层级方向叠加规则
+
+- **层级自动叠加与密文权重规则**：所有方向型位置操作符（`gyromancy:engaging`、`gyromancy:position_toward_origin`、`gyromancy:position_direction`）自身均属于 `PositionOp`，均可嵌套包裹 1+ 个子 `PositionOp`，并支持与向量簇相同的**可选密文倍率**（`secret_text_1`..`secret_text_13` 位掩码编码，含 `壹` 时取倒数）控制自身方向权重。嵌套相加时保留权重不归一化，在最终使用时（初始发射 `PlacementEmitOp` 与每刻回调 `PlacementDirectionPayload`）统一自动归一化为单位方向向量；包裹非方向源（如 `gyromancy:spacing`）时则直接覆写默认朝向。
+- **朝向法阵（`gyromancy:position_toward_origin`）**：中心符文为 魔（`gyromancy:engaging`）+ 曲（`gyromancy:curl`），可选 反（`gyromancy:revert`），包裹 1+ 个子 `PositionOp`。每刻实时计算当前点位指向法阵原点（`arrayOrigin - pos`）的单位方向向量（含 `反` 时取反为背离法阵原点）并与内层方向叠加。
+- **方向叠加（`gyromancy:position_direction`）**：中心符文为 前（`gyromancy:arrow`），可选 反（`gyromancy:revert`）与密文权重，队列参数为 `circle_outer`（1+ 个位置簇）与 `outer_circle_1`（1+ 个向量簇）。在激活实例化时对向量簇求和作为常量方向（含 `反` 时取反），并在赋值与回调中与内层方向叠加。
+- **随机朝向（`gyromancy:position_random_direction`）**：中心符文为 裂（`gyromancy:split`），可选密文权重，包裹 1+ 个子 `PositionOp`。在激活实例化时为每个展开出的位置实例独立生成一个 3D 球面均匀随机单位方向（按密文权重缩放并随实例持久化），并在赋值与回调中与内层方向叠加。
+- **散布修饰等密度排布（`gyromancy:spacing`）**：新增可选符文 裂（`gyromancy:split`）；携带 `裂` 时将原有的随机采样切换为在形状范围内按各向同性 3D 立方晶格等密度排布（精确输出指定数量点位）。

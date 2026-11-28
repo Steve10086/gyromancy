@@ -22,11 +22,13 @@ import java.util.List;
 public final class SpacingFactoryDefinition {
     private static final ResourceLocation FIX = id("fix");
     private static final ResourceLocation REVERT = id("revert");
+    private static final ResourceLocation SPLIT = id("split");
 
     private static final OpFactorySchema SCHEMA = OpFactorySchema.builder()
             .parameter(OpFactoryParameter.rune("fix", FIX, 1, 1))
             .parameter(OpFactoryParameter.secretText("quantity", 1, Integer.MAX_VALUE))
             .parameter(OpFactoryParameter.rune("revert", REVERT, 0, Integer.MAX_VALUE))
+            .parameter(OpFactoryParameter.rune("split", SPLIT, 0, Integer.MAX_VALUE))
             .parameter(OpFactoryParameter.shape("shape", 0, 1))
             .parameter(OpFactoryParameter.vector("vector", 0, 1))
             .queue("structure", "shape", "vector")
@@ -69,6 +71,7 @@ public final class SpacingFactoryDefinition {
         }
 
         boolean reverted = !arguments.all("revert").isEmpty();
+        boolean uniform = !arguments.all("split").isEmpty();
         OpFactoryArgument shapeArgument = arguments.first("shape").orElse(null);
         OpFactoryArgument vectorArgument = arguments.first("vector").orElse(null);
         ShapeOp shape = shapeArgument == null
@@ -84,7 +87,7 @@ public final class SpacingFactoryDefinition {
                     "Factory vector parameter did not compile as a VectorOp");
         }
         return new CompileResult.Success<>(new SpacingFactoryBinding(
-                shape, vector, quantity, reverted));
+                shape, vector, quantity, reverted, uniform));
     }
 
     private static ResourceLocation id(String path) {

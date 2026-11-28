@@ -43,6 +43,33 @@ public final class ExactPixelMatcher {
         return OptionalInt.empty();
     }
 
+    /**
+     * Finds the first exact match of {@code image} in {@code template} across
+     * all four quarter-turn rotations, followed by the four quarter-turn
+     * rotations of the horizontally mirrored template (all 8 dihedral
+     * orientations). This handles surfaces whose projected U/V axes flip handedness
+     * relative to top-down PNG coordinates (such as walls or ceilings).
+     */
+    public static OptionalInt matchingDihedralRotation(int[][] image, int[][] template) {
+        OptionalInt direct = matchingRotation(image, template);
+        if (direct.isPresent()) return direct;
+        int[][] mirrored = mirrorHorizontal(template);
+        if (mirrored == null) return OptionalInt.empty();
+        return matchingRotation(image, mirrored);
+    }
+
+    private static int[][] mirrorHorizontal(int[][] matrix) {
+        MatrixSize size = dimensions(matrix);
+        if (size == null) return null;
+        int[][] flipped = new int[size.height][size.width];
+        for (int y = 0; y < size.height; y++) {
+            for (int x = 0; x < size.width; x++) {
+                flipped[y][size.width - 1 - x] = matrix[y][x];
+            }
+        }
+        return flipped;
+    }
+
     /** Returns whether two matrices match at the requested quarter turn. */
     static boolean matchesAtRotation(int[][] image, int[][] template, int rotationDegrees) {
         MatrixSize imageSize = dimensions(image);

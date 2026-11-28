@@ -65,6 +65,70 @@ public final class PositionOpSerialization {
                 return EngagingOp.CODEC;
             }
         });
+        register(new Adapter<PositionAddOp>() {
+            @Override
+            public ResourceLocation id() {
+                return PositionAddOp.ID;
+            }
+
+            @Override
+            public Class<PositionAddOp> positionType() {
+                return PositionAddOp.class;
+            }
+
+            @Override
+            public Codec<PositionAddOp> codec() {
+                return PositionAddOp.CODEC;
+            }
+        });
+        register(new Adapter<TowardOriginOp>() {
+            @Override
+            public ResourceLocation id() {
+                return TowardOriginOp.ID;
+            }
+
+            @Override
+            public Class<TowardOriginOp> positionType() {
+                return TowardOriginOp.class;
+            }
+
+            @Override
+            public Codec<TowardOriginOp> codec() {
+                return TowardOriginOp.CODEC;
+            }
+        });
+        register(new Adapter<DirectionOp>() {
+            @Override
+            public ResourceLocation id() {
+                return DirectionOp.ID;
+            }
+
+            @Override
+            public Class<DirectionOp> positionType() {
+                return DirectionOp.class;
+            }
+
+            @Override
+            public Codec<DirectionOp> codec() {
+                return DirectionOp.CODEC;
+            }
+        });
+        register(new Adapter<RandomDirectionOp>() {
+            @Override
+            public ResourceLocation id() {
+                return RandomDirectionOp.ID;
+            }
+
+            @Override
+            public Class<RandomDirectionOp> positionType() {
+                return RandomDirectionOp.class;
+            }
+
+            @Override
+            public Codec<RandomDirectionOp> codec() {
+                return RandomDirectionOp.CODEC;
+            }
+        });
     }
 
     private PositionOpSerialization() {}

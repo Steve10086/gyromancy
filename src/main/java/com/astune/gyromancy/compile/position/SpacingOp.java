@@ -46,6 +46,7 @@ public final class SpacingOp extends PositionOp {
     private final int vectorIndex;
     private final long quantity;
     private final boolean reverted;
+    private final boolean uniform;
     private final PositionValue fixedValue;
     private boolean provided;
     private long lastActivationParticleTick = Long.MIN_VALUE;
@@ -53,7 +54,7 @@ public final class SpacingOp extends PositionOp {
     private SpacingOp(PositionedGlyph boundary, List<OpInput> matchedInputs,
                       List<OpInput> inputs, ShapeOp shapeOp, VectorOp vectorOp,
                       int shapeIndex, int vectorIndex,
-                      long quantity, boolean reverted, PositionValue fixedValue) {
+                      long quantity, boolean reverted, boolean uniform, PositionValue fixedValue) {
         super(ID, boundary, inputs,
                 SymbolCatalog.glyphColorFor(ResourceLocation.fromNamespaceAndPath(
                         Gyromancy.MODID, "fix")));
@@ -64,6 +65,7 @@ public final class SpacingOp extends PositionOp {
         this.vectorIndex = vectorIndex;
         this.quantity = quantity;
         this.reverted = reverted;
+        this.uniform = uniform;
         this.fixedValue = fixedValue;
     }
 
@@ -77,7 +79,7 @@ public final class SpacingOp extends PositionOp {
 
     public static SpacingOp fixed(PositionValue value) {
         return new SpacingOp(null, List.of(), List.of(), null, null, -1, -1,
-                1L, false, value);
+                1L, false, false, value);
     }
 
     static SpacingOp fromFactory(PositionedGlyph boundary, List<OpInput> matchedInputs,
@@ -86,7 +88,7 @@ public final class SpacingOp extends PositionOp {
         int vectorIndex = indexOfOperator(inputs, binding.vector());
         return new SpacingOp(boundary, matchedInputs, inputs,
                 binding.shape(), binding.vector(), shapeIndex, vectorIndex,
-                binding.quantity(), binding.reverted(), null);
+                binding.quantity(), binding.reverted(), binding.uniform(), null);
     }
 
     private static int indexOfOperator(List<OpInput> inputs, CompiledOp operator) {
@@ -108,7 +110,7 @@ public final class SpacingOp extends PositionOp {
         List<PositionOp> instances = new ArrayList<>(sampled.size());
         for (PositionValue value : sampled) {
             instances.add(new SpacingOp(boundary(), matchedInputs, List.of(),
-                    null, null, -1, -1, 1L, reverted, value));
+                    null, null, -1, -1, 1L, reverted, uniform, value));
         }
         return List.copyOf(instances);
     }
@@ -120,10 +122,27 @@ public final class SpacingOp extends PositionOp {
         return Optional.of(fixedValue);
     }
 
+    @Override
+    public Optional<Vec3> initialPosition(PositionContext context) {
+        return fixedValue == null ? Optional.empty() : Optional.of(fixedValue.position());
+    }
+
+    @Override
+    public boolean containsPoint(Vec3 point, PositionContext context, Vec3 extraOffset) {
+        if (point == null || fixedValue != null) return false;
+        ShapeSample sample = shapeSample(context);
+        Vec3 shift = extraOffset == null ? Vec3.ZERO : finiteOrZero(extraOffset);
+        Vec3 center = sample.center().add(shift);
+        return sample.shape().isInside(point.subtract(center), sample.orientation());
+    }
+
     /** Samples one activation's world-space slots; only instantiation uses this. */
     private List<PositionValue> sampleWorldPositions(PositionContext context) {
         ShapeSample sample = shapeSample(context);
         AABB localBounds = sample.shape().bounds(ShapeOrientation.IDENTITY);
+        if (uniform) {
+            return sampleUniformGridPositions(sample, (int) quantity);
+        }
         List<PositionValue> result = new ArrayList<>((int) quantity);
         RandomSource random = (context == null ? PositionContext.EMPTY : context).random();
 
@@ -144,6 +163,88 @@ public final class SpacingOp extends PositionOp {
             result.add(new PositionValue(position, direction));
         }
         return List.copyOf(result);
+    }
+
+    /** Arranges {@code targetCount} points on an isotropic 3D lattice inside the shape. */
+    private List<PositionValue> sampleUniformGridPositions(ShapeSample sample, int targetCount) {
+        if (targetCount <= 0) return List.of();
+        Vec3 direction = sample.arrayFacing();
+        if (reverted) direction = direction.scale(-1.0);
+
+        AABB localBounds = sample.shape().bounds(ShapeOrientation.IDENTITY);
+        Vec3 localCenter = localBounds.getCenter();
+        if (targetCount == 1) {
+            Vec3 pos = sample.center().add(sample.orientation().toFieldSpace(localCenter));
+            return List.of(new PositionValue(pos, direction));
+        }
+
+        double sx = Math.max(1.0E-4, localBounds.getXsize());
+        double sy = Math.max(1.0E-4, localBounds.getYsize());
+        double sz = Math.max(1.0E-4, localBounds.getZsize());
+        double maxDim = Math.max(sx, Math.max(sy, sz));
+
+        double hi = maxDim;
+        double lo = maxDim / Math.max(2.0, Math.cbrt(targetCount) * 2.0);
+        List<Vec3> bestOffsets = collectLatticeOffsets(sample, localCenter, sx, sy, sz, lo);
+        while (bestOffsets.size() < targetCount && lo > maxDim * 1.0E-4) {
+            lo *= 0.5;
+            bestOffsets = collectLatticeOffsets(sample, localCenter, sx, sy, sz, lo);
+        }
+
+        for (int iter = 0; iter < 14; iter++) {
+            double mid = 0.5 * (lo + hi);
+            List<Vec3> candidate = collectLatticeOffsets(sample, localCenter, sx, sy, sz, mid);
+            if (candidate.size() >= targetCount) {
+                bestOffsets = candidate;
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+
+        List<PositionValue> result = new ArrayList<>(targetCount);
+        if (bestOffsets.isEmpty()) {
+            Vec3 fallback = sample.center().add(sample.orientation().toFieldSpace(localCenter));
+            for (int i = 0; i < targetCount; i++) {
+                result.add(new PositionValue(fallback, direction));
+            }
+            return List.copyOf(result);
+        }
+
+        int total = bestOffsets.size();
+        for (int i = 0; i < targetCount; i++) {
+            int idx = total >= targetCount
+                    ? (int) (((long) i * total) / targetCount)
+                    : (i % total);
+            result.add(new PositionValue(sample.center().add(bestOffsets.get(idx)), direction));
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Vec3> collectLatticeOffsets(ShapeSample sample, Vec3 localCenter,
+                                                    double sx, double sy, double sz, double step) {
+        int nx = Math.max(1, (int) Math.floor(sx / step));
+        int ny = Math.max(1, (int) Math.floor(sy / step));
+        int nz = Math.max(1, (int) Math.floor(sz / step));
+        double ox = localCenter.x - 0.5 * (nx - 1) * step;
+        double oy = localCenter.y - 0.5 * (ny - 1) * step;
+        double oz = localCenter.z - 0.5 * (nz - 1) * step;
+
+        List<Vec3> offsets = new ArrayList<>();
+        for (int ix = 0; ix < nx; ix++) {
+            double lx = ox + ix * step;
+            for (int iy = 0; iy < ny; iy++) {
+                double ly = oy + iy * step;
+                for (int iz = 0; iz < nz; iz++) {
+                    Vec3 fieldOffset = sample.orientation().toFieldSpace(
+                            new Vec3(lx, ly, oz + iz * step));
+                    if (sample.shape().isInside(fieldOffset, sample.orientation())) {
+                        offsets.add(fieldOffset);
+                    }
+                }
+            }
+        }
+        return offsets;
     }
 
     /** Shape, orientation and centre shared by sampling and the activation burst. */
@@ -265,6 +366,6 @@ public final class SpacingOp extends PositionOp {
             vector = replacement;
         }
         return new SpacingOp(boundary(), matchedInputs, inputs, shape, vector,
-                shapeIndex, vectorIndex, quantity, reverted, fixedValue);
+                shapeIndex, vectorIndex, quantity, reverted, uniform, fixedValue);
     }
 }

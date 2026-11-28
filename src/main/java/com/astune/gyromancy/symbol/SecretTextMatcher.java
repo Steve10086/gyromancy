@@ -30,16 +30,17 @@ public final class SecretTextMatcher {
     }
 
     /**
-     * Finds every 秘文 whose clipped pattern exactly matches the input in one
-     * of the four clockwise quarter-turn orientations. The input may be any
-     * non-empty rectangle no larger than 3×3.
+     * Finds every 秘文 whose clipped pattern exactly matches the input in any
+     * of the four clockwise quarter-turn orientations or their mirrored
+     * counterparts (for walls/ceilings whose surface projection flips an axis).
+     * The input may be any non-empty rectangle no larger than 3×3.
      */
     public List<Match> recognize(int[][] image) {
         if (!isAtMostThreeByThree(image)) return List.of();
 
         List<Match> matches = new ArrayList<>();
         for (var entry : patterns.entrySet()) {
-            ExactPixelMatcher.matchingRotation(image, entry.getValue())
+            ExactPixelMatcher.matchingDihedralRotation(image, entry.getValue())
                     .ifPresent(rotation -> matches.add(
                             new Match(entry.getKey().symbol(), rotation)));
         }

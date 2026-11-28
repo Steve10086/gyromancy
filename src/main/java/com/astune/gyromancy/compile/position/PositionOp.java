@@ -3,8 +3,12 @@ package com.astune.gyromancy.compile.position;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.symbol.PositionedGlyph;
 import com.astune.gyromancy.array.compile.OpInput;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArgument;
+import com.astune.gyromancy.array.compile.opfactory.OpFactoryArguments;
 import com.astune.gyromancy.compile.operator.CompiledOp;
+import com.astune.gyromancy.symbol.SecretTextSymbol;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +51,32 @@ public abstract class PositionOp implements CompiledOp {
         return List.of(this);
     }
 
+    /**
+     * Whether this operator explicitly authors a direction contribution.
+     * Outer direction operators add their own direction vector onto inner
+     * direction-contributing operators while overriding non-directional
+     * position sources.
+     */
+    public boolean contributesDirection() {
+        return false;
+    }
+
+    /**
+     * Non-consuming peek at an instantiated position's initial world coordinate,
+     * used by spatial filters such as {@link PositionSubtractOp}.
+     */
+    public Optional<Vec3> initialPosition(PositionContext context) {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether {@code point} lies inside this position operator's spatial region
+     * when shifted by {@code extraOffset}. Used by {@link PositionSubtractOp}.
+     */
+    public boolean containsPoint(Vec3 point, PositionContext context, Vec3 extraOffset) {
+        return false;
+    }
+
     @Override
     public final ResourceLocation id() {
         return id;
@@ -87,5 +117,20 @@ public abstract class PositionOp implements CompiledOp {
     @Override
     public final int color() {
         return color;
+    }
+
+    /** Resolves optional secret-text weight multiplier using the same bitmask encoding as VectorOp. */
+    static double secretScale(OpFactoryArguments arguments) {
+        int mask = 0;
+        for (OpFactoryArgument argument : arguments.all("scale")) {
+            if (!(argument.originalInput() instanceof OpInput.Rune rune)) continue;
+            SecretTextSymbol secret = SecretTextSymbol.fromId(rune.glyph().symbolId());
+            if (secret == null) continue;
+            mask |= 1 << secret.type().ordinal();
+        }
+        if (mask == 0) return 1.0;
+        int size = mask >> 1;
+        if (size == 0) return 1.0;
+        return (mask & 1) != 0 ? 1.0 / size : size;
     }
 }
