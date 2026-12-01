@@ -10,7 +10,7 @@
 
 <!-- page -->
 
-龙卷施放需 20 ${unit.gyromancy.gyro}风元素。接受${symbol.gyromancy.engaging}、${symbol.gyromancy.revert}与子效果，不接受箭头、${symbol.gyromancy.split}、${symbol.gyromancy.fix}与旋转符文。
+龙卷施放需 20 ${unit.gyromancy.gyro}风元素。接受${symbol.gyromancy.engaging}、${symbol.gyromancy.revert}与子术式，不接受箭头、${symbol.gyromancy.split}、${symbol.gyromancy.fix}与旋转符文。
 
 默认向内牵引半径为自身大小 5 倍范围内的实体，并带动其绕竖直轴旋转。掉落物受牵引的力度远高于生物，越接近中心径向速度越小。撞击方块时，在自身大小 2 倍半径内将所有实体向外推开，随后消散。
 

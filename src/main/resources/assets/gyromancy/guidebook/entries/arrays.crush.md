@@ -1,6 +1,6 @@
 # 粉碎术实验记
 
-中心需同时绘入${symbol.gyromancy.earth}与${symbol.gyromancy.revert}，缺一不可（需 20 ${unit.gyromancy.gyro} 土元素）；可附加${symbol.gyromancy.arrow}、${symbol.gyromancy.arrow_up}与子效果。该术式瞬时爆发一次，不持续留存。
+中心需同时绘入${symbol.gyromancy.earth}与${symbol.gyromancy.revert}，缺一不可（需 20 ${unit.gyromancy.gyro} 土元素）；可附加${symbol.gyromancy.arrow}、${symbol.gyromancy.arrow_up}与子术式。该术式瞬时爆发一次，不持续留存。
 
 粉碎作用区域为球体，半径取自外环尺寸，球心沿法阵法线方向受箭头偏移。施放前提极为苛刻：球体内每一处方块的土元素浓度均不可低于 100 ${unit.gyromancy.gyro}，否则阵图虽亮却不生效。生效时按区域平均土元素浓度折算强度（每满 1000 ${unit.gyromancy.gyro} 进一阶），并从每处方块扣除与强度成正比的土元素。
 

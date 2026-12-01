@@ -2,11 +2,11 @@
 
 ## 速度与加速度
 
-动量以唯一一枚${symbol.gyromancy.motion}为中心符文，广泛适用于绝大多数投射物与可运动效果，为其附加初始速度与持续加速度。
+动量以唯一一枚${symbol.gyromancy.motion}为中心符文，广泛适用于绝大多数投射物与可运动术式，为其附加初始速度与持续加速度。
 
-环内接纳任意数量的${symbol.gyromancy.arrow}、${symbol.gyromancy.arrow_up}以及来自[向量簇](entries:vector:menu)的子结构作为速度输入。其中${symbol.gyromancy.arrow}取垂直于当前参考轴的切向分量，${symbol.gyromancy.arrow_up}与向量子结构则直接叠加。全部速度输入在效果生成瞬间一次性并入，并与投射物自身的箭头初速度叠加。
+环内接纳任意数量的${symbol.gyromancy.arrow}、${symbol.gyromancy.arrow_up}以及来自[向量簇](entries:vector:menu)的子结构作为速度输入。其中${symbol.gyromancy.arrow}取垂直于当前参考轴的切向分量，${symbol.gyromancy.arrow_up}与向量子结构则直接叠加。全部速度输入在术式生成瞬间一次性并入，并与投射物自身的箭头初速度叠加。
 
-环内还可嵌套至多一个同为动量的子结构，作为持续生效的加速度。若该嵌套动量额外附带${symbol.gyromancy.loop}，加速度将随效果的实时朝向与速度不断重算；不带${symbol.gyromancy.loop}时，则仅在生成瞬间采样一次并恒定施加。
+环内还可嵌套至多一个同为动量的子结构，作为持续生效的加速度。若该嵌套动量额外附带${symbol.gyromancy.loop}，加速度将随宿主的实时朝向与速度不断重算；不带${symbol.gyromancy.loop}时，则仅在生成瞬间采样一次并恒定施加。
 
 可选添至多一枚${symbol.gyromancy.drain}，令合成出的速度与加速度向量绕参考轴持续旋转，转速与${symbol.gyromancy.drain}的长度成正比。卡修斯。
 

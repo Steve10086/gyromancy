@@ -30,6 +30,6 @@
 
 初始大小超过 6 米的普通火球，长到 6 米时会直接溃散，无法变成巨型火球。
 
-加入${symbol.gyromancy.fix}后，火球碰撞即消散，不再爆炸。存在期间点燃接触的生物，烤熟或烧炼范围内的物品与方块。烧炼速度至少等同普通熔炉，火元素每多 1000 ${unit.gyromancy.gyro}，速度增加一倍。覆盖区域平均土元素达到 1000 ${unit.gyromancy.gyro}以上时，可将${item.gyromancy.earth_crystal_powder}烧成${item.gyromancy.earth_crystal}。
+加入${symbol.gyromancy.fix}后，火球碰撞即消散，不再爆炸。存在期间点燃接触的生物，烤熟或烧炼范围内的物品与方块。烧炼速度至少等同普通熔炉，火元素每多 1000 ${unit.gyromancy.gyro}，速度增加一倍。覆盖区域平均土元素达到 1000 ${unit.gyromancy.gyro}以上时，可将${item.gyromancy.earth_crystal_powder}烧成${item.gyromancy.earth_crystal}；平均魔力达到 10000 ${unit.gyromancy.gyro}以上时，可将**魔力富集溶液**烧炼为**魔力结晶**。
 
 加入${symbol.gyromancy.engaging}后，火球同样不爆炸，持续抽干覆盖范围内的魔力，均分给每个方块化为火元素。火元素累积超过 8000 ${unit.gyromancy.gyro}时，覆盖的空气中可能长出火元素结晶。

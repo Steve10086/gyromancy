@@ -85,7 +85,9 @@
 - **速度**：熔炼速度 = max(1，平均元素浓度 × 0.001)，每刻计算一次。平均元素浓度为火球的平均火元素浓度（见第二节）。
 - **配方兼容**：熔炼同时支持原版熔炉配方（`minecraft:smelting`，无额外元素条件）与专用火球熔炼配方器（`gyromancy:smelt`），优先匹配专用配方；所有配方统一受上述熔炼速度倍率影响。
   - 专用配方 JSON 可配置：单一原料（`ingredient`）、产物（`result`）、基础熔炼时间（`cooking_time`），以及零个或多个元素浓度范围（`element_ranges`，每项可配置仅下限 `min`、仅上限 `max` 或上下限同时限定，按火球覆盖区域的对应元素平均浓度判定；熔炼中途若不再满足条件，进度清除）。
-  - 当前内置专用配方：**土元素结晶粉**（`gyromancy:earth_crystal_powder`）→ **土元素结晶**（`gyromancy:earth_crystal`），基础时间 200 刻，要求土元素平均浓度 ≥ 1000，见 [smelt_earth_crystal.json](../../../src/main/resources/data/gyromancy/recipe/smelt_earth_crystal.json)。
+  - 当前内置专用配方：
+    - **土元素结晶粉**（`gyromancy:earth_crystal_powder`）→ **土元素结晶**（`gyromancy:earth_crystal`），基础时间 200 刻，要求土元素平均浓度 ≥ 1000，见 [smelt_earth_crystal.json](../../../src/main/resources/data/gyromancy/recipe/smelt_earth_crystal.json)。
+    - **魔力富集溶液**（`gyromancy:mana_enriched_solution`）→ **魔力结晶**（`gyromancy:mana_crystal`），基础时间 200 刻，要求魔力平均浓度 ≥ 10000，见 [smelt_mana_crystal.json](../../../src/main/resources/data/gyromancy/recipe/smelt_mana_crystal.json)。
 - **物品**：覆盖范围内的物品实体，若存在匹配的熔炼配方，则每刻累计进度，进度增加量为熔炼速度。进度达到配方所需的熔炼时间时，物品被替换为配方产物，数量保持原有倍数。物品离开覆盖范围或不再满足配方元素条件时，进度清零。
 - **方块**：覆盖范围内、其物品形式存在熔炼配方的方块，开始累计进度。进度增加量为熔炼速度。
   - 方块的状态被改变时，进度清除。

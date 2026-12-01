@@ -8,4 +8,4 @@
 
 ## 速率
 
-以${symbol.gyromancy.engaging}与${symbol.gyromancy.curl}共同触发，实时读取并输出宿主效果当前的运动速度向量。作为动态加速度接入动量时，可随宿主飞行实时变化。卡修斯。
+以${symbol.gyromancy.engaging}与${symbol.gyromancy.curl}共同触发，实时读取并输出宿主当前的运动速度向量。作为动态加速度接入动量时，可随宿主飞行实时变化。卡修斯。

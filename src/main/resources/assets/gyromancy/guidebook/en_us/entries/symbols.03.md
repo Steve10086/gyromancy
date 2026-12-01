@@ -30,7 +30,7 @@ These runes combine with center runes or form modifiers of their own:
 - ${symbol.gyromancy.loop}: Loop, Placement Emission, Momentum and Continuous Spin vectors
 - ${symbol.gyromancy.motion}: Momentum modifier, Light Sword
 - ${symbol.gyromancy.cross}: On-Discard trigger
-- ${symbol.gyromancy.eliminate}
+- ${symbol.gyromancy.eliminate}: Eliminate (Position Subtract, Mana Suppression carving)
 
 <!-- page -->
 

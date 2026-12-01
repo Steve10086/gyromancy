@@ -57,6 +57,7 @@
 - Shift + 右键打开法杖的配置界面，把画布放入投影槽。
 - 按住右键维持投影。
 - 放入一枚元素结晶后，投影符号按画布的像素面积，以 1:1 的比例提供魔力，以及该结晶对应的元素。
+- **魔晶法杖（`gyromancy:mana_wand`）**：二代法杖，合成配方见 [mana_wand.json](../../../src/main/resources/data/gyromancy/recipe/mana_wand.json)（在一代法杖基础上将玻璃板换为魔力结晶、木棍换为银树树枝，保留相同雕刻铜环）。使用二阶魔力 ID（`100..148`），投影魔力供给翻倍（`2×`），并支持同时嵌入 **2 枚元素结晶**（可不同元素复合供能，也可同元素双倍供能）。
 - **创造法杖（`gyromancy:creative_wand`）**：创造模式物品，无生存配方与结晶槽，投影符号直接提供全部元素与魔力各 100。
 
 ## 六、画布（`gyromancy:canvas`）
@@ -113,10 +114,16 @@
 
 ## 九、元素共鸣眼镜（`gyromancy:element_resonance_glasses`）
 
-> **获取状态**：当前版本无生存合成配方与战利品来源（仅创造模式或指令获取）。
-
+- 合成配方见 [element_resonance_glasses.json](../../../src/main/resources/data/gyromancy/recipe/element_resonance_glasses.json)（丝线 + 玻璃板×2 + 魔力结晶 + 雕刻铜环 `{外圈{魔力, 魔, 旋, 外圈{风, 水, 火, 土}}}`）。
 - 元素共鸣眼镜是一件头盔类装备，防御值为 0（皮革材质耐久）。
 - 装备于头盔栏后，启用两项功能：
   - 显示空气中的元素浓度（元素视觉）。
   - 在指向符文或编辑法阵时显示语法提示（符文语法提示）。
 - 摘下后，两项功能停止。
+
+## 十、橡皮与一阶刻纹装备
+
+- **橡皮（`gyromancy:eraser`）**：无序合成（雕刻纸 `{外圈{魔, 水, 反}}` + 面包或皮革），见 [eraser.json](../../../src/main/resources/data/gyromancy/recipe/eraser.json)。可擦除世界画布与便携画布上的墨迹，清零魔力与符号层并触发重新校验。
+- **风晶跃迁靴（`gyromancy:wind_boots`）**：雕刻皮革靴子 `{外圈{风, 上}}` + 风元素结晶，见 [wind_boots.json](../../../src/main/resources/data/gyromancy/recipe/wind_boots.json)。浮空按住空格持续施加朝向视角顶部的推力（低头可转为前向推力）；推进方向分量速度 `≤ 16` 格/秒时满额加速（`0.12`/刻），`16–17` 格/秒线性衰减至 `0`，`≥ 17` 格/秒停止该方向加速而不截断既有超速或正交速度；无滑翔/悬停；自带风晶能量条 `600`，水中或淋雨每刻额外消耗 `4`，耗尽返还皮革靴子；飞行时固定站立姿态并整体倾转，多人同步。
+- **土晶矿镐（`gyromancy:earth_pickaxe`）**：雕刻铁镐 `{外圈{土, 裂}}` + 土元素结晶，见 [earth_pickaxe.json](../../../src/main/resources/data/gyromancy/recipe/earth_pickaxe.json)。铁镐采集等级，基础挖掘速度 `9.0`；右键方块消耗双倍耐久瞬间破坏 `3×3` 平面内铁镐等级及以下方块（冷却 40 刻 / 2 秒）。
+- **水晶战剑（`gyromancy:water_sword`）**：雕刻铁剑 `{外圈{水, 魔}}` + 水元素结晶，见 [water_sword.json](../../../src/main/resources/data/gyromancy/recipe/water_sword.json)。命中目标时对周围 3 格内敌对生物触发范围击退；攻击者处于水中或雨中时额外造成 `+4` 点伤害。

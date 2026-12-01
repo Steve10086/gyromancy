@@ -28,11 +28,11 @@ $$\text{每刻进度} = \text{位置系数} \times \text{元素系数}$$
 
 - **位置系数**：从形状边界的 **0.5** 到形状中心的 **1.5** 线性递增（`1.5 − clamp(归一化距离, 0, 1)`）。
   - 圆形/椭球形状按椭球归一化径向距离计算；矩形形状按局部三轴归一化切比雪夫距离计算。
-- **元素系数**：`max(0.1，场内平均土元素浓度 ÷ 1000)`。
+- **元素系数**：`max(0.1，ln(max(0，场内平均土元素浓度) ÷ 1000 + 1))`（对数加速）。
 
 ## 四、内置聚合配方
 
-所有配方均通过 `gyromancy:aggregation` 类型 JSON 配置读取：
+所有配方均通过 `gyromancy:aggregation` 类型 JSON 配置读取（均默认 `chain: true`）：
 
 | 输入方块 | 场内催化方块要求 | 产物方块 | 基础刻数（`duration`） | 配方 JSON |
 | --- | --- | --- | --- | --- |
@@ -40,3 +40,9 @@ $$\text{每刻进度} = \text{位置系数} \times \text{元素系数}$$
 | 泥土（`minecraft:dirt`） | 石头（`minecraft:stone`） | 石头（`minecraft:stone`） | 300 | [aggregation_dirt_to_stone.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_dirt_to_stone.json) |
 | 石头（`minecraft:stone`） | 深板岩（`minecraft:deepslate`） | 深板岩（`minecraft:deepslate`） | 400 | [aggregation_stone_to_deepslate.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_stone_to_deepslate.json) |
 | 深板岩（`minecraft:deepslate`） | 土元素晶种（`gyromancy:earth_crystal_seed`） | 土元素结晶原矿（`gyromancy:earth_crystal_ore`） | 600 | [aggregation_deepslate_to_earth_crystal_ore.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_earth_crystal_ore.json) |
+| 深板岩（`minecraft:deepslate`） | 铁晶（`gyromancy:iron_crystal`） | 深板岩铁矿石（`minecraft:deepslate_iron_ore`） | 1000 | [aggregation_deepslate_to_iron_ore.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_iron_ore.json) |
+| 深板岩（`minecraft:deepslate`） | 铁块（`minecraft:iron_block`） | 深板岩铁矿石（`minecraft:deepslate_iron_ore`） | 1000 | [aggregation_deepslate_to_iron_ore_from_block.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_iron_ore_from_block.json) |
+| 深板岩（`minecraft:deepslate`） | 金晶（`gyromancy:gold_crystal`） | 深板岩金矿石（`minecraft:deepslate_gold_ore`） | 2000 | [aggregation_deepslate_to_gold_ore.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_gold_ore.json) |
+| 深板岩（`minecraft:deepslate`） | 金块（`minecraft:gold_block`） | 深板岩金矿石（`minecraft:deepslate_gold_ore`） | 2000 | [aggregation_deepslate_to_gold_ore_from_block.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_gold_ore_from_block.json) |
+| 深板岩（`minecraft:deepslate`） | 钻石晶种（`gyromancy:diamond_crystal_seed`） | 深板岩钻石矿石（`minecraft:deepslate_diamond_ore`） | 10000 | [aggregation_deepslate_to_diamond_ore.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_diamond_ore.json) |
+| 深板岩（`minecraft:deepslate`） | 钻石块（`minecraft:diamond_block`） | 深板岩钻石矿石（`minecraft:deepslate_diamond_ore`） | 10000 | [aggregation_deepslate_to_diamond_ore_from_block.json](../../../src/main/resources/data/gyromancy/recipe/aggregation_deepslate_to_diamond_ore_from_block.json) |

@@ -1,0 +1,11 @@
+{
+  "title": "刻纹魔导装备",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/entries/tools.06.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

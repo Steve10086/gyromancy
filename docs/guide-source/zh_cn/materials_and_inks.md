@@ -34,6 +34,23 @@
 | 奥术印章 | `gyromancy:stamp` | [stamp.json](../../../src/main/resources/data/gyromancy/recipe/stamp.json) | 需 1 个指定雕刻铜环，雕刻结构见《雕刻》第四节 |
 | 法杖 | `gyromancy:wand` | [wand.json](../../../src/main/resources/data/gyromancy/recipe/wand.json) | 需 4 个指定雕刻铜环（两种各 2 个），雕刻结构见《雕刻》第四节 |
 | 土元素晶种 | `gyromancy:earth_crystal_seed` | [earth_crystal_seed.json](../../../src/main/resources/data/gyromancy/recipe/earth_crystal_seed.json) | 土元素结晶粉 + 沙子（`#minecraft:sand`）无序 1+1；挖掘掉落土元素结晶粉（精准采集掉落自身），见 [earth_crystal_seed.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/earth_crystal_seed.json) |
+| 元素共鸣眼镜 | `gyromancy:element_resonance_glasses` | [element_resonance_glasses.json](../../../src/main/resources/data/gyromancy/recipe/element_resonance_glasses.json) | 丝线 + 玻璃板×2 + 魔力结晶 + 雕刻铜环 `{外圈{魔力, 魔, 旋, 外圈{风, 水, 火, 土}}}` |
+| 魔晶法杖 | `gyromancy:mana_wand` | [mana_wand.json](../../../src/main/resources/data/gyromancy/recipe/mana_wand.json) | 二代法杖，将一代法杖的玻璃板换为魔力结晶、木棍换为银树树枝，保留相同雕刻铜环 |
+| 橡皮 | `gyromancy:eraser` | [eraser.json](../../../src/main/resources/data/gyromancy/recipe/eraser.json) | 雕刻纸 `{外圈{魔, 水, 反}}` + 面包或皮革（无序） |
+| 风晶跃迁靴 | `gyromancy:wind_boots` | [wind_boots.json](../../../src/main/resources/data/gyromancy/recipe/wind_boots.json) | 雕刻皮革靴子 `{外圈{风, 上}}` + 风元素结晶 |
+| 土晶矿镐 | `gyromancy:earth_pickaxe` | [earth_pickaxe.json](../../../src/main/resources/data/gyromancy/recipe/earth_pickaxe.json) | 雕刻铁镐 `{外圈{土, 裂}}` + 土元素结晶 |
+| 水晶战剑 | `gyromancy:water_sword` | [water_sword.json](../../../src/main/resources/data/gyromancy/recipe/water_sword.json) | 雕刻铁剑 `{外圈{水, 魔}}` + 水元素结晶 |
+| 铁晶 | `gyromancy:iron_crystal` | [iron_crystal.json](../../../src/main/resources/data/gyromancy/recipe/iron_crystal.json) | 铁晶药水右键深板岩或无序合成（铁晶药水 + 深板岩）；聚合术铁矿催化剂；挖掘掉落深板岩（精准采集掉自身），见 [iron_crystal.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/iron_crystal.json) |
+| 金晶 | `gyromancy:gold_crystal` | [gold_crystal.json](../../../src/main/resources/data/gyromancy/recipe/gold_crystal.json) | 金晶药水右键深板岩或无序合成（金晶药水 + 深板岩）；聚合术金矿催化剂；挖掘掉落深板岩（精准采集掉自身），见 [gold_crystal.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/gold_crystal.json) |
+| 钻石晶种 | `gyromancy:diamond_crystal_seed` | [water_brewing_diamond_crystal_seed.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_diamond_crystal_seed.json) | 水球配方（钻石 + 土元素结晶粉，400 刻）；聚合术钻石矿催化剂；挖掘掉落钻石（精准采集掉自身），见 [diamond_crystal_seed.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/diamond_crystal_seed.json) |
+| 铁晶药水 | `gyromancy:iron_crystal_potion` | [water_brewing_iron_crystal_potion.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_iron_crystal_potion.json) | 水球配方（铁粉 + 土元素结晶粉，400 刻）；饮用获 1:20 铁皮（`gyromancy:iron_skin`，护甲 +4、攻击力 +2）并返还玻璃瓶；右键深板岩转化为铁晶 |
+| 金晶药水 | `gyromancy:gold_crystal_potion` | [water_brewing_gold_crystal_potion.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_gold_crystal_potion.json) | 水球配方（金粉 + 土元素结晶粉，400 刻）；饮用获 1:20 闪亮（`gyromancy:shiny`）、单次瞬间治疗、4 点伤害吸收（1:20）与饥饿（1:20）并返还玻璃瓶；右键深板岩转化为金晶 |
+| 魔力富集溶液 | `gyromancy:mana_enriched_solution` | [water_brewing_mana_enriched_solution.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_mana_enriched_solution.json) / [water_brewing_mana_enriched_solution_from_shards.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_mana_enriched_solution_from_shards.json) | 水球配方（火/水/风/土结晶粉各 1，魔力 ≥ 10000，400 刻；或 3 枚魔力结晶碎片，400 刻）；施加 2 秒魔力化（`gyromancy:manaification`），结束时以魔法伤害致死并在原地留下魔力结晶块 |
+| 魔力结晶块 | `gyromancy:mana_crystal_block` | 魔力化致死生成 | 发光晶体方块（亮度 7）；挖掘掉落 2–4 枚魔力结晶碎片（精准采集掉自身），见 [mana_crystal_block.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/mana_crystal_block.json) |
+| 魔力结晶碎片 | `gyromancy:mana_crystal_shard` | 挖掘魔力结晶块 | 3 枚碎片投入水球可炼制 1 瓶魔力富集溶液 |
+| 魔力结晶 | `gyromancy:mana_crystal` | [smelt_mana_crystal.json](../../../src/main/resources/data/gyromancy/recipe/smelt_mana_crystal.json) | 火球专用熔炼（魔力富集溶液，魔力 ≥ 10000，200 刻）；合成元素共鸣眼镜与魔晶法杖的核心材料 |
+| 浸魔石砖 | `gyromancy:mana_infused_stone_bricks` | [water_brewing_mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/recipe/water_brewing_mana_infused_stone_bricks.json) | 水球配方（石砖，要求水球处于魔力富集溶液状态，不消耗状态，100 刻）；支持绘画、挖掘保留、同内容堆叠与朝向旋转；单格洗净见 [clear_mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/recipe/clear_mana_infused_stone_bricks.json)，掉落见 [mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/mana_infused_stone_bricks.json) |
+| 红石浸魔石砖 | `gyromancy:redstone_mana_infused_stone_bricks` | [redstone_mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/recipe/redstone_mana_infused_stone_bricks.json) | 浸魔石砖 + 红石粉（无序）；继承浸魔石砖全部特性，表面符文所属法阵激活时输出 15 级强/弱红石信号；单格洗净见 [clear_redstone_mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/recipe/clear_redstone_mana_infused_stone_bricks.json)，掉落见 [redstone_mana_infused_stone_bricks.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/redstone_mana_infused_stone_bricks.json) |
 
 ### 土元素结晶原矿（`gyromancy:earth_crystal_ore`）
 
@@ -41,7 +58,7 @@
 - **聚合再生**：也可在聚合术（`gyromancy:aggregation_field`）中以土元素晶种催化深板岩转化得到，见《聚合术》。
 - **开采掉落**：需铁镐及以上工具采集；挖掘掉落**土元素结晶粉**（`gyromancy:earth_crystal_powder`，受时运影响，精准采集掉落原矿自身），见 [earth_crystal_ore.json](../../../src/main/resources/data/gyromancy/loot_table/blocks/earth_crystal_ore.json)。
 
-注：**元素共鸣眼镜（`gyromancy:element_resonance_glasses`）**与**法阵配置器（`gyromancy:array_configurator`）**当前版本无生存合成配方与战利品来源（仅创造模式或指令获取）；**创造模式墨水（`gyromancy:creative_ink`）**、**创造法杖（`gyromancy:creative_wand`）**与**调试笔刷（`gyromancy:debug_brush`）**为创造/调试物品。
+注：**法阵配置器（`gyromancy:array_configurator`）**当前版本无生存合成配方与战利品来源（仅创造模式或指令获取）；**创造模式墨水（`gyromancy:creative_ink`）**、**创造法杖（`gyromancy:creative_wand`）**与**调试笔刷（`gyromancy:debug_brush`）**为创造/调试物品。
 
 ## 三、研磨与粉碎
 
@@ -58,6 +75,8 @@
 | 深板岩 | 深板岩粉 | `gyromancy:deepslate_powder` | [deepslate_powder.json](../../../src/main/resources/data/gyromancy/recipe/deepslate_powder.json) |
 | 木炭 | 木炭粉 | `gyromancy:charcoal_powder` | [charcoal_powder.json](../../../src/main/resources/data/gyromancy/recipe/charcoal_powder.json) |
 | 鱼类（`#minecraft:fishes`） | 鱼粉 | `gyromancy:fish_powder` | [fish_powder.json](../../../src/main/resources/data/gyromancy/recipe/fish_powder.json) |
+| 铁锭 | 铁粉 | `gyromancy:iron_powder` | [iron_powder.json](../../../src/main/resources/data/gyromancy/recipe/iron_powder.json) |
+| 金锭 | 金粉 | `gyromancy:gold_powder` | [gold_powder.json](../../../src/main/resources/data/gyromancy/recipe/gold_powder.json) |
 | 火元素结晶（`gyromancy:fire_crystal`） | 火元素结晶粉 | `gyromancy:fire_crystal_powder` | [fire_crystal_powder.json](../../../src/main/resources/data/gyromancy/recipe/fire_crystal_powder.json) |
 | 水元素结晶（`gyromancy:water_crystal`） | 水元素结晶粉 | `gyromancy:water_crystal_powder` | [water_crystal_powder.json](../../../src/main/resources/data/gyromancy/recipe/water_crystal_powder.json) |
 | 风元素结晶（`gyromancy:wind_crystal`） | 风元素结晶粉 | `gyromancy:wind_crystal_powder` | [wind_crystal_powder.json](../../../src/main/resources/data/gyromancy/recipe/wind_crystal_powder.json) |
@@ -78,6 +97,8 @@
 | 深板岩 | 深板岩粉（`gyromancy:deepslate_powder`） | 1 | [crush_deepslate.json](../../../src/main/resources/data/gyromancy/recipe/crush_deepslate.json) |
 | 木炭 | 木炭粉（`gyromancy:charcoal_powder`） | 1 | [crush_charcoal.json](../../../src/main/resources/data/gyromancy/recipe/crush_charcoal.json) |
 | 鱼类（`#minecraft:fishes`） | 鱼粉（`gyromancy:fish_powder`） | 1 | [crush_fish.json](../../../src/main/resources/data/gyromancy/recipe/crush_fish.json) |
+| 铁锭 | 铁粉（`gyromancy:iron_powder`） | 1 | [crush_iron_ingot.json](../../../src/main/resources/data/gyromancy/recipe/crush_iron_ingot.json) |
+| 金锭 | 金粉（`gyromancy:gold_powder`） | 1 | [crush_gold_ingot.json](../../../src/main/resources/data/gyromancy/recipe/crush_gold_ingot.json) |
 | 砂砾 | 沙子 | 2 | [crush_gravel.json](../../../src/main/resources/data/gyromancy/recipe/crush_gravel.json) |
 | 火元素结晶 | 火元素结晶粉（`gyromancy:fire_crystal_powder`） | 2 | [crush_fire_crystal.json](../../../src/main/resources/data/gyromancy/recipe/crush_fire_crystal.json) |
 | 水元素结晶 | 水元素结晶粉（`gyromancy:water_crystal_powder`） | 2 | [crush_water_crystal.json](../../../src/main/resources/data/gyromancy/recipe/crush_water_crystal.json) |

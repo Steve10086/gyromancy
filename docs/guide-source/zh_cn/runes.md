@@ -43,7 +43,7 @@
 | 轮 | `gyromancy:loop` | 循环；循环修饰、放置发射、动量与旋转向量的参数 |
 | 动量 | `gyromancy:motion` | 动量；动量修饰与光剑的必需符文 |
 | 叉 | `gyromancy:cross` | 丢弃触发（`gyromancy:on_discard`） |
-| 禁 | `gyromancy:eliminate` | 当前没有任何已注册法术使用 |
+| 禁 | `gyromancy:eliminate` | 位置减（`gyromancy:position_subtract`）中心符文；铁盔甲抑魔附魔雕刻必需符文 |
 
 ## 四、秘文
 

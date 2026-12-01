@@ -2,7 +2,7 @@
 
 外界总爱把一切沾着光元素的术式渲染得神秘莫测。就最基础的照明光球而言，其运行规律清晰得近乎枯燥。
 
-中心绘入${symbol.gyromancy.star}，辅以至少 20 ${unit.gyromancy.gyro}光元素即可成阵。该术式接纳${symbol.gyromancy.arrow}、${symbol.gyromancy.engaging}及子效果，拒绝${symbol.gyromancy.split}、${symbol.gyromancy.revert}与${symbol.gyromancy.motion}。有趣的是，${symbol.gyromancy.fix}虽能通过结构校验，却不会引发任何实际变化。
+中心绘入${symbol.gyromancy.star}，辅以至少 20 ${unit.gyromancy.gyro}光元素即可成阵。该术式接纳${symbol.gyromancy.arrow}、${symbol.gyromancy.engaging}及子术式，拒绝${symbol.gyromancy.split}、${symbol.gyromancy.revert}与${symbol.gyromancy.motion}。有趣的是，${symbol.gyromancy.fix}虽能通过结构校验，却不会引发任何实际变化。
 
 光球体积恒定，不随环境浓度涨落。未赋予速度时紧随所属法阵移动，一旦启程便脱离跟随；撞击实体方块后静止于碰撞处，不自行消散。
 

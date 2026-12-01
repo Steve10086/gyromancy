@@ -30,4 +30,4 @@ When an array fails to resonate, standing within **16 meters** of it reveals the
 - **Wireless waiting or dependency cycles**
   Confirm that the publishing array is lit and running, that both ends share the exact same **set of Secret Texts**, and that two wireless arrays do not point in a loop at each other.
 
-With a pair of **Element Resonance Glasses** from the workshop folio, you could spot stray strokes and ambient concentrations at a glance. Since the advanced mana materials for their lenses are so scarce, keep an eye on the signs of failed resonance and train your judgment the old-fashioned way.
+With a pair of **Element Resonance Glasses** from the workshop, you can spot stray strokes and ambient concentrations at a glance. Until you have refined a Mana Crystal to build your own pair, keep an eye on the signs of failed resonance and train your judgment the old-fashioned way.

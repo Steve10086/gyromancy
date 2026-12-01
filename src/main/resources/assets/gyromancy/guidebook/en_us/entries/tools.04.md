@@ -1,9 +1,16 @@
 # Element Resonance Glasses
 
-## A Curiosity on the Workshop Shelf
+## Lenses Ready at Last
 
-Our old workshop folio still keeps a sketch for a pair of **Element Resonance Glasses**.
+Those **Element Resonance Glasses** sketched at the back of our old workshop folio can finally be built for real now that **Mana Crystals** are back within reach. V.
 
-Worn over the eyes, the lenses reveal the rise and fall of all nine ambient elements in the air; looking closely at drawn runes also highlights their structure and where a stroke has gone astray. Taking them off returns everything to ordinary sight.
+<!-- page -->
 
-The frame and assembly are simple enough, yet the advanced mana materials needed for the lenses are extraordinarily hard to come by these days. We are keeping the notes at the back of the folder until the materials turn up again. V.
+## Effect and Crafting
+
+Worn over the eyes, the lenses reveal the rise and fall of all nine ambient elements in the air; looking closely at drawn runes or arrays also highlights each layer's structure and any flaws in the strokes. Taking them off returns everything to ordinary sight.
+
+Assembly requires string, two glass panes, one **Mana Crystal**, and a carved copper ring whose outer circle holds ${symbol.gyromancy.mana}, ${symbol.gyromancy.engaging}, ${symbol.gyromancy.drain}, plus a nested inner circle enclosing ${symbol.gyromancy.wind}, ${symbol.gyromancy.water}, ${symbol.gyromancy.fire}, and ${symbol.gyromancy.earth}.
+
+:::recipe gyromancy:element_resonance_glasses
+:::

@@ -1,0 +1,11 @@
+{
+  "title": "Carved Arcane Gear",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/tools.06.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}

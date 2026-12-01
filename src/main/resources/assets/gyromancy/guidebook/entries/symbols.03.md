@@ -30,7 +30,7 @@
 - ${symbol.gyromancy.loop}：轮（循环、放置发射、动量与旋转向量）
 - ${symbol.gyromancy.motion}：动量（速度与加速度修饰、光剑）
 - ${symbol.gyromancy.cross}：叉（丢弃触发）
-- ${symbol.gyromancy.eliminate}
+- ${symbol.gyromancy.eliminate}：禁（位置减、抑魔雕刻）
 
 <!-- page -->
 

@@ -1,1 +1,11 @@
-{"title":"Pen","pages":[{"type":"gyromancy:markdown","file":"gyromancy:guidebook/en_us/entries/tools.03.md","padding":2,"gap":3}]}
+{
+  "title": "Mana Pen and Eraser",
+  "pages": [
+    {
+      "type": "gyromancy:markdown",
+      "file": "gyromancy:guidebook/en_us/entries/tools.03.md",
+      "padding": 2,
+      "gap": 3
+    }
+  ]
+}
