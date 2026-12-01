@@ -2,6 +2,8 @@ package com.astune.gyromancy.registry;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.block.CrystalBlock;
+import com.astune.gyromancy.block.ManaInfusedStoneBricksBlock;
+import com.astune.gyromancy.block.RedstoneManaInfusedStoneBricksBlock;
 import com.astune.gyromancy.block.RuneCarvingTableBlock;
 import com.astune.gyromancy.block.SilverLeavesBlock;
 import com.astune.gyromancy.block.SilverLogBlock;
@@ -94,6 +96,24 @@ public final class ModBlocks {
                     .requiresCorrectToolForDrops()
                     .strength(3.5F, 6.0F)
                     .sound(SoundType.AMETHYST)));
+
+    /** Mana crystal block left behind by Manaification; drops mana crystal shards when mined. */
+    public static final DeferredBlock<Block> MANA_CRYSTAL_BLOCK =
+            BLOCKS.register("mana_crystal_block", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .instrument(NoteBlockInstrument.CHIME)
+                    .requiresCorrectToolForDrops()
+                    .strength(3.0F, 6.0F)
+                    .lightLevel(state -> 7)
+                    .sound(SoundType.AMETHYST)));
+
+    /** Stone bricks infused with mana-enriched solution; preserve painted strokes when mined and rotate on place. */
+    public static final DeferredBlock<ManaInfusedStoneBricksBlock> MANA_INFUSED_STONE_BRICKS =
+            BLOCKS.register("mana_infused_stone_bricks", ManaInfusedStoneBricksBlock::new);
+
+    /** Redstone variant of mana-infused stone bricks; emits level-15 signal when a painted rune's array activates. */
+    public static final DeferredBlock<RedstoneManaInfusedStoneBricksBlock> REDSTONE_MANA_INFUSED_STONE_BRICKS =
+            BLOCKS.register("redstone_mana_infused_stone_bricks", RedstoneManaInfusedStoneBricksBlock::new);
 
     /** River silver tree log; carries tip and natural-growth states. */
     public static final DeferredBlock<SilverLogBlock> SILVER_LOG =

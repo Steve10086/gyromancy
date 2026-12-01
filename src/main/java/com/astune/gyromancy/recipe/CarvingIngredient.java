@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.Carvable;
+import com.astune.gyromancy.api.canvas.CarvingSupport;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.item.CarvingMaterials;
 import com.astune.gyromancy.registry.ModDataComponents;
@@ -56,7 +57,8 @@ public record CarvingIngredient(
         if (!baseMatches) {
             return false;
         }
-        if (!(stack.getItem() instanceof Carvable carvable)) {
+        Carvable carvable = CarvingSupport.resolve(stack).orElse(null);
+        if (carvable == null) {
             if (Gyromancy.LOGGER.isDebugEnabled()) {
                 Gyromancy.LOGGER.debug(
                         "[CarvingIngredient] base item matched but is not Carvable: {}",
@@ -115,7 +117,10 @@ public record CarvingIngredient(
      * the real stack supplied by the player.
      */
     private static ItemStack displayStack(ItemStack stack, CarvingRequirement requirement) {
-        if (!(stack.getItem() instanceof CarvingMaterials)) return stack;
+        if (!(stack.getItem() instanceof CarvingMaterials)
+                && !CarvingSupport.isSupportedVanillaEquipment(stack)) {
+            return stack;
+        }
 
         ItemStack display = stack.copy();
         display.set(ModDataComponents.CARVING_DOCUMENT.get(),

@@ -11,6 +11,8 @@
     "CameraMixin",
     "GameRendererMixin",
     "GuiMixin",
+    "HumanoidModelMixin",
+    "LivingEntityRendererMixin",
     "LocalPlayerMixin",
     "PaintInputHandlerMixin",
     "PhotonRuntimeFilterPostEffectMixin",

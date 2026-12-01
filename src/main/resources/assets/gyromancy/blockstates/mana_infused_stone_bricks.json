@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "gyromancy:block/mana_infused_stone_bricks"
+    },
+    "facing=east": {
+      "model": "gyromancy:block/mana_infused_stone_bricks"
+    },
+    "facing=south": {
+      "model": "gyromancy:block/mana_infused_stone_bricks"
+    },
+    "facing=west": {
+      "model": "gyromancy:block/mana_infused_stone_bricks"
+    }
+  }
+}

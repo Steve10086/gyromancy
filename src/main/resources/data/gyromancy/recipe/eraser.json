@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "type": "gyromancy:carving",
+      "item": {
+        "item": "minecraft:paper"
+      },
+      "outer_circle": [
+        {
+          "runes": [
+            "gyromancy:engaging",
+            "gyromancy:water",
+            "gyromancy:revert"
+          ]
+        }
+      ]
+    },
+    [
+      {
+        "item": "minecraft:bread"
+      },
+      {
+        "item": "minecraft:leather"
+      }
+    ]
+  ],
+  "result": {
+    "id": "gyromancy:eraser",
+    "count": 1
+  }
+}

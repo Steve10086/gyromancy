@@ -30,4 +30,23 @@ class WandElementShardTest {
         assertEquals(InkRegistry.MANA_INK_ID,
                 WandElementShard.manaIdForElement(ElementType.MANA));
     }
+
+    @Test
+    void tier2ManaWandDoublesManaAndCombinesUpToTwoCrystalElements() {
+        int emptyId = WandElementShard.tier2ManaIdForElements(null, null);
+        int[] emptyRow = com.astune.gyromancy.element.ManaIdTable.rowFor(emptyId);
+        assertEquals(2, emptyRow[ElementType.MANA.ordinal()]);
+        assertEquals(0, emptyRow[ElementType.FIRE.ordinal()]);
+
+        int dualId = WandElementShard.tier2ManaIdForElements(ElementType.FIRE, ElementType.WATER);
+        int[] dualRow = com.astune.gyromancy.element.ManaIdTable.rowFor(dualId);
+        assertEquals(2, dualRow[ElementType.MANA.ordinal()]);
+        assertEquals(1, dualRow[ElementType.FIRE.ordinal()]);
+        assertEquals(1, dualRow[ElementType.WATER.ordinal()]);
+
+        int stackedId = WandElementShard.tier2ManaIdForElements(ElementType.WIND, ElementType.WIND);
+        int[] stackedRow = com.astune.gyromancy.element.ManaIdTable.rowFor(stackedId);
+        assertEquals(2, stackedRow[ElementType.MANA.ordinal()]);
+        assertEquals(2, stackedRow[ElementType.WIND.ordinal()]);
+    }
 }

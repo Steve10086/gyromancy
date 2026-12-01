@@ -7,15 +7,24 @@ import com.astune.gyromancy.item.DebugBrushItem;
 import com.astune.gyromancy.item.GuidebookItem;
 import com.astune.gyromancy.item.InkBottleItem;
 import com.astune.gyromancy.item.LightCrystalItem;
+import com.astune.gyromancy.item.ManaEnrichedSolutionItem;
+import com.astune.gyromancy.item.ManaWandItem;
 import com.astune.gyromancy.item.PenItem;
 import com.astune.gyromancy.item.CanvasItem;
 import com.astune.gyromancy.item.CopperRingItem;
 import com.astune.gyromancy.item.CreativeInkItem;
 import com.astune.gyromancy.item.CreativeWandItem;
 import com.astune.gyromancy.item.CrystalPotionItem;
+import com.astune.gyromancy.item.EarthPickaxeItem;
 import com.astune.gyromancy.item.ElementResonanceGlassesItem;
+import com.astune.gyromancy.item.EraserItem;
+import com.astune.gyromancy.item.ManaEnrichedSolutionItem;
+import com.astune.gyromancy.item.ManaWandItem;
+import com.astune.gyromancy.item.PenItem;
 import com.astune.gyromancy.item.StampItem;
 import com.astune.gyromancy.item.WandItem;
+import com.astune.gyromancy.item.WaterSwordItem;
+import com.astune.gyromancy.item.WindBootsItem;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.BlockItem;
@@ -39,6 +48,9 @@ public final class ModItems {
 
     /** Main-hand pen that reads offhand ink and paints on canvas blocks */
     public static final DeferredItem<PenItem> PEN = ITEMS.register("pen", PenItem::new);
+
+    /** Eraser that clears painted strokes and mana/glyph layers from canvases */
+    public static final DeferredItem<EraserItem> ERASER = ITEMS.register("eraser", EraserItem::new);
 
     /** Compass that paints a radius-controlled circle or arc. */
     public static final DeferredItem<CompassItem> COMPASS = ITEMS.register("compass", CompassItem::new);
@@ -71,6 +83,10 @@ public final class ModItems {
     public static final DeferredItem<WandItem> WAND = ITEMS.register("wand",
             WandItem::new);
 
+    /** Tier-2 mana wand: doubled mana output and two elemental crystal sockets. */
+    public static final DeferredItem<ManaWandItem> MANA_WAND = ITEMS.register("mana_wand",
+            ManaWandItem::new);
+
     /** Creative wand with a built-in all-elements mana id and no crystal socket. */
     public static final DeferredItem<CreativeWandItem> CREATIVE_WAND = ITEMS.register(
             "creative_wand", CreativeWandItem::new);
@@ -83,6 +99,18 @@ public final class ModItems {
     public static final DeferredItem<ElementResonanceGlassesItem> ELEMENT_RESONANCE_GLASSES =
             ITEMS.register("element_resonance_glasses",
                     ElementResonanceGlassesItem::new);
+
+    /** Tier-1 Wind Crystal Boots: mid-air camera-up thrust, drained by water/rain. */
+    public static final DeferredItem<WindBootsItem> WIND_BOOTS =
+            ITEMS.register("wind_boots", WindBootsItem::new);
+
+    /** Tier-1 Earth Crystal Pickaxe: faster mining + right-click 3x3 instant burst. */
+    public static final DeferredItem<EarthPickaxeItem> EARTH_PICKAXE =
+            ITEMS.register("earth_pickaxe", EarthPickaxeItem::new);
+
+    /** Tier-1 Water Crystal Sword: area knockback + bonus damage in water/rain. */
+    public static final DeferredItem<WaterSwordItem> WATER_SWORD =
+            ITEMS.register("water_sword", WaterSwordItem::new);
 
     /** Block item for the non-persistent rune carving table. */
     public static final DeferredItem<BlockItem> RUNE_CARVING_TABLE = ITEMS.register(
@@ -149,6 +177,32 @@ public final class ModItems {
 
     public static final DeferredItem<BlockItem> DIAMOND_CRYSTAL_SEED = ITEMS.register(
             "diamond_crystal_seed", () -> new BlockItem(ModBlocks.DIAMOND_CRYSTAL_SEED.get(), new Item.Properties()));
+
+    /** Mana-enriched solution brewed in high-mana water ball; inflicts Manaification when drunk. */
+    public static final DeferredItem<ManaEnrichedSolutionItem> MANA_ENRICHED_SOLUTION = ITEMS.register(
+            "mana_enriched_solution", ManaEnrichedSolutionItem::new);
+
+    /** Mana crystal block left behind by Manaification. */
+    public static final DeferredItem<BlockItem> MANA_CRYSTAL_BLOCK = ITEMS.register(
+            "mana_crystal_block", () -> new BlockItem(ModBlocks.MANA_CRYSTAL_BLOCK.get(), new Item.Properties()));
+
+    /** Mana-infused stone bricks preserving painted patterns across mining and placement. */
+    public static final DeferredItem<BlockItem> MANA_INFUSED_STONE_BRICKS = ITEMS.register(
+            "mana_infused_stone_bricks",
+            () -> new BlockItem(ModBlocks.MANA_INFUSED_STONE_BRICKS.get(), new Item.Properties()));
+
+    /** Redstone mana-infused stone bricks emitting level-15 signal when a painted array activates. */
+    public static final DeferredItem<BlockItem> REDSTONE_MANA_INFUSED_STONE_BRICKS = ITEMS.register(
+            "redstone_mana_infused_stone_bricks",
+            () -> new BlockItem(ModBlocks.REDSTONE_MANA_INFUSED_STONE_BRICKS.get(), new Item.Properties()));
+
+    /** Shards dropped by mining a mana crystal block. */
+    public static final DeferredItem<Item> MANA_CRYSTAL_SHARD = ITEMS.register(
+            "mana_crystal_shard", () -> new Item(new Item.Properties()));
+
+    /** Tier-1 automation capstone material smelted from mana-enriched solution in a high-mana fireball. */
+    public static final DeferredItem<Item> MANA_CRYSTAL = ITEMS.register(
+            "mana_crystal", () -> new Item(new Item.Properties()));
 
     /** Placeable silver tree log. */
     public static final DeferredItem<BlockItem> SILVER_LOG = ITEMS.register(

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "gyromancy:mana_infused_stone_bricks"
+    }
+  ],
+  "result": {
+    "id": "gyromancy:mana_infused_stone_bricks",
+    "count": 1
+  }
+}

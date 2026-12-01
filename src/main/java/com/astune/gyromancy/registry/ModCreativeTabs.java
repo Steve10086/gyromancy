@@ -30,6 +30,7 @@ public final class ModCreativeTabs {
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.DEBUG_BRUSH.get());
                         output.accept(ModItems.PEN.get());
+                        output.accept(ModItems.ERASER.get());
                         output.accept(ModItems.COMPASS.get());
                         output.accept(ModItems.INK_BOTTLE.get());
                         output.accept(ModItems.CREATIVE_INK.get());
@@ -43,9 +44,13 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.COPPER_NUGGET.get());
                         output.accept(ModItems.STAMP.get());
                         output.accept(ModItems.WAND.get());
+                        output.accept(ModItems.MANA_WAND.get());
                         output.accept(ModItems.CREATIVE_WAND.get());
                         output.accept(ModItems.ARRAY_CONFIGURATOR.get());
                         output.accept(ModItems.ELEMENT_RESONANCE_GLASSES.get());
+                        output.accept(ModItems.WIND_BOOTS.get());
+                        output.accept(ModItems.EARTH_PICKAXE.get());
+                        output.accept(ModItems.WATER_SWORD.get());
                         output.accept(ModItems.RUNE_CARVING_TABLE.get());
                         output.accept(ModItems.GUIDEBOOK.get());
                         output.accept(ModItems.FIRE_CRYSTAL.get());
@@ -61,6 +66,12 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.GOLD_CRYSTAL_POTION.get());
                         output.accept(ModItems.GOLD_CRYSTAL.get());
                         output.accept(ModItems.DIAMOND_CRYSTAL_SEED.get());
+                        output.accept(ModItems.MANA_ENRICHED_SOLUTION.get());
+                        output.accept(ModItems.MANA_CRYSTAL_BLOCK.get());
+                        output.accept(ModItems.MANA_INFUSED_STONE_BRICKS.get());
+                        output.accept(ModItems.REDSTONE_MANA_INFUSED_STONE_BRICKS.get());
+                        output.accept(ModItems.MANA_CRYSTAL_SHARD.get());
+                        output.accept(ModItems.MANA_CRYSTAL.get());
                         output.accept(ModItems.LIGHT_CRYSTAL.get());
                         output.accept(ModItems.DARK_CRYSTAL.get());
                         output.accept(ModItems.SILVER_LOG.get());

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "type": "gyromancy:carving",
+      "item": {
+        "item": "minecraft:leather_boots"
+      },
+      "outer_circle": [
+        {
+          "runes": [
+            "gyromancy:wind",
+            "gyromancy:arrow_up"
+          ]
+        }
+      ]
+    },
+    {
+      "item": "gyromancy:wind_crystal"
+    }
+  ],
+  "result": {
+    "id": "gyromancy:wind_boots",
+    "count": 1
+  }
+}

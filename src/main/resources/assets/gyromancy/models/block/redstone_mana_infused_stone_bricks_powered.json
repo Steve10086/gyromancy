@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "gyromancy:block/redstone_mana_infused_stone_bricks_powered"
+  }
+}

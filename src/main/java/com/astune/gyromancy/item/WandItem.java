@@ -120,6 +120,11 @@ public class WandItem extends Item implements ProjectionCastingItem {
         return true;
     }
 
+    /** Number of elemental crystal sockets supported by this wand (0, 1, or 2). */
+    public int shardSlotCount() {
+        return hasShardSocket() ? 1 : 0;
+    }
+
     private static final class WandMenuProvider implements MenuProvider {
         private final InteractionHand hand;
         private final Component title;

@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "facing=north,powered=false": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks"
+    },
+    "facing=east,powered=false": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks"
+    },
+    "facing=south,powered=false": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks"
+    },
+    "facing=west,powered=false": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks"
+    },
+    "facing=north,powered=true": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks_powered"
+    },
+    "facing=east,powered=true": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks_powered"
+    },
+    "facing=south,powered=true": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks_powered"
+    },
+    "facing=west,powered=true": {
+      "model": "gyromancy:block/redstone_mana_infused_stone_bricks_powered"
+    }
+  }
+}

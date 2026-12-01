@@ -11,6 +11,9 @@
     "gyromancy:earth_crystal_seed",
     "gyromancy:iron_crystal",
     "gyromancy:gold_crystal",
-    "gyromancy:diamond_crystal_seed"
+    "gyromancy:diamond_crystal_seed",
+    "gyromancy:mana_crystal_block",
+    "gyromancy:mana_infused_stone_bricks",
+    "gyromancy:redstone_mana_infused_stone_bricks"
   ]
 }

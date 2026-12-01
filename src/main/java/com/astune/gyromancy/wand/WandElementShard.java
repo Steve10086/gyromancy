@@ -38,4 +38,14 @@ public final class WandElementShard {
     public static int manaIdFor(ItemStack stack) {
         return manaIdForElement(elementOf(stack));
     }
+
+    /** Resolves two optional crystal elements to the Tier-2 Mana Wand id (2x mana). */
+    public static int tier2ManaIdForElements(ElementType first, ElementType second) {
+        return com.astune.gyromancy.element.ManaIdTable.tier2WandManaId(first, second);
+    }
+
+    /** Resolves two optional crystal stacks to the Tier-2 Mana Wand id (2x mana). */
+    public static int tier2ManaIdFor(ItemStack first, ItemStack second) {
+        return tier2ManaIdForElements(elementOf(first), elementOf(second));
+    }
 }

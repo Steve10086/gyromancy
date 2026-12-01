@@ -35,9 +35,17 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
     private final List<ItemStack> results;
     private final int brewingTime;
     private final List<SmeltRecipe.ElementRange> elementRanges;
+    private final Optional<Ingredient> requiredPotionState;
+    private final boolean consumePotionState;
 
     public WaterBrewingRecipe(List<Ingredient> ingredients, List<ItemStack> results,
                               int brewingTime, List<SmeltRecipe.ElementRange> elementRanges) {
+        this(ingredients, results, brewingTime, elementRanges, Optional.empty(), false);
+    }
+
+    public WaterBrewingRecipe(List<Ingredient> ingredients, List<ItemStack> results,
+                              int brewingTime, List<SmeltRecipe.ElementRange> elementRanges,
+                              Optional<Ingredient> requiredPotionState, boolean consumePotionState) {
         if (ingredients == null || ingredients.isEmpty()) {
             throw new IllegalArgumentException("Water brewing recipe requires at least one ingredient");
         }
@@ -52,6 +60,8 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
         this.results = results.stream().map(ItemStack::copy).toList();
         this.brewingTime = brewingTime;
         this.elementRanges = elementRanges == null ? List.of() : List.copyOf(elementRanges);
+        this.requiredPotionState = requiredPotionState == null ? Optional.empty() : requiredPotionState;
+        this.consumePotionState = consumePotionState;
     }
 
     public List<Ingredient> ingredients() {
@@ -68,6 +78,20 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
 
     public List<SmeltRecipe.ElementRange> elementRanges() {
         return elementRanges;
+    }
+
+    public Optional<Ingredient> requiredPotionState() {
+        return requiredPotionState;
+    }
+
+    public boolean consumePotionState() {
+        return consumePotionState;
+    }
+
+    public boolean matchesPotionState(ItemStack currentPotionState) {
+        if (requiredPotionState.isEmpty()) return true;
+        if (currentPotionState == null || currentPotionState.isEmpty()) return false;
+        return requiredPotionState.get().test(currentPotionState);
     }
 
     public boolean matchesElements(ToDoubleFunction<ElementType> elementLevels) {
@@ -91,6 +115,7 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
     public boolean matches(Input input, Level level) {
         if (input == null || input.isEmpty()) return false;
         if (!matchesElements(input.elementLevels())) return false;
+        if (!matchesPotionState(input.potionState())) return false;
         return matchSlots(input.items()).isPresent();
     }
 
@@ -159,7 +184,12 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
         }
     }
 
-    public record Input(List<ItemStack> items, ToDoubleFunction<ElementType> elementLevels) implements RecipeInput {
+    public record Input(List<ItemStack> items, ToDoubleFunction<ElementType> elementLevels,
+                        ItemStack potionState) implements RecipeInput {
+        public Input(List<ItemStack> items, ToDoubleFunction<ElementType> elementLevels) {
+            this(items, elementLevels, ItemStack.EMPTY);
+        }
+
         @Override
         public ItemStack getItem(int index) {
             return items.get(index);
@@ -186,7 +216,11 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
                         Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("brewing_time", DEFAULT_BREWING_TIME)
                                 .forGetter(WaterBrewingRecipe::brewingTime),
                         SmeltRecipe.ElementRange.CODEC.listOf().optionalFieldOf("element_ranges", List.of())
-                                .forGetter(WaterBrewingRecipe::elementRanges)
+                                .forGetter(WaterBrewingRecipe::elementRanges),
+                        Ingredient.CODEC_NONEMPTY.optionalFieldOf("required_potion_state")
+                                .forGetter(WaterBrewingRecipe::requiredPotionState),
+                        Codec.BOOL.optionalFieldOf("consume_potion_state", false)
+                                .forGetter(WaterBrewingRecipe::consumePotionState)
                 ).apply(instance, WaterBrewingRecipe::new));
 
         private static final StreamCodec<RegistryFriendlyByteBuf, WaterBrewingRecipe> STREAM_CODEC =
@@ -195,6 +229,8 @@ public final class WaterBrewingRecipe implements Recipe<WaterBrewingRecipe.Input
                         ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), WaterBrewingRecipe::results,
                         ByteBufCodecs.VAR_INT, WaterBrewingRecipe::brewingTime,
                         SmeltRecipe.ElementRange.STREAM_CODEC.apply(ByteBufCodecs.list()), WaterBrewingRecipe::elementRanges,
+                        ByteBufCodecs.optional(Ingredient.CONTENTS_STREAM_CODEC), WaterBrewingRecipe::requiredPotionState,
+                        ByteBufCodecs.BOOL, WaterBrewingRecipe::consumePotionState,
                         WaterBrewingRecipe::new);
 
         @Override

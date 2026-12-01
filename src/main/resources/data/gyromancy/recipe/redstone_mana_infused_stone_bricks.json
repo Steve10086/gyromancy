@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "gyromancy:mana_infused_stone_bricks"
+    },
+    {
+      "item": "minecraft:redstone"
+    }
+  ],
+  "result": {
+    "id": "gyromancy:redstone_mana_infused_stone_bricks",
+    "count": 1
+  }
+}

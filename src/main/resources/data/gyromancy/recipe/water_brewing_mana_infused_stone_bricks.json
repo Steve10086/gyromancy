@@ -1,0 +1,19 @@
+{
+  "type": "gyromancy:water_brewing",
+  "ingredients": [
+    {
+      "item": "minecraft:stone_bricks"
+    }
+  ],
+  "results": [
+    {
+      "id": "gyromancy:mana_infused_stone_bricks",
+      "count": 1
+    }
+  ],
+  "brewing_time": 100,
+  "required_potion_state": {
+    "item": "gyromancy:mana_enriched_solution"
+  },
+  "consume_potion_state": false
+}

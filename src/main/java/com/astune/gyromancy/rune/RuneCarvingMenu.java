@@ -1,14 +1,20 @@
 package com.astune.gyromancy.rune;
 
+import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.Carvable;
+import com.astune.gyromancy.api.canvas.CarvingSupport;
 import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.canvas.CanvasDocument;
+import com.astune.gyromancy.recipe.CarvingRequirement;
+import com.astune.gyromancy.recipe.CarvingStructureMatcher;
 import com.astune.gyromancy.registry.ModBlocks;
+import com.astune.gyromancy.registry.ModEnchantments;
 import com.astune.gyromancy.registry.ModMenus;
 import com.astune.gyromancy.ui.layout.UiLayout;
 import com.astune.gyromancy.ui.layout.UiRect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -16,7 +22,11 @@ import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
 
 /**
  * Server-synchronised table menu. The carving slot is managed by
@@ -62,8 +72,7 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
     @Override
     protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {
         return ItemCombinerMenuSlotDefinition.create()
-                .withSlot(INPUT_SLOT, -100, -100,
-                        stack -> stack.getItem() instanceof Carvable)
+                .withSlot(INPUT_SLOT, -100, -100, CarvingSupport::isCarvable)
                 .withResultSlot(RESULT_SLOT, -101, -101)
                 .build();
     }
@@ -118,14 +127,24 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
         return true;
     }
 
+    /** Outer circle containing {engaging (魔), eliminate (禁)} grants Mana Suppression I on iron armor. */
+    public static final CarvingRequirement IRON_ARMOR_MANA_SUPPRESSION_REQUIREMENT =
+            new CarvingRequirement(List.of(), List.of(
+                    new CarvingRequirement(List.of(
+                            ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "engaging"),
+                            ResourceLocation.fromNamespaceAndPath(Gyromancy.MODID, "eliminate")),
+                            List.of())));
+
     @Override
     public void removed(Player player) {
-        if (!player.level().isClientSide) compileCarvingAst(carvingStack());
+        if (!player.level().isClientSide) compileCarvingAst(player.level(), carvingStack());
         super.removed(player);
     }
 
-    private static void compileCarvingAst(ItemStack stack) {
-        if (stack.isEmpty() || !(stack.getItem() instanceof Carvable carvable)) return;
+    private static void compileCarvingAst(Level level, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        Carvable carvable = CarvingSupport.resolve(stack).orElse(null);
+        if (carvable == null) return;
         try {
             CanvasDocument document = carvable.carvingCanvas(stack);
             if (document == null) return;
@@ -133,12 +152,23 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
             // consume the glyph cache produced by the live incremental path.
             carvable.setCompiledAst(stack,
                     CanvasCompileService.compilePortableAsts(document));
+            applyCarvingEnchantments(level, stack, carvable.carvingCanvas(stack));
         } catch (RuntimeException exception) {
             // A malformed drawing must not prevent the table from returning
             // the input item to its owner.
-            com.astune.gyromancy.Gyromancy.LOGGER.warn(
+            Gyromancy.LOGGER.warn(
                     "Rune carving AST compilation failed for {}", stack.getItem(), exception);
         }
+    }
+
+    private static void applyCarvingEnchantments(Level level, ItemStack stack, CanvasDocument document) {
+        if (level == null || !CarvingSupport.isIronArmor(stack)) return;
+        if (!CarvingStructureMatcher.matches(document, IRON_ARMOR_MANA_SUPPRESSION_REQUIREMENT)) return;
+        ModEnchantments.manaSuppressionHolder(level.registryAccess()).ifPresent(holder -> {
+            if (EnchantmentHelper.getItemEnchantmentLevel(holder, stack) < 1) {
+                stack.enchant(holder, 1);
+            }
+        });
     }
 
     private void replaceInputSlot() {
@@ -156,7 +186,7 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
         // items follow the parent's normal main-inventory/hotbar routing
         // instead of being rejected merely because this table has a filtered
         // input slot.
-        return stack.getItem() instanceof Carvable;
+        return CarvingSupport.isCarvable(stack);
     }
 
     /**
@@ -220,12 +250,12 @@ public final class RuneCarvingMenu extends ItemCombinerMenu {
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return stack.getItem() instanceof Carvable;
+            return CarvingSupport.isCarvable(stack);
         }
 
         @Override
         public void onTake(Player player, ItemStack stack) {
-            if (!player.level().isClientSide) compileCarvingAst(stack);
+            if (!player.level().isClientSide) compileCarvingAst(player.level(), stack);
             super.onTake(player, stack);
         }
     }

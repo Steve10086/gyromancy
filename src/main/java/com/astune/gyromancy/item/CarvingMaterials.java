@@ -28,6 +28,10 @@ public abstract class CarvingMaterials extends Item implements Carvable {
     public void appendHoverText(ItemStack stack, TooltipContext context,
                                 List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
+        appendCarvingTooltip(stack, tooltip);
+    }
+
+    public static void appendCarvingTooltip(ItemStack stack, List<Component> tooltip) {
 
         CanvasDocument document = stack.get(ModDataComponents.CARVING_DOCUMENT.get());
         if (document == null) return;

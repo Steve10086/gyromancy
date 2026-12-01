@@ -2,6 +2,7 @@ package com.astune.gyromancy.network;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.Carvable;
+import com.astune.gyromancy.api.canvas.CarvingSupport;
 import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.rune.RuneCarvingMenu;
@@ -61,7 +62,8 @@ public record SubmitRuneCarvingPacket(
         }
 
         ItemStack stack = menu.carvingStack();
-        if (!(stack.getItem() instanceof Carvable carvable)) return;
+        Carvable carvable = CarvingSupport.resolve(stack).orElse(null);
+        if (carvable == null) return;
 
         Carvable.CarvingProperties properties;
         try {

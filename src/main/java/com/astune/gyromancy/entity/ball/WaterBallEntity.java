@@ -10,7 +10,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import com.astune.gyromancy.registry.ModItems;
+import com.astune.gyromancy.registry.ModMobEffects;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -30,6 +33,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Optional;
 import java.util.List;
 
 public class WaterBallEntity extends MagicBallEntity {
@@ -132,11 +136,16 @@ public class WaterBallEntity extends MagicBallEntity {
         currentItemsInSphere().stream()
                 .filter(item -> isAllowedPotion(item.getItem()))
                 .filter(item -> hasPotionEffect(item.getItem()))
-                .filter(item -> !ItemStack.isSameItemSameComponents(item.getItem().copyWithCount(1), potionState))
+                .filter(item -> !ItemStack.isSameItemSameComponents(toPotionState(item.getItem()), potionState))
                 .findFirst()
                 .ifPresent(item -> {
-                    setPotionState(item.getItem().copyWithCount(1));
+                    double dropX = item.getX();
+                    double dropY = item.getY();
+                    double dropZ = item.getZ();
+                    setPotionState(toPotionState(item.getItem()));
                     consumeIngredient(item);
+                    level().addFreshEntity(new ItemEntity(level(), dropX, dropY, dropZ,
+                            new ItemStack(Items.GLASS_BOTTLE)));
                 });
     }
 
@@ -148,9 +157,14 @@ public class WaterBallEntity extends MagicBallEntity {
                 .toList();
     }
 
-    private static boolean isAllowedPotion(ItemStack stack) {
-        if (!stack.is(Items.POTION)) return false;
-        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+    public static boolean isAllowedPotion(ItemStack stack) {
+        if (!stack.is(Items.POTION)
+                && !stack.is(ModItems.IRON_CRYSTAL_POTION.get())
+                && !stack.is(ModItems.GOLD_CRYSTAL_POTION.get())
+                && !stack.is(ModItems.MANA_ENRICHED_SOLUTION.get())) {
+            return false;
+        }
+        PotionContents contents = resolvePotionContents(stack);
         if (contents == null) return false;
         for (MobEffectInstance effect : contents.getAllEffects()) {
             if (effect.getAmplifier() > 0) return false;
@@ -158,12 +172,49 @@ public class WaterBallEntity extends MagicBallEntity {
         return true;
     }
 
-    private static boolean hasPotionEffect(ItemStack stack) {
-        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+    public static boolean hasPotionEffect(ItemStack stack) {
+        PotionContents contents = resolvePotionContents(stack);
         return contents != null && contents.hasEffects();
     }
 
-    private void setPotionState(ItemStack result) {
+    public static ItemStack toPotionState(ItemStack stack) {
+        ItemStack copy = stack.copyWithCount(1);
+        if (copy.get(DataComponents.POTION_CONTENTS) == null) {
+            PotionContents contents = resolvePotionContents(copy);
+            if (contents != null) {
+                copy.set(DataComponents.POTION_CONTENTS, contents);
+            }
+        }
+        return copy;
+    }
+
+    private static PotionContents resolvePotionContents(ItemStack stack) {
+        PotionContents existing = stack.get(DataComponents.POTION_CONTENTS);
+        if (existing != null) return existing;
+        if (stack.is(ModItems.IRON_CRYSTAL_POTION.get())) {
+            return new PotionContents(Optional.empty(), Optional.of(0xA8A8B0),
+                    List.of(new MobEffectInstance(ModMobEffects.IRON_SKIN, 1600, 0)));
+        }
+        if (stack.is(ModItems.GOLD_CRYSTAL_POTION.get())) {
+            return new PotionContents(Optional.empty(), Optional.of(0xFFD700),
+                    List.of(
+                            new MobEffectInstance(ModMobEffects.SHINY, 1600, 0),
+                            new MobEffectInstance(MobEffects.HEAL, 1, 0),
+                            new MobEffectInstance(MobEffects.ABSORPTION, 1600, 0),
+                            new MobEffectInstance(MobEffects.HUNGER, 1600, 0)));
+        }
+        if (stack.is(ModItems.MANA_ENRICHED_SOLUTION.get())) {
+            return new PotionContents(Optional.empty(), Optional.of(0x55E6FF),
+                    List.of(new MobEffectInstance(ModMobEffects.MANAIFICATION, 40, 0)));
+        }
+        return null;
+    }
+
+    public void clearPotionState() {
+        setPotionState(defaultPotionState());
+    }
+
+    public void setPotionState(ItemStack result) {
         List<Holder<MobEffect>> oldEffects = potionEffects(potionState);
         potionState = result.copyWithCount(1);
         entityData.set(DATA_POTION_STATE, potionState.copy());
@@ -177,16 +228,11 @@ public class WaterBallEntity extends MagicBallEntity {
 
     private void consumeIngredient(ItemEntity entity) {
         ItemStack stack = entity.getItem();
-        ItemStack remainder = stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem() : ItemStack.EMPTY;
         stack.shrink(1);
         if (stack.isEmpty()) {
-            if (remainder.isEmpty()) entity.discard();
-            else entity.setItem(remainder);
+            entity.discard();
         } else {
             entity.setItem(stack);
-            if (!remainder.isEmpty()) {
-                level().addFreshEntity(new ItemEntity(level(), entity.getX(), entity.getY(), entity.getZ(), remainder));
-            }
         }
     }
 
@@ -198,8 +244,11 @@ public class WaterBallEntity extends MagicBallEntity {
             if (!entityInSphere(entity, radius)) continue;
             for (Holder<MobEffect> effect : effects) {
                 int amplifier = effectAmplifier();
-                if (effect.value().isInstantenous()) effect.value().applyInstantenousEffect(this, this, entity, amplifier, 1.0);
-                else entity.addEffect(new MobEffectInstance(effect, 40, amplifier));
+                if (effect.value().isInstantenous()) {
+                    effect.value().applyInstantenousEffect(this, this, entity, amplifier, 1.0);
+                } else if (!effect.equals(ModMobEffects.MANAIFICATION) || !entity.hasEffect(effect)) {
+                    entity.addEffect(new MobEffectInstance(effect, 40, amplifier));
+                }
             }
         }
     }

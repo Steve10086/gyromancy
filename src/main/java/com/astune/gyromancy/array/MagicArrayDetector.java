@@ -165,6 +165,14 @@ public final class MagicArrayDetector {
                 .put(pos.immutable(), 20);
     }
 
+    /** Cancels any pending next-tick retry scan once placement already triggered an immediate update. */
+    public static void cancelRetryPlacedCanvas(ServerLevel level, BlockPos pos) {
+        Map<BlockPos, Integer> retries = RETRY_PLACED_CANVASES.get(level);
+        if (retries != null) {
+            retries.remove(pos);
+        }
+    }
+
     public static void scanCanvasAt(ServerLevel level, BlockPos pos, CanvasData data) {
         if (data == null) return;
 

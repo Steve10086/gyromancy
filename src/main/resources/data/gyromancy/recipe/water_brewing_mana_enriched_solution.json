@@ -1,0 +1,30 @@
+{
+  "type": "gyromancy:water_brewing",
+  "ingredients": [
+    {
+      "item": "gyromancy:fire_crystal_powder"
+    },
+    {
+      "item": "gyromancy:water_crystal_powder"
+    },
+    {
+      "item": "gyromancy:wind_crystal_powder"
+    },
+    {
+      "item": "gyromancy:earth_crystal_powder"
+    }
+  ],
+  "results": [
+    {
+      "id": "gyromancy:mana_enriched_solution",
+      "count": 1
+    }
+  ],
+  "brewing_time": 400,
+  "element_ranges": [
+    {
+      "element": "mana",
+      "min": 10000.0
+    }
+  ]
+}

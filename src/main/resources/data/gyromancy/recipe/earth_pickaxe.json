@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "type": "gyromancy:carving",
+      "item": {
+        "item": "minecraft:iron_pickaxe"
+      },
+      "outer_circle": [
+        {
+          "runes": [
+            "gyromancy:earth",
+            "gyromancy:split"
+          ]
+        }
+      ]
+    },
+    {
+      "item": "gyromancy:earth_crystal"
+    }
+  ],
+  "result": {
+    "id": "gyromancy:earth_pickaxe",
+    "count": 1
+  }
+}

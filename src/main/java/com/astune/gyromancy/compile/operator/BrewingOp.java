@@ -4,6 +4,7 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.element.ElementType;
 import com.astune.gyromancy.element.ElementStorageManager;
 import com.astune.gyromancy.entity.ball.BrewingRoutePlanner;
+import com.astune.gyromancy.entity.ball.WaterBallEntity;
 import com.astune.gyromancy.recipe.SmeltRecipe;
 import com.astune.gyromancy.recipe.WaterBrewingRecipe;
 import com.astune.gyromancy.registry.ModRecipes;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.phys.Vec3;
 
@@ -66,7 +68,8 @@ public final class BrewingOp extends OnEntityTickOp {
             return;
         }
 
-        if (!SmeltRecipe.ElementRange.matchesAll(brewTask.elementRanges(), elementLevels)) {
+        if (!SmeltRecipe.ElementRange.matchesAll(brewTask.elementRanges(), elementLevels)
+                || !brewTask.matchesPotionState(currentPotionState(ctx))) {
             brewTask = null;
             return;
         }
@@ -99,8 +102,18 @@ public final class BrewingOp extends OnEntityTickOp {
         for (int i = 0; i < ingredientEntities.size(); i++) {
             consumeIngredient(ingredientEntities.get(i), brewTask.ingredients().get(i).count());
         }
+        WaterBallEntity waterBall = ctx.owner() instanceof WaterBallEntity ball ? ball : null;
+        if (waterBall != null && brewTask.consumePotionState()) {
+            waterBall.clearPotionState();
+        }
         for (ItemStack output : brewTask.results()) {
             if (output.isEmpty()) continue;
+            if (waterBall != null
+                    && WaterBallEntity.isAllowedPotion(output)
+                    && WaterBallEntity.hasPotionEffect(output)) {
+                waterBall.setPotionState(WaterBallEntity.toPotionState(output));
+                continue;
+            }
             var result = new ItemEntity(ctx.level(), ctx.position().x, ctx.position().y + radius,
                     ctx.position().z, output.copy());
             ctx.addFreshEntity(result);
@@ -158,14 +171,19 @@ public final class BrewingOp extends OnEntityTickOp {
                         route.expectedIngredients().get(i), 1));
             }
             brewTask = new BrewTask(List.copyOf(consumed), List.of(route.result()),
-                    List.of(), BREWING_TIME * consumed.size(), 0);
+                    List.of(), Optional.empty(), false, BREWING_TIME * consumed.size(), 0);
         });
+    }
+
+    private static ItemStack currentPotionState(EntityTickContext ctx) {
+        return ctx.owner() instanceof WaterBallEntity ball ? ball.getPotionState() : ItemStack.EMPTY;
     }
 
     private static Optional<BrewTask> findCustomBrewTask(EntityTickContext ctx,
                                                          List<ItemEntity> sphereItems,
                                                          ToDoubleFunction<ElementType> elementLevels) {
         List<ItemStack> stacks = sphereItems.stream().map(ItemEntity::getItem).toList();
+        ItemStack potionState = currentPotionState(ctx);
         List<WaterBrewingRecipe> recipes = ctx.level().getRecipeManager()
                 .getAllRecipesFor(ModRecipes.WATER_BREWING_TYPE.get())
                 .stream()
@@ -173,6 +191,7 @@ public final class BrewingOp extends OnEntityTickOp {
                 .toList();
         for (WaterBrewingRecipe recipe : recipes) {
             if (!recipe.matchesElements(elementLevels)) continue;
+            if (!recipe.matchesPotionState(potionState)) continue;
             Optional<int[]> matchedSlots = recipe.matchSlots(stacks);
             if (matchedSlots.isEmpty()) continue;
 
@@ -187,7 +206,8 @@ public final class BrewingOp extends OnEntityTickOp {
                         entity.getItem().copyWithCount(1), entry.getValue()));
             }
             return Optional.of(new BrewTask(List.copyOf(consumed), recipe.results(),
-                    recipe.elementRanges(), recipe.brewingTime(), 0));
+                    recipe.elementRanges(), recipe.requiredPotionState(), recipe.consumePotionState(),
+                    recipe.brewingTime(), 0));
         }
         return Optional.empty();
     }
@@ -283,13 +303,23 @@ public final class BrewingOp extends OnEntityTickOp {
     private record ConsumedIngredient(UUID entityId, ItemStack expected, int count) {}
     private record BrewTask(List<ConsumedIngredient> ingredients, List<ItemStack> results,
                             List<SmeltRecipe.ElementRange> elementRanges,
+                            Optional<Ingredient> requiredPotionState,
+                            boolean consumePotionState,
                             int remainingTicks, int missingTicks) {
+        boolean matchesPotionState(ItemStack potionState) {
+            if (requiredPotionState.isEmpty()) return true;
+            if (potionState == null || potionState.isEmpty()) return false;
+            return requiredPotionState.get().test(potionState);
+        }
+
         BrewTask withProgress(int remainingTicks) {
-            return new BrewTask(ingredients, results, elementRanges, remainingTicks, 0);
+            return new BrewTask(ingredients, results, elementRanges,
+                    requiredPotionState, consumePotionState, remainingTicks, 0);
         }
 
         BrewTask withMissingTicks(int missingTicks) {
-            return new BrewTask(ingredients, results, elementRanges, remainingTicks, missingTicks);
+            return new BrewTask(ingredients, results, elementRanges,
+                    requiredPotionState, consumePotionState, remainingTicks, missingTicks);
         }
     }
 }

@@ -140,5 +140,17 @@ public final class ModNetwork {
                 MagicBallStateEventPacket.STREAM_CODEC,
                 MagicBallStateEventPacket::handleClient
         );
+
+        registrar.playToServer(
+                WindBootsThrustPacket.TYPE,
+                WindBootsThrustPacket.STREAM_CODEC,
+                WindBootsThrustPacket::handleServer
+        );
+
+        registrar.playToClient(
+                SyncWindBootsPosePacket.TYPE,
+                SyncWindBootsPosePacket.STREAM_CODEC,
+                SyncWindBootsPosePacket::handleClient
+        );
     }
 }

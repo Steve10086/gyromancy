@@ -19,6 +19,7 @@ import com.astune.gyromancy.compile.operator.PersistentOp;
 import com.astune.gyromancy.array.runtime.emit.EmitResult;
 import com.astune.gyromancy.array.runtime.emit.EmittedObject;
 import com.astune.gyromancy.array.runtime.wireless.WirelessDependencyCoordinator;
+import com.astune.gyromancy.block.RedstoneManaInfusedStoneBricksBlock;
 import com.astune.gyromancy.canvas.CanvasCompileService;
 import com.astune.gyromancy.entity.ball.MagicBallEntity;
 import com.astune.gyromancy.entity.field.MagicFieldEntity;
@@ -252,6 +253,7 @@ public final class ArrayEffectLifecycle {
             scratch.putAll(handle.scratchData());
             manager.setArrayScratchData(array.arrayId(), scratch);
             bindPersistentEntities(level, array.arrayId(), scratch);
+            RedstoneManaInfusedStoneBricksBlock.syncForArray(level, array);
             rebuilt++;
         }
         return rebuilt;
@@ -266,6 +268,7 @@ public final class ArrayEffectLifecycle {
         level.getData(ModAttachments.WIRELESS_REGISTRY).unsubscribe(array.arrayId());
         WirelessDependencyCoordinator.cancelPending(level, array.rootCircleGlyph().glyphUuid());
         level.getData(ModAttachments.ARRAY_MANAGER).unregisterArrayObj(array.arrayId());
+        RedstoneManaInfusedStoneBricksBlock.syncForArray(level, array);
         Gyromancy.LOGGER.info("[MagicArrayDetector] Array deactivated: root={}",
                 array.rootCircleGlyph().symbolId());
     }
@@ -306,6 +309,7 @@ public final class ArrayEffectLifecycle {
             level.getData(ModAttachments.WIRELESS_REGISTRY).subscribe(key, arrayId);
         }
         bindPersistentEntities(level, array.arrayId(), array.scratchData());
+        RedstoneManaInfusedStoneBricksBlock.syncForArray(level, array);
         Gyromancy.LOGGER.info("[MagicArrayDetector] Array activated: root={}, bound={}",
                 compiled.rootCircleGlyph().symbolId(), compiled.boundGlyphs().size());
         return Optional.of(array);

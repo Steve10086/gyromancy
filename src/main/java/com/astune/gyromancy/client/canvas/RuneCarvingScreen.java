@@ -2,6 +2,7 @@ package com.astune.gyromancy.client.canvas;
 
 import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.Carvable;
+import com.astune.gyromancy.api.canvas.CarvingSupport;
 import com.astune.gyromancy.api.canvas.CanvasEditorTool;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.client.ui.ScreenUiLayout;
@@ -150,7 +151,8 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
         CanvasDocument storedCanvas = null;
         int nextPhysicalWidth = 1;
         int nextPhysicalHeight = 1;
-        if (current.getItem() instanceof Carvable carvable) {
+        Carvable carvable = CarvingSupport.resolve(current).orElse(null);
+        if (carvable != null) {
             try {
                 next = carvable.carvingProperties(current);
                 storedCanvas = carvable.carvingCanvas(current);

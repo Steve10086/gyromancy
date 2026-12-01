@@ -44,6 +44,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.favouriteless.modopedia.api.registries.client.PageComponentRegistry;
@@ -87,6 +88,7 @@ public final class ClientSetup {
     @SubscribeEvent
     static void registerClientExtensions(RegisterClientExtensionsEvent event) {
         event.registerItem(WandClientItemExtensions.INSTANCE, ModItems.WAND.get());
+        event.registerItem(WandClientItemExtensions.INSTANCE, ModItems.MANA_WAND.get());
         event.registerItem(WandClientItemExtensions.INSTANCE, ModItems.CREATIVE_WAND.get());
     }
 
@@ -94,6 +96,54 @@ public final class ClientSetup {
     static void registerClientTooltipComponents(
             RegisterClientTooltipComponentFactoriesEvent event) {
         event.register(CanvasTooltipImage.class, CanvasTooltipComponent::new);
+    }
+
+    @SubscribeEvent
+    static void onItemTooltip(ItemTooltipEvent event) {
+        net.minecraft.world.item.ItemStack stack = event.getItemStack();
+        if (com.astune.gyromancy.api.canvas.CarvingSupport.isSupportedVanillaEquipment(stack)) {
+            com.astune.gyromancy.item.CarvingMaterials.appendCarvingTooltip(stack, event.getToolTip());
+        }
+    }
+
+    private static boolean wasWindBootsThrusting;
+
+    @SubscribeEvent
+    static void onClientLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        wasWindBootsThrusting = false;
+        WindBootsPose.clearAll();
+    }
+
+    @SubscribeEvent
+    static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        boolean thrusting = player != null && applyWindBootsThrust(player);
+        float lean = thrusting ? player.getXRot() : 0.0F;
+        WindBootsPose.setLocal(thrusting, lean);
+        if (wasWindBootsThrusting && !thrusting && player != null) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                    new com.astune.gyromancy.network.WindBootsThrustPacket(false, 0.0F));
+        }
+        wasWindBootsThrusting = thrusting;
+    }
+
+    /** Client-predicted Wind Boots thrust; returns true when thrust was applied this tick. */
+    private static boolean applyWindBootsThrust(net.minecraft.client.player.LocalPlayer player) {
+        if (player.isSpectator()) return false;
+        net.minecraft.world.item.ItemStack boots = player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET);
+        if (!(boots.getItem() instanceof com.astune.gyromancy.item.WindBootsItem)) return false;
+        if (!player.input.jumping || player.onGround()
+                || player.getAbilities().flying || player.isFallFlying() || player.isPassenger()) {
+            return false;
+        }
+        if (com.astune.gyromancy.item.WindBootsItem.getEnergy(boots) <= 0) return false;
+
+        net.minecraft.world.phys.Vec3 nextVelocity = com.astune.gyromancy.item.WindBootsItem.applyThrust(
+                player.getDeltaMovement(), player.getUpVector(1.0F));
+        player.setDeltaMovement(nextVelocity);
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                new com.astune.gyromancy.network.WindBootsThrustPacket(true, player.getXRot()));
+        return true;
     }
 
     @SubscribeEvent

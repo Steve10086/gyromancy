@@ -4,11 +4,13 @@ import com.astune.gyromancy.Gyromancy;
 import com.astune.gyromancy.api.canvas.StampCanvasMaterial;
 import com.astune.gyromancy.api.ink.PenProperties;
 import com.astune.gyromancy.array.spell.SpellArrayConfig;
+import com.astune.gyromancy.block.StoredCanvasData;
 import com.astune.gyromancy.canvas.CanvasDocument;
 import com.astune.gyromancy.item.CompassContents;
 import com.astune.gyromancy.wand.WandContents;
 import com.astune.gyromancy.wand.WandShardContents;
 import com.astune.gyromancy.wand.WandSlotSnapshots;
+import com.astune.painter.api.CanvasData;
 import com.astune.painter.api.CanvasFace;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.Direction;
@@ -134,9 +136,18 @@ public final class ModDataComponents {
                             .build()
             );
 
-    /** The one elemental crystal held by a wand. */
+    /** The first elemental crystal held by a wand. */
     public static final Supplier<DataComponentType<WandShardContents>> WAND_SHARD =
             DATA_COMPONENTS.register("wand_shard", () ->
+                    DataComponentType.<WandShardContents>builder()
+                            .persistent(WandShardContents.CODEC)
+                            .networkSynchronized(WandShardContents.STREAM_CODEC)
+                            .build()
+            );
+
+    /** The second elemental crystal held by a Tier-2 Mana Wand. */
+    public static final Supplier<DataComponentType<WandShardContents>> WAND_SHARD_2 =
+            DATA_COMPONENTS.register("wand_shard_2", () ->
                     DataComponentType.<WandShardContents>builder()
                             .persistent(WandShardContents.CODEC)
                             .networkSynchronized(WandShardContents.STREAM_CODEC)
@@ -185,6 +196,24 @@ public final class ModDataComponents {
                     DataComponentType.<Integer>builder()
                             .persistent(Codec.INT)
                             .networkSynchronized(ByteBufCodecs.INT)
+                            .build()
+            );
+
+    /** Remaining wind-crystal energy bar stored on Wind Boots. */
+    public static final Supplier<DataComponentType<Integer>> WIND_BOOTS_ENERGY =
+            DATA_COMPONENTS.register("wind_boots_energy", () ->
+                    DataComponentType.<Integer>builder()
+                            .persistent(Codec.INT)
+                            .networkSynchronized(ByteBufCodecs.INT)
+                            .build()
+            );
+
+    /** Preserved Pigmentum canvas strokes carried by mined Mana-Infused Stone Bricks. */
+    public static final Supplier<DataComponentType<StoredCanvasData>> STORED_CANVAS =
+            DATA_COMPONENTS.register("stored_canvas", () ->
+                    DataComponentType.<StoredCanvasData>builder()
+                            .persistent(StoredCanvasData.CODEC)
+                            .networkSynchronized(StoredCanvasData.STREAM_CODEC)
                             .build()
             );
 }

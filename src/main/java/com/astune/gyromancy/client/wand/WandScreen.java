@@ -91,8 +91,9 @@ public class WandScreen extends AbstractContainerScreen<WandMenu> {
         }
         if (menu.hasShardSlot()) {
             UiRect shard = ui.bounds("wand.shard");
+            for (int i = 0; i < menu.shardSlotCount(); i++)
             graphics.blitSprite(SLOT_LEFT,
-                    leftPos + shard.x() - 1,
+                    leftPos + WandMenu.shardSlotX(i) - 1,
                     topPos + shard.y() - 1,
                     shard.width() + 1, shard.height() + 1);
         }

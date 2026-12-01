@@ -1,0 +1,17 @@
+{
+  "type": "gyromancy:smelt",
+  "ingredient": {
+    "item": "gyromancy:mana_enriched_solution"
+  },
+  "result": {
+    "id": "gyromancy:mana_crystal",
+    "count": 1
+  },
+  "cooking_time": 200,
+  "element_ranges": [
+    {
+      "element": "mana",
+      "min": 10000.0
+    }
+  ]
+}

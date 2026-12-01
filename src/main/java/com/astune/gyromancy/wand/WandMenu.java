@@ -38,7 +38,7 @@ public final class WandMenu extends AbstractContainerMenu {
     private final WandContainer wandContainer;
     private final WandLayout layout;
     private final int canvasSlotCount;
-    private final boolean hasShardSlot;
+    private final int shardSlotCount;
     private final int playerInventoryStart;
     private final int playerInventoryEnd;
 
@@ -49,7 +49,8 @@ public final class WandMenu extends AbstractContainerMenu {
         this.wandStack = inventory.player.getItemInHand(hand);
         this.layout = wandStack.getItem() instanceof WandItem item
                 ? item.layout() : WandLayout.DEFAULT;
-        this.hasShardSlot = !(wandStack.getItem() instanceof CreativeWandItem);
+        this.shardSlotCount = wandStack.getItem() instanceof WandItem item
+                ? item.shardSlotCount() : 0;
         this.wandContainer = new WandContainer(wandStack, layout);
         this.canvasSlotCount = layout.totalCapacity();
 
@@ -60,11 +61,11 @@ public final class WandMenu extends AbstractContainerMenu {
                         canvasSlotY(layout, slot, entry)));
             }
         }
-        if (hasShardSlot) {
-            addSlot(new ElementShardSlot(wandContainer, canvasSlotCount,
-                    SHARD_SLOT_X, SHARD_SLOT_Y));
+        for (int i = 0; i < shardSlotCount; i++) {
+            addSlot(new ElementShardSlot(wandContainer, canvasSlotCount + i,
+                    shardSlotX(i), SHARD_SLOT_Y));
         }
-        this.playerInventoryStart = canvasSlotCount + (hasShardSlot ? 1 : 0);
+        this.playerInventoryStart = canvasSlotCount + shardSlotCount;
 
         requireGridDimensions("player.main", 9, 3);
         requireGridDimensions("player.hotbar", HOTBAR_SLOT_COUNT, 1);
@@ -119,7 +120,15 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     public boolean hasShardSlot() {
-        return hasShardSlot;
+        return shardSlotCount > 0;
+    }
+
+    public int shardSlotCount() {
+        return shardSlotCount;
+    }
+
+    public static int shardSlotX(int index) {
+        return SHARD_SLOT_X + index * 20;
     }
 
     public int playerInventoryStart() {
@@ -153,11 +162,11 @@ public final class WandMenu extends AbstractContainerMenu {
     }
 
     public boolean isShardSlot(int menuSlot) {
-        return hasShardSlot && menuSlot == canvasSlotCount;
+        return menuSlot >= canvasSlotCount && menuSlot < canvasSlotCount + shardSlotCount;
     }
 
     public int shardSlotIndex() {
-        return hasShardSlot ? canvasSlotCount : -1;
+        return shardSlotCount > 0 ? canvasSlotCount : -1;
     }
 
     public static int screenWidth(WandLayout layout) {
@@ -246,10 +255,9 @@ public final class WandMenu extends AbstractContainerMenu {
                 || isHotbarSlot(slotIndex)) {
             // Canvas and crystal items get their matching wand socket first.
             // If it is full, fall back to the normal player-inventory routing.
-            moved = hasShardSlot && WandElementShard.elementOf(source) != null
-                    && wandContainer.getItem(shardSlotIndex()).isEmpty()
-                    && moveItemStackTo(source, shardSlotIndex(),
-                    shardSlotIndex() + 1, false);
+            moved = shardSlotCount > 0 && WandElementShard.elementOf(source) != null
+                    && moveItemStackTo(source, canvasSlotCount,
+                    canvasSlotCount + shardSlotCount, false);
             if (!moved && source.getItem() instanceof CanvasItem) {
                 moved = moveItemStackTo(source, canvasSlotStart(),
                         canvasSlotCount, false);

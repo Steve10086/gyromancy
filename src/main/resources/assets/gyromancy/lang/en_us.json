@@ -315,5 +315,9 @@
   "hint.gyromancy.structure": "Structure: %s",
   "hint.gyromancy.structure_with_modifiers": "Structure: %s (%s)",
   "hint.gyromancy.unknown_structure": "Unknown Structure",
-  "hint.gyromancy.children": "Children: %s"
+  "hint.gyromancy.children": "Children: %s",
+  "block.gyromancy.mana_infused_stone_bricks": "Mana-Infused Stone Bricks",
+  "block.gyromancy.redstone_mana_infused_stone_bricks": "Redstone Mana-Infused Stone Bricks",
+  "item.gyromancy.eraser": "Eraser",
+  "enchantment.gyromancy.mana_suppression": "Mana Suppression"
 }

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "gyromancy:block/mana_crystal_block"
+    }
+  }
+}

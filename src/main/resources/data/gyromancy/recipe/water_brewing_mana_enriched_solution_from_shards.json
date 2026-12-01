@@ -1,0 +1,21 @@
+{
+  "type": "gyromancy:water_brewing",
+  "ingredients": [
+    {
+      "item": "gyromancy:mana_crystal_shard"
+    },
+    {
+      "item": "gyromancy:mana_crystal_shard"
+    },
+    {
+      "item": "gyromancy:mana_crystal_shard"
+    }
+  ],
+  "results": [
+    {
+      "id": "gyromancy:mana_enriched_solution",
+      "count": 1
+    }
+  ],
+  "brewing_time": 400
+}

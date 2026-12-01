@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "type": "gyromancy:carving",
+      "item": {
+        "item": "minecraft:iron_sword"
+      },
+      "outer_circle": [
+        {
+          "runes": [
+            "gyromancy:water",
+            "gyromancy:engaging"
+          ]
+        }
+      ]
+    },
+    {
+      "item": "gyromancy:water_crystal"
+    }
+  ],
+  "result": {
+    "id": "gyromancy:water_sword",
+    "count": 1
+  }
+}
