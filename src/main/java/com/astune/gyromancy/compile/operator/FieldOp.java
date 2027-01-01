@@ -78,6 +78,9 @@ public abstract class FieldOp extends EntityEffectOp {
                     : createField(level, sourcePosition, shapeSelection, context);
             if (field == null) continue;
             field.setPos(emission.position());
+            if (context.array() != null && !context.array().manaElements().isEmpty()) {
+                field.setEnergyElements(context.array().manaElements());
+            }
             field.setParentBindingAllowed(context.assignParent());
             if (context.assignParent()) field.setParent(context.parent());
             field.setPayload(payloadFor(context, emission));

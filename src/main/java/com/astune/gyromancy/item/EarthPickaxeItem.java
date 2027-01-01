@@ -130,6 +130,18 @@ public final class EarthPickaxeItem extends PickaxeItem {
             if (broken > 0) {
                 serverPlayer.getCooldowns().addCooldown(this, BURST_COOLDOWN_TICKS);
                 level.playSound(null, center, SoundEvents.STONE_BREAK, SoundSource.PLAYERS, 1.0F, 0.85F);
+                if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                    net.minecraft.world.phys.Vec3 faceNormal = net.minecraft.world.phys.Vec3.atLowerCornerOf(
+                            context.getClickedFace().getNormal());
+                    net.minecraft.world.phys.Vec3 surfacePos = context.getClickLocation();
+                    net.minecraft.world.phys.Vec3 pickaxeHead = serverPlayer.getEyePosition()
+                            .add(serverPlayer.getLookAngle().scale(0.65))
+                            .add(0.0, -0.22, 0.0);
+                    com.astune.gyromancy.network.ToolVfxPacket.broadcast(
+                            serverLevel, null,
+                            com.astune.gyromancy.network.ToolVfxPacket.KIND_EARTH_SHOCKWAVE,
+                            pickaxeHead, surfacePos, faceNormal, net.minecraft.world.phys.Vec3.ZERO);
+                }
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);

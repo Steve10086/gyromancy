@@ -308,6 +308,7 @@
   "hint.gyromancy.op.momentum": "动量",
   "hint.gyromancy.op.momentum_motion": "动量",
   "hint.gyromancy.op.on_discard": "丢弃触发",
+  "hint.gyromancy.op.timed_trigger": "定时触发",
   "hint.gyromancy.op.placement_emit": "放置发射",
   "hint.gyromancy.op.projection": "投影",
   "hint.gyromancy.op.remove_on_hit": "命中移除",

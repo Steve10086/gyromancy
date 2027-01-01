@@ -9,8 +9,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
+import javax.imageio.ImageIO;
 
 /**
  * Resolves {@link Carvable} handlers for both custom carvable items and
@@ -21,19 +24,59 @@ public final class CarvingSupport {
     public static final int VANILLA_RESOLUTION_SCALE =
             VANILLA_CANVAS_SIZE / CanvasDocument.PIXELS_PER_BLOCK;
 
+    public static final int HD_TOOL_CANVAS_SIZE = 128;
+    public static final int HD_TOOL_RESOLUTION_SCALE =
+            HD_TOOL_CANVAS_SIZE / CanvasDocument.PIXELS_PER_BLOCK;
+
     private static final StampCanvasMaterial VANILLA_EQUIPMENT_MATERIAL = new StampCanvasMaterial(
             ResourceLocation.fromNamespaceAndPath("gyromancy", "textures/carve/equipment.png"),
             0xB8C0CC,
             1);
 
+    private static final StampCanvasMaterial IRON_PICKAXE_MATERIAL = new StampCanvasMaterial(
+            ResourceLocation.fromNamespaceAndPath("gyromancy", "textures/carve/iron_pickaxe.png"),
+            0xB8C0CC,
+            1);
+
+    private static final StampCanvasMaterial IRON_SWORD_MATERIAL = new StampCanvasMaterial(
+            ResourceLocation.fromNamespaceAndPath("gyromancy", "textures/carve/iron_sword.png"),
+            0xB8C0CC,
+            1);
+
+    private static final StampCanvasMaterial LEATHER_BOOTS_MATERIAL = new StampCanvasMaterial(
+            ResourceLocation.fromNamespaceAndPath("gyromancy", "textures/carve/leather_boots.png"),
+            0x9A653A,
+            1);
+
+    private static final boolean[] IRON_PICKAXE_MASK = loadAlphaMask(
+            "/assets/gyromancy/textures/carve/iron_pickaxe.png", HD_TOOL_CANVAS_SIZE);
+    private static final boolean[] IRON_SWORD_MASK = loadAlphaMask(
+            "/assets/gyromancy/textures/carve/iron_sword.png", HD_TOOL_CANVAS_SIZE);
+    private static final boolean[] LEATHER_BOOTS_MASK = loadAlphaMask(
+            "/assets/gyromancy/textures/carve/leather_boots.png", VANILLA_CANVAS_SIZE);
+
     private static final Carvable VANILLA_EQUIPMENT_CARVABLE = new Carvable() {
         @Override
         public CanvasDocument carvingCanvas(ItemStack stack) {
-            return stack.getOrDefault(ModDataComponents.CARVING_DOCUMENT.get(), blankCanvas());
+            int expectedScale = resolutionScaleFor(stack);
+            CanvasDocument existing = stack.get(ModDataComponents.CARVING_DOCUMENT.get());
+            if (existing != null && existing.resolutionScale() == expectedScale) {
+                return existing;
+            }
+            return blankCanvasFor(expectedScale);
         }
 
         @Override
         public CarvingProperties carvingProperties(ItemStack stack) {
+            if (stack.is(Items.IRON_PICKAXE)) {
+                return new CarvingProperties(IRON_PICKAXE_MATERIAL, HD_TOOL_RESOLUTION_SCALE, IRON_PICKAXE_MASK);
+            }
+            if (stack.is(Items.IRON_SWORD)) {
+                return new CarvingProperties(IRON_SWORD_MATERIAL, HD_TOOL_RESOLUTION_SCALE, IRON_SWORD_MASK);
+            }
+            if (stack.is(Items.LEATHER_BOOTS)) {
+                return new CarvingProperties(LEATHER_BOOTS_MATERIAL, VANILLA_RESOLUTION_SCALE, LEATHER_BOOTS_MASK);
+            }
             return new CarvingProperties(VANILLA_EQUIPMENT_MATERIAL, VANILLA_RESOLUTION_SCALE, null);
         }
 
@@ -97,9 +140,40 @@ public final class CarvingSupport {
                 || stack.is(Items.IRON_BOOTS));
     }
 
+    public static int resolutionScaleFor(ItemStack stack) {
+        if (stack != null && (stack.is(Items.IRON_PICKAXE) || stack.is(Items.IRON_SWORD))) {
+            return HD_TOOL_RESOLUTION_SCALE;
+        }
+        return VANILLA_RESOLUTION_SCALE;
+    }
+
     public static CanvasDocument blankCanvas() {
-        int length = VANILLA_CANVAS_SIZE * VANILLA_CANVAS_SIZE;
-        return new CanvasDocument(1, 1, VANILLA_RESOLUTION_SCALE,
+        return blankCanvasFor(VANILLA_RESOLUTION_SCALE);
+    }
+
+    public static CanvasDocument blankCanvasFor(int resolutionScale) {
+        int size = CanvasDocument.PIXELS_PER_BLOCK * resolutionScale;
+        int length = size * size;
+        return new CanvasDocument(1, 1, resolutionScale,
                 new int[length], new int[length], List.of(), List.of());
+    }
+
+    private static boolean[] loadAlphaMask(String resourcePath, int expectedSize) {
+        try (InputStream in = CarvingSupport.class.getResourceAsStream(resourcePath)) {
+            if (in == null) return null;
+            BufferedImage img = ImageIO.read(in);
+            if (img == null || img.getWidth() != expectedSize || img.getHeight() != expectedSize) {
+                return null;
+            }
+            boolean[] mask = new boolean[expectedSize * expectedSize];
+            for (int y = 0; y < expectedSize; y++) {
+                for (int x = 0; x < expectedSize; x++) {
+                    mask[y * expectedSize + x] = ((img.getRGB(x, y) >>> 24) & 0xFF) >= 128;
+                }
+            }
+            return mask;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

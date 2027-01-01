@@ -55,7 +55,9 @@ public interface CanvasPenTool extends CanvasEditorTool {
         int rasterWidth = context.rasterWidth();
         int rasterHeight = context.rasterHeight();
         int[] preview = new int[rasterWidth * rasterHeight];
-        int previewColor = 0x80000000 | (stroke.color() & 0x00FFFFFF);
+        int previewColor = (stroke.color() == 0 && stroke.effect() == 0)
+                ? 0x70FFFFFF
+                : (0x80000000 | (stroke.color() & 0x00FFFFFF));
         drawBrush(center[0], center[1], editorBrushDiameter(stack, player),
                 (x, y) -> {
                     if (x >= 0 && x < rasterWidth && y >= 0 && y < rasterHeight) {
@@ -189,9 +191,9 @@ public interface CanvasPenTool extends CanvasEditorTool {
 
     record Stroke(int color, int effect) {
         public Stroke {
-            if (effect <= 0) {
+            if (effect < 0 || (color != 0 && effect == 0)) {
                 throw new IllegalArgumentException(
-                        "Canvas stroke effect must be positive");
+                        "Canvas stroke effect must be positive for painted strokes");
             }
         }
     }

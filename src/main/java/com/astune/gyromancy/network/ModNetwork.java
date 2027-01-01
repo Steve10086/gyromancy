@@ -152,5 +152,11 @@ public final class ModNetwork {
                 SyncWindBootsPosePacket.STREAM_CODEC,
                 SyncWindBootsPosePacket::handleClient
         );
+
+        registrar.playToClient(
+                ToolVfxPacket.TYPE,
+                ToolVfxPacket.STREAM_CODEC,
+                ToolVfxPacket::handleClient
+        );
     }
 }

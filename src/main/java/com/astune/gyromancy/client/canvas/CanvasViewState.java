@@ -3,7 +3,7 @@ package com.astune.gyromancy.client.canvas;
 /** Client-only pan and zoom state for one canvas editor screen. */
 final class CanvasViewState {
     static final double MIN_ZOOM = 0.5;
-    static final double MAX_ZOOM = 8.0;
+    static final double MAX_ZOOM = 16.0;
     private static final double ZOOM_STEP = 1.2;
     private static final double MIN_VISIBLE_PIXELS = 24.0;
 

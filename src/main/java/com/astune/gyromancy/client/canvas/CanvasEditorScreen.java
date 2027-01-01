@@ -766,7 +766,7 @@ public final class CanvasEditorScreen extends AbstractContainerScreen<CanvasEdit
                 "inventory.hotbar", inventory.selected);
         graphics.blitSprite(
                 HOTBAR_SELECTION_SPRITE,
-                inventoryX + selectedHotbarSlot.x() - 1,
+                inventoryX + selectedHotbarSlot.x() - 4,
                 hotbarBackgroundY - 1,
                 24, 23);
     }

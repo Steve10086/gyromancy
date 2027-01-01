@@ -29,6 +29,10 @@ public class Config {
             .comment("Whether to save every glyph rasterized by the symbol matching pipeline for debugging")
             .define("enableSymbolMatchDebugOutput", false);
 
+    public static boolean isSymbolMatchDebugOutputEnabled() {
+        return SPEC.isLoaded() && ENABLE_SYMBOL_MATCH_DEBUG_OUTPUT.get();
+    }
+
     public static final ModConfigSpec.DoubleValue PAINT_CAMERA_PAN_RANGE = BUILDER
             .comment("The side length, in blocks, of the paint camera panning area.")
             .defineInRange("paintCameraPanRange", 4.0, 0.0, 64.0);

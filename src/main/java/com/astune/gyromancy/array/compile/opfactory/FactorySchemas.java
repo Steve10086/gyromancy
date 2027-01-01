@@ -79,6 +79,15 @@ public final class FactorySchemas {
                             && (op instanceof EmitOp
                                     || op instanceof EntityEmissionModifier
                                     || op instanceof EntityPayloadContributor), 0, MANY))),
+            entry("mana_field", schema(
+                    rune("mana", "mana", 1, 1),
+                    rune("curl", "curl", 1, 1),
+                    compiled("shape", ShapeOp.class, 0, 1),
+                    compiled("parts", op -> !(op instanceof ShapeOp)
+                            && !(op instanceof MomentumOp)
+                            && (op instanceof EmitOp
+                                    || op instanceof EntityEmissionModifier
+                                    || op instanceof EntityPayloadContributor), 0, MANY))),
             entry("momentum_motion", schema(
                     rune("motion", "motion", 1, 1),
                     rune("arrow", "arrow", 0, MANY),
@@ -108,6 +117,10 @@ public final class FactorySchemas {
             entry("on_discard", schema(
                     rune("cross", "cross", 1, 1),
                     compiled("effects", EntityEffectOp.class::isInstance, 0, MANY))),
+            entry("timed_trigger", schema(
+                    rune("curl", "curl", 1, 1),
+                    secretText("delay", 1, MANY),
+                    compiled("effects", PersistentOp.class, 0, MANY))),
             entry("rotation", schema(
                     rune("drain", "drain", 1, 1),
                     rune("revert", "revert", 0, MANY))),

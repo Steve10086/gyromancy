@@ -124,7 +124,7 @@ public final class SymbolRecognizer {
                 String.format("%.1f", glyph.minWorldX()), String.format("%.1f", glyph.minWorldY()),
                 String.format("%.1f", glyph.maxWorldX()), String.format("%.1f", glyph.maxWorldY()));
 
-        if (config.saveDebugImage() && Config.ENABLE_SYMBOL_MATCH_DEBUG_OUTPUT.get()) {
+        if (config.saveDebugImage() && Config.isSymbolMatchDebugOutputEnabled()) {
             saveDebugMatrixPng(rawMatrix);
         }
 

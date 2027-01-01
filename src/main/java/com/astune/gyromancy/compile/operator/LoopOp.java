@@ -260,6 +260,9 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
         for (ActiveRun run : List.copyOf(runtime.runs)) {
             if (run.op.isAlive(run.context, run.scratch)) continue;
             run.op.deactivate(run.context, run.scratch);
+            if (run.op instanceof TimedTriggerOp timer) {
+                timer.clearPersistedState(run.context);
+            }
             runtime.runs.remove(run);
         }
     }
@@ -344,6 +347,7 @@ public final class LoopOp extends OnEntityTickOp implements PersistentOp,
     }
 
     static int concurrentCap(ManaElements available, PersistentOp child) {
+        if (child instanceof TimedTriggerOp) return 1;
         ManaElements cost = ArrayManaCost.collect(child);
         double ratio = Double.POSITIVE_INFINITY;
         for (ElementType type : ElementType.values()) {

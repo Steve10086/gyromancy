@@ -291,6 +291,11 @@ public final class MagicArrayDetector {
         return null;
     }
 
+    public static void invalidateGlyphsAt(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) return;
+        invalidateGlyphs(level, GlyphChunkStorage.touching(level.getChunkAt(pos), pos));
+    }
+
     private static void invalidateGlyphs(ServerLevel level, Set<PositionedGlyph> glyphs) {
         if (glyphs.isEmpty()) return;
 

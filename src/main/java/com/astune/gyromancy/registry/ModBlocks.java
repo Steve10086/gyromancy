@@ -95,7 +95,8 @@ public final class ModBlocks {
                     .instrument(NoteBlockInstrument.BASEDRUM)
                     .requiresCorrectToolForDrops()
                     .strength(3.5F, 6.0F)
-                    .sound(SoundType.AMETHYST)));
+                    .sound(SoundType.AMETHYST)
+                    .noOcclusion()));
 
     /** Mana crystal block left behind by Manaification; drops mana crystal shards when mined. */
     public static final DeferredBlock<Block> MANA_CRYSTAL_BLOCK =

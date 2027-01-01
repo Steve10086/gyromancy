@@ -30,6 +30,13 @@ public final class WaterSwordItem extends SwordItem {
                 .attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.4F)));
     }
 
+    /** True when it is raining in a rain-bearing biome (works cleanly even under tree canopies). */
+    public static boolean isRainingForVfx(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        if (!level.isRaining()) return false;
+        return level.getBiome(pos).value().getPrecipitationAt(pos)
+                == net.minecraft.world.level.biome.Biome.Precipitation.RAIN;
+    }
+
     @Override
     public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         if (attacker.level() instanceof ServerLevel serverLevel) {
@@ -57,6 +64,15 @@ public final class WaterSwordItem extends SwordItem {
                     16, 0.8, 0.4, 0.8, 0.15);
             serverLevel.playSound(null, target.blockPosition(),
                     SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.7F, 1.2F);
+            if (attacker instanceof net.minecraft.server.level.ServerPlayer serverPlayer
+                    && isRainingForVfx(serverLevel, serverPlayer.blockPosition())) {
+                net.minecraft.world.phys.Vec3 origin = serverPlayer.getEyePosition().add(0.0, -0.55, 0.0);
+                net.minecraft.world.phys.Vec3 look = serverPlayer.getLookAngle();
+                com.astune.gyromancy.network.ToolVfxPacket.broadcast(
+                        serverLevel, serverPlayer,
+                        com.astune.gyromancy.network.ToolVfxPacket.KIND_WATER_RAIN_SLASH,
+                        origin, origin, new net.minecraft.world.phys.Vec3(0, 1, 0), look);
+            }
         }
         return super.hurtEnemy(stack, target, attacker);
     }

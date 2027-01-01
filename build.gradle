@@ -214,12 +214,22 @@ dependencies {
         }
     }
 
-    // ── Photon + LDLib2 — VFX library ──
-    // :all classifier bundles Yoga inside, remove transitive to avoid classpath conflicts
-    implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all") { transitive = false }
-    // The local libs installer maps photon-neoforge-1.21.1-${photon2_version}-all.jar to
-    // this local module; its Jar-in-Jar metadata carries KilaGraph and LDLib2.
-    implementation("local.dependency:photon-neoforge-${minecraft_version}:${photon2_version}-all") {
+    // ── Photon + LDLib2 — VFX library (bundled via NeoForge Jar-in-Jar) ──
+    // Using official Maven coordinates + semantic version ranges lets NeoForge's
+    // Jar-in-Jar conflict resolver automatically select the highest compatible
+    // version when a player or another mod also provides LDLib2 / Photon / KilaGraph.
+    // :all classifier bundles Yoga inside LDLib2 and KilaGraph inside Photon.
+    jarJar(implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all")) {
+        version {
+            strictly ldlib2_version_range
+            prefer ldlib2_version
+        }
+        transitive = false
+    }
+    // The local libs installer maps photon-neoforge-1.21.1-${photon2_version}-all.jar
+    // (custom build carrying FXEffectExecutor#sendEvent + nested KilaGraph 21.1.0.15)
+    // into the local Maven repo; embed it via NeoForge Jar-in-Jar so players need no separate install.
+    jarJar(implementation("local.dependency:photon-neoforge-${minecraft_version}:${photon2_version}-all")) {
         transitive = false
     }
     compileOnly("org.appliedenergistics.yoga:yoga:1.0.0")
@@ -419,4 +429,9 @@ tasks.register('stageModopediaForDev') {
         )
         logger.lifecycle("Staged Modopedia: ${modopediaJar.name}")
     }
+}
+
+// Optional local-only promo/test harness (gitignored, never packaged into release JARs)
+if (file('local-promo/promo.gradle').exists()) {
+    apply from: 'local-promo/promo.gradle'
 }

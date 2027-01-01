@@ -133,6 +133,18 @@ public final class ElementChunkProcessor {
         return equilibrium;
     }
 
+    private static long decayExemptionAt(
+            BlockPos pos,
+            ElementType element,
+            List<ElementEquilibriumSource> sources) {
+        long exemption = 0L;
+        for (ElementEquilibriumSource source : sources) {
+            long candidate = source.decayExemptionAt(pos, element);
+            if (candidate > exemption) exemption = candidate;
+        }
+        return exemption;
+    }
+
     private static void decayAndRecover(
             ServerLevel level,
             TileRef ref,
@@ -156,8 +168,9 @@ public final class ElementChunkProcessor {
                     long oldValue = tile.value(element, index);
                     long equilibrium = equilibriumAt(
                             pos, type, defaults.values()[element], equilibriumSources);
+                    long decayExemption = decayExemptionAt(pos, type, equilibriumSources);
                     long nextValue = ElementConcentrations.decayValue(
-                            oldValue, equilibrium);
+                            oldValue, equilibrium, decayExemption);
                     tile.setValue(element, index, nextValue);
                     tile.setDerivative(element, index, nextValue - oldValue);
                     // Cleanup always compares to the biome baseline. A live local

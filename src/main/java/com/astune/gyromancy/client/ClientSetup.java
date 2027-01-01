@@ -7,6 +7,7 @@ import com.astune.gyromancy.client.entity.ManaballRenderer;
 import com.astune.gyromancy.client.entity.ElementBallRenderer;
 import com.astune.gyromancy.client.entity.WaterBallRenderer;
 import com.astune.gyromancy.client.entity.AggregationFieldRenderer;
+import com.astune.gyromancy.client.entity.MagicFieldRenderer;
 import com.astune.gyromancy.client.entity.WindFieldRenderer;
 import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.canvas.CanvasEntityRenderer;
@@ -107,16 +108,35 @@ public final class ClientSetup {
     }
 
     private static boolean wasWindBootsThrusting;
+    private static boolean wasJumpPressed;
+    private static long lastWindWhirlwindMs;
+    private static long lastWaterSlashMs;
 
     @SubscribeEvent
     static void onClientLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
         wasWindBootsThrusting = false;
+        wasJumpPressed = false;
         WindBootsPose.clearAll();
     }
 
     @SubscribeEvent
     static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null) {
+            boolean jumpNow = player.input.jumping;
+            if (jumpNow && !wasJumpPressed && canTriggerWindBootsVfx(player)) {
+                long now = System.currentTimeMillis();
+                if (now - lastWindWhirlwindMs >= 220L) {
+                    lastWindWhirlwindMs = now;
+                    com.astune.gyromancy.client.effect.ToolPixelVfxRenderer.spawnWindWhirlwind(
+                            player.position(), player.getLookAngle());
+                }
+            }
+            wasJumpPressed = jumpNow;
+        } else {
+            wasJumpPressed = false;
+        }
+
         boolean thrusting = player != null && applyWindBootsThrust(player);
         float lean = thrusting ? player.getXRot() : 0.0F;
         WindBootsPose.setLocal(thrusting, lean);
@@ -125,6 +145,45 @@ public final class ClientSetup {
                     new com.astune.gyromancy.network.WindBootsThrustPacket(false, 0.0F));
         }
         wasWindBootsThrusting = thrusting;
+    }
+
+    private static boolean canTriggerWindBootsVfx(net.minecraft.client.player.LocalPlayer player) {
+        if (player.isSpectator() || player.getAbilities().flying || player.isFallFlying() || player.isPassenger()) {
+            return false;
+        }
+        net.minecraft.world.item.ItemStack boots = player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET);
+        return boots.getItem() instanceof com.astune.gyromancy.item.WindBootsItem
+                && com.astune.gyromancy.item.WindBootsItem.getEnergy(boots) > 0;
+    }
+
+    @SubscribeEvent
+    static void onWaterSwordLeftClickEmpty(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty event) {
+        trySpawnLocalWaterRainSlash(event.getEntity());
+    }
+
+    @SubscribeEvent
+    static void onWaterSwordLeftClickBlock(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock event) {
+        if (event.getLevel().isClientSide()) {
+            trySpawnLocalWaterRainSlash(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent
+    static void onWaterSwordAttackEntity(net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
+        if (event.getEntity().level().isClientSide()) {
+            trySpawnLocalWaterRainSlash(event.getEntity());
+        }
+    }
+
+    private static void trySpawnLocalWaterRainSlash(net.minecraft.world.entity.player.Player player) {
+        if (player == null || player != net.minecraft.client.Minecraft.getInstance().player) return;
+        if (!(player.getMainHandItem().getItem() instanceof com.astune.gyromancy.item.WaterSwordItem)) return;
+        if (!com.astune.gyromancy.item.WaterSwordItem.isRainingForVfx(player.level(), player.blockPosition())) return;
+        long now = System.currentTimeMillis();
+        if (now - lastWaterSlashMs < 180L) return;
+        lastWaterSlashMs = now;
+        com.astune.gyromancy.client.effect.ToolPixelVfxRenderer.spawnWaterRainSlash(
+                player.getEyePosition().add(0.0, -0.55, 0.0), player.getLookAngle());
     }
 
     /** Client-predicted Wind Boots thrust; returns true when thrust was applied this tick. */
@@ -175,12 +234,24 @@ public final class ClientSetup {
                 new ElementBallRenderer<>(context, TORNADO_FX, 0xFFB8F8FF));
         event.registerEntityRenderer(ModEntities.WIND_FIELD.get(), WindFieldRenderer::new);
         event.registerEntityRenderer(ModEntities.AGGREGATION_FIELD.get(), AggregationFieldRenderer::new);
+        event.registerEntityRenderer(ModEntities.MANA_FIELD.get(),
+                ctx -> new MagicFieldRenderer<>(ctx, "surrounding_mana"));
         event.registerEntityRenderer(ModEntities.LIGHT_SWORD.get(), LightSwordRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS.get(), CanvasEntityRenderer::new);
         event.registerEntityRenderer(ModEntities.CANVAS_PROJECTION.get(), CanvasEntityRenderer::new);
         event.registerEntityRenderer(ModEntities.WAND_PROJECTION.get(), CanvasEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CRYSTAL.get(),
                 CrystalBlockEntityRenderer::new);
+    }
+
+    @SubscribeEvent
+    static void addPlayerLayers(EntityRenderersEvent.AddLayers event) {
+        for (net.minecraft.client.resources.PlayerSkin.Model skin : event.getSkins()) {
+            net.minecraft.client.renderer.entity.player.PlayerRenderer renderer = event.getSkin(skin);
+            if (renderer != null) {
+                renderer.addLayer(new com.astune.gyromancy.client.effect.WindBootsBreezeLayer(renderer));
+            }
+        }
     }
 
     @SubscribeEvent

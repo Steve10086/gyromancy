@@ -89,21 +89,23 @@ config="${mod_id}.mixins.json"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    # Bundled via NeoForge Jar-in-Jar with open range for automatic conflict resolution.
     modId="photon"
     type="required"
     versionRange="${photon_version_range}"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    # Bundled via NeoForge Jar-in-Jar with open range for automatic conflict resolution.
     modId="ldlib2"
     type="required"
     versionRange="${ldlib2_version_range}"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    # Photon 2.2.x uses KilaGraph for its render graph/runtime support.
+    # Photon 2.2.x embeds KilaGraph via nested Jar-in-Jar; no separate install needed.
     modId="kilagraph"
     type="required"
     versionRange="${kilagraph_version_range}"

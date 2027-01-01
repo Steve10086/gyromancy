@@ -15,4 +15,15 @@ public interface ElementEquilibriumSource {
 
     /** Returns this source's equilibrium for a cell and element, if it applies there. */
     OptionalLong equilibriumAt(BlockPos pos, ElementType element);
+
+    /**
+     * Maximum concentration of {@code element} at {@code pos} exempt from natural
+     * above-equilibrium decay ({@code 0L} = no exemption). Values at or below this
+     * ceiling do not decay naturally, while values above it decay normally toward the
+     * ceiling. Below-equilibrium recovery and inter-cell diffusion remain unaffected.
+     * When multiple sources overlap, the largest exemption wins.
+     */
+    default long decayExemptionAt(BlockPos pos, ElementType element) {
+        return 0L;
+    }
 }

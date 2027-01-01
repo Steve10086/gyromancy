@@ -3,6 +3,7 @@ package com.astune.gyromancy.entity.field;
 import com.astune.gyromancy.api.array.ArrayObject;
 import com.astune.gyromancy.api.array.MagicArrayManager;
 import com.astune.gyromancy.api.element.ElementType;
+import com.astune.gyromancy.api.element.ManaElements;
 import com.astune.gyromancy.api.field.FieldDirection;
 import com.astune.gyromancy.api.field.MagicFieldShape;
 import com.astune.gyromancy.api.field.ShapeOrientation;
@@ -60,6 +61,8 @@ public abstract class MagicFieldEntity extends MagicEntity {
     private AABB shapeBounds;
     private final ElementType targetElement;
     private ShapeOrientation shapeOrientation;
+    private ManaElements energyElements;
+    private ManaElements averageEnergyElements;
     private double energy;
     private double averageEnergy;
     private double averageConcentration;
@@ -67,12 +70,19 @@ public abstract class MagicFieldEntity extends MagicEntity {
 
     protected MagicFieldEntity(EntityType<?> type, Level level, MagicFieldShape shape,
                                FieldDirection direction, ElementType targetElement, double energy) {
+        this(type, level, shape, direction, targetElement,
+                ManaElements.single(Objects.requireNonNull(targetElement, "targetElement"),
+                        validateEnergy(energy)));
+    }
+
+    protected MagicFieldEntity(EntityType<?> type, Level level, MagicFieldShape shape,
+                               FieldDirection direction, ElementType targetElement,
+                               ManaElements energyElements) {
         super(type, level);
         this.shape = Objects.requireNonNull(shape, "shape");
         this.targetElement = Objects.requireNonNull(targetElement, "targetElement");
-        this.energy = validateEnergy(energy);
-        this.averageEnergy = averageEnergy(shape, this.energy);
         this.noPhysics = true;
+        applyEnergyElements(energyElements);
         entityData.set(DATA_DIRECTION, Objects.requireNonNull(direction, "direction"));
         refreshShapeOrientation();
     }
@@ -101,12 +111,37 @@ public abstract class MagicFieldEntity extends MagicEntity {
         return shapeOrientation;
     }
 
-    /** Total energy supplied while creating this field. */
+    /** Live per-element ink energy totals of this field. */
+    public final ManaElements energyElements() {
+        return energyElements;
+    }
+
+    /** Live per-element average energy density ({@code energy / shape.volume()}). */
+    public final ManaElements averageEnergyElements() {
+        return averageEnergyElements;
+    }
+
+    /** Live energy for a single element slot. */
+    public final double energy(ElementType element) {
+        return energyElements.at(element);
+    }
+
+    /** Live average energy density for a single element slot. */
+    public final double averageEnergy(ElementType element) {
+        return averageEnergyElements.at(element);
+    }
+
+    /** Updates this field's live per-element energy list and recomputes average densities. */
+    public final void setEnergyElements(ManaElements elements) {
+        applyEnergyElements(elements);
+    }
+
+    /** Total energy across all element slots. */
     public final double energy() {
         return energy;
     }
 
-    /** Average energy calculated from the fixed shape and total energy. */
+    /** Average total energy density across all element slots. */
     public final double averageEnergy() {
         return averageEnergy;
     }
@@ -168,6 +203,7 @@ public abstract class MagicFieldEntity extends MagicEntity {
     protected void onBoundToArray(ServerLevel serverLevel, ArrayObject array) {
         MagicArrayManager manager = serverLevel.getData(ModAttachments.ARRAY_MANAGER);
         replaceExistingArrayField(serverLevel, manager, array);
+        refreshEnergyFromArray(array);
     }
 
     @Override
@@ -220,7 +256,8 @@ public abstract class MagicFieldEntity extends MagicEntity {
         setDeltaMovement(Vec3.ZERO);
         if (!level().isClientSide) {
             if (!resolveOverlappingFields()) return false;
-            discardMatchingProjectiles();
+            refreshEnergyFromBoundArray();
+            if (discardsMatchingProjectiles()) discardMatchingProjectiles();
             refreshAverageConcentration();
         }
         return true;
@@ -247,8 +284,7 @@ public abstract class MagicFieldEntity extends MagicEntity {
     protected void copyAdditionalFusionStateTo(MagicEntity target) {
         MagicFieldEntity field = (MagicFieldEntity) target;
         field.shape = shape;
-        field.energy = energy;
-        field.averageEnergy = averageEnergy;
+        field.applyEnergyElements(energyElements);
         field.averageConcentration = averageConcentration;
         field.anchoredPosition = null;
         field.boundArrayId = boundArrayId;
@@ -297,15 +333,22 @@ public abstract class MagicFieldEntity extends MagicEntity {
                     .result()
                     .ifPresent(this::setDirection);
         }
-        if (tag.contains("Energy")) {
-            energy = validateEnergy(tag.getDouble("Energy"));
+        if (tag.contains("EnergyElements")) {
+            ManaElements.CODEC
+                    .parse(NbtOps.INSTANCE, tag.get("EnergyElements"))
+                    .result()
+                    .ifPresent(this::applyEnergyElements);
+        } else if (tag.contains("Energy")) {
+            applyEnergyElements(ManaElements.single(targetElement, validateEnergy(tag.getDouble("Energy"))));
+        } else {
+            applyEnergyElements(energyElements);
         }
-        averageEnergy = averageEnergy(shape, energy);
         syncShapeData();
         if (tag.hasUUID("ArrayId")) {
             boundArrayId = tag.getUUID("ArrayId");
             setArrayParentIfAbsent(boundArrayId);
             bindPayloadToArray(boundArrayId);
+            refreshEnergyFromBoundArray();
         }
     }
 
@@ -313,6 +356,10 @@ public abstract class MagicFieldEntity extends MagicEntity {
     protected void addAdditionalSaveData(@NotNull CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putDouble("Energy", energy);
+        ManaElements.CODEC
+                .encodeStart(NbtOps.INSTANCE, energyElements)
+                .result()
+                .ifPresent(elementsTag -> tag.put("EnergyElements", elementsTag));
         CompoundTag shapeTag = new CompoundTag();
         addShapeData(shapeTag);
         if (!shapeTag.isEmpty()) tag.put("Shape", shapeTag);
@@ -406,6 +453,11 @@ public abstract class MagicFieldEntity extends MagicEntity {
         return false;
     }
 
+    /** Whether matching-element balls entering this field are discarded. */
+    protected boolean discardsMatchingProjectiles() {
+        return true;
+    }
+
     /** Requests deferred cleanup for projectiles of the element this field targets. */
     private void discardMatchingProjectiles() {
         for (MagicBallEntity projectile : level().getEntitiesOfClass(MagicBallEntity.class,
@@ -443,6 +495,41 @@ public abstract class MagicFieldEntity extends MagicEntity {
     private void restoreShape(MagicFieldShape restoredShape) {
         shape = Objects.requireNonNull(restoredShape, "restoredShape");
         refreshShapeOrientation();
+        if (energyElements != null) {
+            applyEnergyElements(energyElements);
+        }
+    }
+
+    private void refreshEnergyFromBoundArray() {
+        if (boundArrayId == null || !(level() instanceof ServerLevel serverLevel)) return;
+        ArrayObject array = serverLevel.getData(ModAttachments.ARRAY_MANAGER).getArrayObj(boundArrayId);
+        refreshEnergyFromArray(array);
+    }
+
+    private void refreshEnergyFromArray(ArrayObject array) {
+        if (array == null) return;
+        ManaElements arrayMana = array.manaElements();
+        if (arrayMana != null && !arrayMana.isEmpty()) {
+            applyEnergyElements(arrayMana);
+        }
+    }
+
+    private void applyEnergyElements(ManaElements raw) {
+        ManaElements safe = raw == null ? ManaElements.EMPTY : raw;
+        double[] sanitized = safe.values();
+        for (int i = 0; i < sanitized.length; i++) {
+            sanitized[i] = validateEnergy(sanitized[i]);
+        }
+        ManaElements normalized = new ManaElements(sanitized);
+        double total = normalized.total();
+        double volume = shape.volume();
+        if (!Double.isFinite(volume) || volume <= 0.0) {
+            throw new IllegalStateException("Magic field shape volume must be finite and positive");
+        }
+        this.energyElements = normalized;
+        this.averageEnergyElements = normalized.scaled(1.0 / volume);
+        this.energy = total;
+        this.averageEnergy = averageEnergy(shape, total);
     }
 
     /** Synchronises the concrete shape after the field subclass has initialised it. */

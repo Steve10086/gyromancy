@@ -48,6 +48,13 @@ public final class Tier1EquipmentEvents {
             return;
         }
         WIND_BOOTS_FLIGHT.put(id, new WindBootsFlightState(true, leanPitch, tick));
+        if (previous == null || !previous.flying()) {
+            com.astune.gyromancy.network.ToolVfxPacket.broadcast(
+                    player.serverLevel(), player,
+                    com.astune.gyromancy.network.ToolVfxPacket.KIND_WIND_WHIRLWIND,
+                    player.position(), player.position(),
+                    new net.minecraft.world.phys.Vec3(0, 1, 0), player.getLookAngle());
+        }
         if (previous == null || !previous.flying() || Math.abs(previous.leanPitch() - leanPitch) > 0.25F) {
             PacketDistributor.sendToPlayersTrackingEntity(
                     player, new SyncWindBootsPosePacket(player.getId(), true, leanPitch));

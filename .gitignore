@@ -53,3 +53,7 @@ train/
 
 ### decompiled file###
 /com/
+
+### Local promo / test hooks (never committed, never packaged into release JAR) ###
+local-promo/
+

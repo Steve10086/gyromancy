@@ -43,6 +43,20 @@ public record ManaElements(double[] values) {
         return values[type.ordinal()];
     }
 
+    /** Sum of all elemental slots. */
+    public double total() {
+        double sum = 0.0;
+        for (double value : values) sum += value;
+        return sum;
+    }
+
+    /** Creates a {@link ManaElements} containing only {@code amount} in {@code type}. */
+    public static ManaElements single(ElementType type, double amount) {
+        double[] slots = new double[SLOT_COUNT];
+        slots[type.ordinal()] = amount;
+        return new ManaElements(slots);
+    }
+
     public boolean isEmpty() {
         for (double value : values) {
             if (value != 0.0) return false;

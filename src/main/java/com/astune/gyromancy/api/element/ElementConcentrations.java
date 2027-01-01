@@ -79,9 +79,21 @@ public record ElementConcentrations(long[] values, long[] derivatives) {
 
     /** Advances one scalar element value by the same decay/recovery rule. */
     public static long decayValue(long current, long target) {
-        if (current > target) return clamp(current - bellDecay(current - target));
+        return decayValue(current, target, 0L);
+    }
+
+    /**
+     * Advances one scalar element value with a natural-decay exemption ceiling.
+     * Values at or below {@code max(target, decayExemption)} do not decay naturally;
+     * values above it decay normally without dropping below the exemption ceiling.
+     * Below-equilibrium recovery remains unaffected.
+     */
+    public static long decayValue(long current, long target, long decayExemption) {
         if (current < target) return clamp(current + Math.max(1L, (target - current) / 4));
-        return current;
+        long floor = Math.max(target, decayExemption);
+        if (current <= floor) return current;
+        long decayed = clamp(current - bellDecay(current - target));
+        return Math.max(floor, decayed);
     }
 
     /** Scalar form of {@link #isCloseToDefault(ElementConcentrations)}. */

@@ -798,7 +798,7 @@ public final class RuneCarvingScreen extends AbstractContainerScreen<RuneCarving
         UiRect selectedHotbarSlot = UI_LAYOUT.gridSlotOffset(
                 "inventory.hotbar", minecraft.player.getInventory().selected);
         graphics.blitSprite(HOTBAR_SELECTION_SPRITE,
-                inventoryX + selectedHotbarSlot.x() - 1,
+                inventoryX + selectedHotbarSlot.x() - 4,
                 hotbarY - 1, 24, 23);
     }
 

@@ -62,28 +62,20 @@ public class RedstoneManaInfusedStoneBricksBlock extends ManaInfusedStoneBricksB
         return state.getValue(POWERED) ? ACTIVE_REDSTONE_SIGNAL : 0;
     }
 
-    /** Collects all world block positions touched by the supplied array's glyphs. */
+    /** Collects all world block positions touched by the supplied array's active (non-dormant) glyphs. */
     public static Set<BlockPos> touchedBlockPositions(ArrayObject array) {
-        Set<BlockPos> positions = new HashSet<>();
-        if (array == null) return positions;
-        collectGlyphPositions(array.rootCircleGlyph(), positions);
-        for (PositionedGlyph glyph : array.allBoundGlyphs()) {
-            collectGlyphPositions(glyph, positions);
-        }
-        return positions;
+        return touchedBlockPositions(array, true);
     }
 
-    private static void collectGlyphPositions(PositionedGlyph glyph, Set<BlockPos> out) {
-        if (glyph == null || glyph.sourceCanvasId().isPresent()) return;
-        for (PixelPos pixel : glyph.pixels()) {
-            out.add(pixel.pos().immutable());
-        }
+    /** Collects all world block positions touched by the supplied array's glyphs, optionally skipping dormant timed triggers. */
+    public static Set<BlockPos> touchedBlockPositions(ArrayObject array, boolean excludeDormant) {
+        return com.astune.gyromancy.compile.operator.TimedTriggerOp.touchedBlockPositions(array, excludeDormant);
     }
 
     /** Recomputes powered state for every redstone brick touched by {@code array}. */
     public static void syncForArray(ServerLevel level, ArrayObject array) {
         if (level == null || array == null) return;
-        syncPositions(level, touchedBlockPositions(array));
+        syncPositions(level, touchedBlockPositions(array, false));
     }
 
     /** Updates powered state on every candidate position according to currently active arrays. */

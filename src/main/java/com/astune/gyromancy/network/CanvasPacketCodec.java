@@ -28,8 +28,8 @@ final class CanvasPacketCodec {
         int[] colors = document.colors();
         int[] effects = document.strokeEffects();
         buf.writeInt(colors.length);
-        for (int color : colors) buf.writeInt(color);
-        for (int effect : effects) buf.writeInt(effect);
+        writeRleIntArray(buf, colors);
+        writeRleIntArray(buf, effects);
         // The recognized structure travels with the raster so a client that
         // picks the canvas can place a working copy of it.
         buf.writeInt(document.glyphs().size());
@@ -46,10 +46,8 @@ final class CanvasPacketCodec {
         if (length < 0 || length > CanvasDocument.MAX_RESOLUTION * CanvasDocument.MAX_RESOLUTION) {
             throw new IllegalArgumentException("Invalid canvas raster length");
         }
-        int[] colors = new int[length];
-        int[] effects = new int[length];
-        for (int index = 0; index < length; index++) colors[index] = buf.readInt();
-        for (int index = 0; index < length; index++) effects[index] = buf.readInt();
+        int[] colors = readRleIntArray(buf, length);
+        int[] effects = readRleIntArray(buf, length);
         List<CanvasGlyph> glyphs = decodeEntries(buf, GLYPH_STREAM_CODEC);
         List<CanvasArrayRecord> arrays = decodeEntries(buf, ARRAY_STREAM_CODEC);
         return new CanvasDocument(physicalWidth, physicalHeight, scale,
@@ -69,8 +67,8 @@ final class CanvasPacketCodec {
     static void encodeRaster(ByteBuf buf, int scale, int[] colors, int[] effects) {
         buf.writeByte(scale);
         buf.writeInt(colors.length);
-        for (int color : colors) buf.writeInt(color);
-        for (int effect : effects) buf.writeInt(effect);
+        writeRleIntArray(buf, colors);
+        writeRleIntArray(buf, effects);
     }
 
     static Raster decodeRaster(ByteBuf buf) {
@@ -79,11 +77,56 @@ final class CanvasPacketCodec {
         if (length < 0 || length > CanvasDocument.MAX_RESOLUTION * CanvasDocument.MAX_RESOLUTION) {
             throw new IllegalArgumentException("Invalid canvas raster length");
         }
-        int[] colors = new int[length];
-        int[] effects = new int[length];
-        for (int index = 0; index < length; index++) colors[index] = buf.readInt();
-        for (int index = 0; index < length; index++) effects[index] = buf.readInt();
+        int[] colors = readRleIntArray(buf, length);
+        int[] effects = readRleIntArray(buf, length);
         return new Raster(scale, colors, effects);
+    }
+
+    private static void writeRleIntArray(ByteBuf buf, int[] data) {
+        int i = 0;
+        int n = data.length;
+        int runs = 0;
+        while (i < n) {
+            int v = data[i];
+            int j = i + 1;
+            while (j < n && data[j] == v) j++;
+            runs++;
+            i = j;
+        }
+        buf.writeInt(runs);
+        i = 0;
+        while (i < n) {
+            int v = data[i];
+            int j = i + 1;
+            while (j < n && data[j] == v) j++;
+            buf.writeInt(j - i);
+            buf.writeInt(v);
+            i = j;
+        }
+    }
+
+    private static int[] readRleIntArray(ByteBuf buf, int expectedLength) {
+        int runs = buf.readInt();
+        if (runs < 0 || runs > expectedLength) {
+            throw new IllegalArgumentException("Invalid RLE run count");
+        }
+        int[] out = new int[expectedLength];
+        int pos = 0;
+        for (int r = 0; r < runs; r++) {
+            int count = buf.readInt();
+            int value = buf.readInt();
+            if (count <= 0 || pos + count > expectedLength) {
+                throw new IllegalArgumentException("Invalid RLE run length");
+            }
+            if (value != 0) {
+                java.util.Arrays.fill(out, pos, pos + count, value);
+            }
+            pos += count;
+        }
+        if (pos != expectedLength) {
+            throw new IllegalArgumentException("RLE decoded length mismatch");
+        }
+        return out;
     }
 
     record Raster(int scale, int[] colors, int[] effects) {}
