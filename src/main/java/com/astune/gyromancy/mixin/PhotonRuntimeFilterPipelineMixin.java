@@ -1,9 +1,9 @@
 package com.astune.gyromancy.mixin;
 
 import com.astune.gyromancy.client.effect.PhotonRuntimeFilterLayer;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.PhotonFXRenderPass;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.RenderPassPipeline;
-import com.lowdragmc.photon.client.gameobject.particle.IParticle;
+import com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.PhotonFXRenderPass;
+import com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.RenderPassPipeline;
+import com.astune.photon_gyro.client.gameobject.particle.IParticle;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Collection;
 
 /** A focused call-site bridge: Photon keeps the queue loop and we only wrap one pass draw. */
-@Mixin(targets = "com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.RenderPassPipeline", remap = false)
+@Mixin(targets = "com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.RenderPassPipeline", remap = false)
 public abstract class PhotonRuntimeFilterPipelineMixin {
 
     @Redirect(

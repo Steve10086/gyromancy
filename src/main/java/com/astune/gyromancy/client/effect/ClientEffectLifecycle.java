@@ -9,9 +9,9 @@ import com.astune.gyromancy.client.entity.FireballRenderer;
 import com.astune.gyromancy.client.entity.LightSwordRenderer;
 import com.astune.gyromancy.client.entity.ManaballRenderer;
 import com.astune.gyromancy.client.entity.MagicFieldRenderer;
-import com.lowdragmc.photon.client.compat.iris.IrisCompat;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.RenderPassPipeline;
-import com.lowdragmc.photon.client.postfx.runtime.PostFXTargetPool;
+import com.astune.photon_gyro.client.compat.iris.IrisCompat;
+import com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.RenderPassPipeline;
+import com.astune.photon_gyro.client.postfx.runtime.PostFXTargetPool;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 /** Coordinates client-only effect and render-target teardown on level changes. */

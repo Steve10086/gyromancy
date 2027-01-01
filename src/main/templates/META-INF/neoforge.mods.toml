@@ -89,8 +89,8 @@ config="${mod_id}.mixins.json"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    # Bundled via NeoForge Jar-in-Jar with open range for automatic conflict resolution.
-    modId="photon"
+    # Isolated Photon Gyro fork bundled via NeoForge Jar-in-Jar (coexists with official Photon).
+    modId="photon_gyro"
     type="required"
     versionRange="${photon_version_range}"
     ordering="AFTER"

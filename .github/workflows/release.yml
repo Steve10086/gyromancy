@@ -33,7 +33,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run tests and build release JAR
-        run: ./gradlew test jar
+        run: ./gradlew autoInstallLocalDeps && ./gradlew test jar
 
       - name: Detect prerelease flag
         id: meta

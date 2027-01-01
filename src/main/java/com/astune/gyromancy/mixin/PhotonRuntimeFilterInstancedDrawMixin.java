@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Covers Photon&apos;s instanced tile, beam and trail paths, which bypass renderWithMaterial. */
-@Mixin(targets = "com.lowdragmc.photon.client.gameobject.particle.renderer.InstancedRenderBackend", remap = false)
+@Mixin(targets = "com.astune.photon_gyro.client.gameobject.particle.renderer.InstancedRenderBackend", remap = false)
 public abstract class PhotonRuntimeFilterInstancedDrawMixin {
 
     @Inject(

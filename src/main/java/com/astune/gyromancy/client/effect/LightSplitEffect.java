@@ -1,11 +1,11 @@
 package com.astune.gyromancy.client.effect;
 
 import com.astune.gyromancy.Gyromancy;
-import com.lowdragmc.photon.client.fx.BlockEffectExecutor;
-import com.lowdragmc.photon.client.fx.FX;
-import com.lowdragmc.photon.client.fx.FXRuntime;
-import com.lowdragmc.photon.client.fx.FXHelper;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.astune.photon_gyro.client.fx.BlockEffectExecutor;
+import com.astune.photon_gyro.client.fx.FX;
+import com.astune.photon_gyro.client.fx.FXRuntime;
+import com.astune.photon_gyro.client.fx.FXHelper;
+import com.astune.photon_gyro.client.gameobject.IFXObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;

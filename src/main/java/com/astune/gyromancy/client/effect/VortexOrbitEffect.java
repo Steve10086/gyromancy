@@ -1,7 +1,7 @@
 package com.astune.gyromancy.client.effect;
 
-import com.lowdragmc.photon.client.fx.*;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.astune.photon_gyro.client.fx.*;
+import com.astune.photon_gyro.client.gameobject.IFXObject;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;

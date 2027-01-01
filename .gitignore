@@ -47,7 +47,7 @@ venv
 *.gz
 *.log
 *.jar
-!libs/photon-neoforge-1.21.1-2.2.7-all.jar
+!libs/photon_gyro-neoforge-1.21.1-2.2.7-all.jar
 !libs/maven.modrinth--pigmentum-0.6.1-2beta.jar
 
 ### Training artifacts ###

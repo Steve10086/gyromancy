@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 /** Diverts only explicitly FxColor-aware post effects from Photon&apos;s frame-end stack. */
-@Mixin(targets = "com.lowdragmc.photon.client.postfx.runtime.PostEffectStack", remap = false)
+@Mixin(targets = "com.astune.photon_gyro.client.postfx.runtime.PostEffectStack", remap = false)
 public abstract class PhotonRuntimeFilterPostEffectMixin {
 
     @Inject(method = "submit", at = @At("HEAD"), cancellable = true, remap = false)

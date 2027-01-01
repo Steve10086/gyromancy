@@ -1,8 +1,8 @@
 package com.astune.gyromancy.client.effect;
 
 import com.astune.gyromancy.Gyromancy;
-import com.lowdragmc.photon.client.fx.FX;
-import com.lowdragmc.photon.client.fx.FXHelper;
+import com.astune.photon_gyro.client.fx.FX;
+import com.astune.photon_gyro.client.fx.FXHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;

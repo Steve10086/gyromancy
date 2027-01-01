@@ -1,6 +1,6 @@
 {
   "loader": "neoforge:obj",
-  "model": "photon:models/obj/sphere.obj",
+  "model": "photon_gyro:models/obj/sphere.obj",
   "textures": {
   },
   "automatic_culling": false,

@@ -226,10 +226,11 @@ dependencies {
         }
         transitive = false
     }
-    // The local libs installer maps photon-neoforge-1.21.1-${photon2_version}-all.jar
-    // (custom build carrying FXEffectExecutor#sendEvent + nested KilaGraph 21.1.0.15)
-    // into the local Maven repo; embed it via NeoForge Jar-in-Jar so players need no separate install.
-    jarJar(implementation("local.dependency:photon-neoforge-${minecraft_version}:${photon2_version}-all")) {
+    // The local libs installer maps photon_gyro-neoforge-1.21.1-${photon2_version}-all.jar
+    // (isolated Photon Gyro fork carrying state_machine + FXEffectExecutor#sendEvent + nested KilaGraph)
+    // into the local Maven repo; embed it via NeoForge Jar-in-Jar so players need no separate install
+    // and can still install official Photon alongside Gyromancy without conflict.
+    jarJar(implementation("local.dependency:photon_gyro-neoforge-${minecraft_version}:${photon2_version}-all")) {
         transitive = false
     }
     compileOnly("org.appliedenergistics.yoga:yoga:1.0.0")

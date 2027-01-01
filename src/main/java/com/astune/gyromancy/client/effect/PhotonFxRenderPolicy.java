@@ -1,13 +1,13 @@
 package com.astune.gyromancy.client.effect;
 
-import com.lowdragmc.photon.client.fx.FXRuntime;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
-import com.lowdragmc.photon.client.gameobject.emitter.aratrail.AraTrailEmitter;
-import com.lowdragmc.photon.client.gameobject.emitter.beam.BeamEmitter;
-import com.lowdragmc.photon.client.gameobject.emitter.data.RendererSetting;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.FXCompositeMode;
-import com.lowdragmc.photon.client.gameobject.emitter.trail.TrailEmitter;
+import com.astune.photon_gyro.client.fx.FXRuntime;
+import com.astune.photon_gyro.client.gameobject.IFXObject;
+import com.astune.photon_gyro.client.gameobject.emitter.aratrail.AraTrailEmitter;
+import com.astune.photon_gyro.client.gameobject.emitter.beam.BeamEmitter;
+import com.astune.photon_gyro.client.gameobject.emitter.data.RendererSetting;
+import com.astune.photon_gyro.client.gameobject.emitter.particle.ParticleEmitter;
+import com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.FXCompositeMode;
+import com.astune.photon_gyro.client.gameobject.emitter.trail.TrailEmitter;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;

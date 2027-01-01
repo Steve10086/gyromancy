@@ -1,11 +1,11 @@
 package com.astune.gyromancy.client.effect;
 
-import com.lowdragmc.photon.client.fx.FXRuntime;
-import com.lowdragmc.photon.client.gameobject.emitter.Emitter;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
-import com.lowdragmc.photon.client.gameobject.particle.IParticle;
-import com.lowdragmc.photon.client.gameobject.particle.TrailParticle;
-import com.lowdragmc.photon.client.gameobject.particle.aratrail.AraTrailParticle;
+import com.astune.photon_gyro.client.fx.FXRuntime;
+import com.astune.photon_gyro.client.gameobject.emitter.Emitter;
+import com.astune.photon_gyro.client.gameobject.emitter.particle.ParticleEmitter;
+import com.astune.photon_gyro.client.gameobject.particle.IParticle;
+import com.astune.photon_gyro.client.gameobject.particle.TrailParticle;
+import com.astune.photon_gyro.client.gameobject.particle.aratrail.AraTrailParticle;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;

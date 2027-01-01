@@ -1,9 +1,9 @@
 package com.astune.gyromancy.client.effect;
 
-import com.lowdragmc.photon.client.fx.*;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
-import com.lowdragmc.photon.client.gameobject.emitter.data.RendererSetting;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.FXCompositeMode;
+import com.astune.photon_gyro.client.fx.*;
+import com.astune.photon_gyro.client.gameobject.IFXObject;
+import com.astune.photon_gyro.client.gameobject.emitter.data.RendererSetting;
+import com.astune.photon_gyro.client.gameobject.emitter.renderpipeline.FXCompositeMode;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
